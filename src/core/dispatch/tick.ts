@@ -44,9 +44,7 @@ import {
   type Current,
   type Where as ApprovalWhere,
 } from "../approval.js";
-import { NEEDS_HUMAN } from "../finish.js";
 import type { Done, Result } from "../forge/api.js";
-import { leftNote, type KeptInput, type KeptRun } from "../left.js";
 import type { Forge } from "../forge/types.js";
 import { poll, type MergedLine, type OpenLine } from "../poll.js";
 import { pruneTraces } from "./trace.js";
@@ -79,7 +77,6 @@ import {
   type Event,
   type Phase,
   type Retried,
-  type RunFolder,
   type Summary,
   type Task,
   type Where,
@@ -93,12 +90,13 @@ import { timelineOf } from "./timeline.js";
 import { blockersView, withIssue, type Blocker, type BlockersView, type BlockerState } from "./blockers.js";
 import type { BranchState } from "../forge/types.js";
 import { designView, dropRepeats, roundsBefore, type DesignView, type EarlierRound, type SpecRead } from "./design.js";
-import { nextStep, whoseTurn } from "./next-step.js";
+import { whoseTurn } from "./next-step.js";
 import { keptLine, toVerify, type DesignFinding, type Kept } from "../design/findings.js";
 import { needsDesignReview } from "../lane.js";
 import type { FailedSpent, RoundSpend, Spend } from "./spend.js";
 import { refusedLine } from "./refused.js";
 import { at, number, say, where } from "./pass-ticket.js";
+import { handOverRun } from "./hand-over.js";
 import type { FailedReason } from "../end-reason.js";
 import type { Acted, FoundByRule } from "../review/acted-on.js";
 import { heldWords, overCaps, projectStop, type Caps, type Stop } from "./caps.js";
@@ -548,75 +546,6 @@ function ticketAt(setup: TickSetup, ticket: string): ApprovalWhere {
     ticket,
     ...(setup.specs === undefined ? {} : { store: setup.specs }),
   };
-}
-
-function nextFields(why: string): Post["fields"] {
-  const step = nextStep({ kind: "needs-human", why });
-  return step === undefined ? [] : [{ label: "next", value: `a person ${step.does}` }];
-}
-
-async function handOver(
-  setup: TickSetup,
-  state: TicketState,
-  why: string,
-  told: () => Promise<Told> = async () => NOTHING_MORE,
-): Promise<Done> {
-  const n = number(state);
-  if (n === "none") {
-    return handOverUnchanged(setup, state, why);
-  }
-  const steps: readonly (() => Promise<Done>)[] = [
-    () => setup.forge.addLabel({ number: n, label: NEEDS_HUMAN }),
-    () => setup.forge.removeLabel({ number: n, label: setup.label }),
-    async () => {
-      const more = await told();
-      const fields = [...more.fields, ...nextFields(why)];
-      return say(setup, state, { seat: "coordinator", title: `blocked: ${why}`, fields, items: more.items });
-    },
-    () => record({ where: where(setup, state), event: { at: at(setup), kind: "blocked", why } }),
-  ];
-  for (const step of steps) {
-    const done = await step();
-    if (done.kind === "failed") {
-      return done;
-    }
-  }
-  return { kind: "ok" };
-}
-
-type Told = { readonly fields: Post["fields"]; readonly items: readonly string[] };
-const NOTHING_MORE: Told = { fields: [], items: [] };
-
-async function keptTold(setup: TickSetup, state: TicketState, run: RunFolder): Promise<Told> {
-  const kept = await keptIn(setup, state, run);
-  const folder = { label: "run folder", value: run.folder };
-  if (kept.kind === "failed") {
-    return { fields: [folder, { label: "push", value: `nothing pushed: ${kept.reason}` }], items: [] };
-  }
-  const note = leftNote(kept.value, kept.value.pushed);
-  return { fields: [folder, ...note.fields], items: note.items };
-}
-
-function keptIn(setup: TickSetup, state: TicketState, run: RunFolder): Promise<Result<KeptRun>> {
-  const step = setup.steps.writer;
-  const keep = step.kind === "available" ? step.keep : undefined;
-  return keep === undefined
-    ? Promise.resolve({ kind: "failed", reason: "the writer's step cannot look into it" })
-    : keep({ folder: run.folder, since: run.head, change: changeNow(state) });
-}
-
-function changeNow(state: TicketState): KeptInput["change"] {
-  return state.change.kind === "open" ? { branch: state.change.line.branch, head: state.change.line.head } : "none";
-}
-
-function handOverRun(setup: TickSetup, state: TicketState, why: string, run: RunFolder | undefined): Promise<Done> {
-  return run === undefined
-    ? handOver(setup, state, why)
-    : handOver(setup, state, why, () => keptTold(setup, state, run));
-}
-
-function handOverUnchanged(setup: TickSetup, state: TicketState, why: string): Promise<Done> {
-  return record({ where: where(setup, state), event: { at: at(setup), kind: "blocked", why } });
 }
 
 type ActionMap = { readonly [A in Action as A["kind"]]: A };
