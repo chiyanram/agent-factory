@@ -15,8 +15,8 @@
 //   3. agent-factory start demo 1 --no-loop     a person's START on issue 1, whose body is the spec
 //   4. agent-factory dispatch demo --dry-run    reaches the decision table, exits 0 and names a decision for ticket 1
 // A signal, a spawn error, a stack trace or an uncaught error fails it; so does any non-zero exit of start or the dry
-// run, any failed init check but the model login, and a pin of rulebook@chiyanram at any commit but the one
-// .github/rules-pack.json names (#607).
+// run, any failed init check but the model login, and a pin of rulebook@chiyanram at any commit but skills main's
+// head, read before and after init (ADR-0027).
 //
 // Runs on Node's type stripping (Node 22.18+), so it uses only erasable TypeScript.
 
@@ -50,12 +50,13 @@ export type Seen = {
   readonly dispatch: Ran;
   readonly branch: string;
   readonly files: Readonly<Record<string, boolean>>;
-  readonly pin: { readonly written: string; readonly engine: string };
+  readonly pin: { readonly written: string; readonly heads: readonly string[] };
 };
 
 export const ALLOWED_FAILED = [/^claude token: none on record$/];
 
 const CRASH = /^\s+at \S|^(?:\w*Error|Error)(?: \[[A-Z_]+\])?: |\bERR_[A-Z_]{3,}\b/m;
+const SKILLS = "https://github.com/chiyanram/skills";
 
 function ended(what: string, r: Ran): readonly string[] {
   return [
@@ -104,13 +105,13 @@ function onMain(branch: string): readonly string[] {
 }
 
 function pinProblems(pin: Seen["pin"]): readonly string[] {
-  if (pin.engine === "") {
-    return ["the engine's rules-pack pin (.github/rules-pack.json) has no commit"];
+  if (pin.heads.every((h) => h === "")) {
+    return [`cannot read skills main's head (${SKILLS})`];
   }
-  return pin.written === pin.engine
+  return pin.heads.includes(pin.written)
     ? []
     : [
-        `init pinned rulebook@chiyanram at ${pin.written === "" ? "nothing" : pin.written}, not the engine's rules-pack pin ${pin.engine}`,
+        `init pinned rulebook@chiyanram at ${pin.written === "" ? "nothing" : pin.written}, not skills main's head ${pin.heads.join(" or ")}`,
       ];
 }
 
@@ -243,6 +244,11 @@ function clone(root: string, env: NodeJS.ProcessEnv): string {
   return dir;
 }
 
+function mainHead(env: NodeJS.ProcessEnv): string {
+  const r = spawnSync("git", ["ls-remote", SKILLS, "HEAD"], { env, encoding: "utf8" });
+  return r.status === 0 ? (r.stdout.split("\t")[0] ?? "") : "";
+}
+
 function field(path: string, keys: readonly string[]): string {
   let parsed: unknown;
   try {
@@ -271,7 +277,9 @@ function main(): number {
     const dir = clone(root, env);
     const factory = join(String(env.HOME), ".factory");
     const versionRan = run(bin, ["--version"], dir, env);
+    const before = mainHead(env);
     const init = run(bin, ["init", "demo", "--yes"], dir, env);
+    const heads = [...new Set([before, mainHead(env)])];
     const start = run(bin, ["start", "demo", "1", "--no-loop"], dir, env);
     const seen: Seen = {
       version: versionRan,
@@ -287,7 +295,7 @@ function main(): number {
       ),
       pin: {
         written: field(join(factory, "projects", "demo.plugins.json"), ["rulebook@chiyanram", "commit"]),
-        engine: field(join(repo, ".github", "rules-pack.json"), ["commit"]),
+        heads,
       },
     };
     for (const [name, r] of Object.entries({ init: seen.init, start: seen.start, dispatch: seen.dispatch })) {

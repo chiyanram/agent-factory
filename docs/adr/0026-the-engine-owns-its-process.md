@@ -2,6 +2,9 @@
 
 Status: accepted 2026-11-25 (operator, #853 Q6, Q11, Q14; #919). Amends ADR-0009 and P18.
 
+E5 is amended by [ADR-0027](0027-the-engine-reads-skills-main.md): skills `main`, not a pinned commit, holds each
+skill the engine names.
+
 ## Context
 
 ADR-0009 put the rules in chiyanram/skills. The engine then read the rulebook's process by file path:

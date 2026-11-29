@@ -13,7 +13,7 @@ const seen = (over: Partial<Seen> = {}): Seen => ({
   dispatch: ran({ out: "1: writer (fix): started; no run yet (dry run)\n" }),
   branch: "main",
   files: { "user.json": true, "projects/demo.json": true, "coordinator/.claude/settings.json": true },
-  pin: { written: PIN, engine: PIN },
+  pin: { written: PIN, heads: [PIN] },
   ...over,
 });
 
@@ -51,16 +51,17 @@ describe("the install test's verdict", () => {
     ]);
   });
 
-  it("fails a pin of rulebook@chiyanram that is not the engine's rules-pack pin, or none at all (#607)", () => {
-    const head = "b".repeat(40);
-    expect(problems(seen({ pin: { written: head, engine: PIN } }), "0.34.1")).toEqual([
-      `init pinned rulebook@chiyanram at ${head}, not the engine's rules-pack pin ${PIN}`,
+  it("AC-5 passes a pin at skills main's head before or after init, and fails any other pin or none", () => {
+    const later = "b".repeat(40);
+    expect(problems(seen({ pin: { written: later, heads: [PIN, later] } }), "0.34.1")).toEqual([]);
+    expect(problems(seen({ pin: { written: later, heads: [PIN] } }), "0.34.1")).toEqual([
+      `init pinned rulebook@chiyanram at ${later}, not skills main's head ${PIN}`,
     ]);
-    expect(problems(seen({ pin: { written: "", engine: PIN } }), "0.34.1")).toEqual([
-      `init pinned rulebook@chiyanram at nothing, not the engine's rules-pack pin ${PIN}`,
+    expect(problems(seen({ pin: { written: "", heads: [PIN] } }), "0.34.1")).toEqual([
+      `init pinned rulebook@chiyanram at nothing, not skills main's head ${PIN}`,
     ]);
-    expect(problems(seen({ pin: { written: PIN, engine: "" } }), "0.34.1")).toEqual([
-      "the engine's rules-pack pin (.github/rules-pack.json) has no commit",
+    expect(problems(seen({ pin: { written: PIN, heads: [""] } }), "0.34.1")).toEqual([
+      "cannot read skills main's head (https://github.com/chiyanram/skills)",
     ]);
   });
 

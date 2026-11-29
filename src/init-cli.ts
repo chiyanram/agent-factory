@@ -27,7 +27,7 @@ import type { Result } from "./core/forge/api.js";
 import { hostGit } from "./core/git.js";
 import { readKnowledge } from "./core/onboard/home.js";
 import { initialProject } from "./core/plugin/config.js";
-import { ENGINE_MARKET, marketplaceDir, readPins, type PackPin } from "./core/process/pins.js";
+import { marketplaceDir, readPins } from "./core/process/pins.js";
 import { pluginListOf, refText, type PluginRef } from "./core/process/plugins.js";
 import { projectPath } from "./core/project.js";
 import { userPath } from "./core/settings/layers.js";
@@ -65,7 +65,6 @@ export type InitIo = {
   readonly readLine?: (prompt: string) => Promise<string>;
   readonly probes: Probes;
   readonly markets: Readonly<Record<string, string>>;
-  readonly enginePin: Result<PackPin>;
   readonly setupCoordinator?: () => Promise<Result<string>>;
 };
 
@@ -341,15 +340,8 @@ async function pinnedAt(io: InitIo, name: string, word: string): Promise<string>
   return pin === undefined ? "" : pin.commit.slice(0, 12);
 }
 
-function pinCommit(io: InitIo, ref: PluginRef): Result<string | undefined> {
-  if (ref.marketplace !== ENGINE_MARKET) {
-    return { kind: "ok", value: undefined };
-  }
-  return io.enginePin.kind === "ok" ? { kind: "ok", value: io.enginePin.value.commit } : io.enginePin;
-}
-
-function updateLine(name: string, word: string, commit: string | undefined): string {
-  return `agent-factory plugin update ${name} ${word}${commit === undefined ? "" : ` ${commit}`}`;
+function updateLine(name: string, word: string): string {
+  return `agent-factory plugin update ${name} ${word}`;
 }
 
 async function pinOne(io: InitIo, name: string, ref: PluginRef, yes: boolean): Promise<Check> {
@@ -358,33 +350,23 @@ async function pinOne(io: InitIo, name: string, ref: PluginRef, yes: boolean): P
   if (commit !== "") {
     return { ok: true, line: `plugin ${word} pinned at ${commit}`, fix: "" };
   }
-  const target = pinCommit(io, ref);
-  if (target.kind === "failed") {
-    return { ok: false, line: `plugin ${word}: ${target.reason}`, fix: "reinstall agent-factory" };
-  }
-  const how = updateLine(name, word, target.value);
+  const how = updateLine(name, word);
   const from = io.markets[ref.marketplace] ?? ref.marketplace;
   io.out(
     `\nPin ${word}: clone ${from} to ${marketplaceDir(io.home, ref.marketplace)} if it is not there, then ${how}: it copies the plugin by its hash, shows its files, runs config check, then pins it.\n`,
   );
   return (await yesNo(io, yes, "Pin it now? [Y/n] ", true))
-    ? pinNow(io, name, ref, target.value, how)
+    ? pinNow(io, name, ref, how)
     : { ok: false, line: `plugin ${word}: not pinned`, fix: how };
 }
 
-async function pinNow(
-  io: InitIo,
-  name: string,
-  ref: PluginRef,
-  commit: string | undefined,
-  how: string,
-): Promise<Check> {
+async function pinNow(io: InitIo, name: string, ref: PluginRef, how: string): Promise<Check> {
   const word = refText(ref);
   const market = await cloneMarket(io, ref);
   if (market.kind === "failed") {
     return { ok: false, line: `plugin ${word}: ${market.reason}`, fix: how };
   }
-  const code = await pinUpdate(io, name, word, commit, { enginePin: io.enginePin });
+  const code = await pinUpdate(io, name, word, undefined);
   return code === 0
     ? { ok: true, line: `plugin ${word} pinned`, fix: "" }
     : { ok: false, line: `plugin ${word}: plugin update failed (above)`, fix: how };

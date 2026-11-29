@@ -1,5 +1,4 @@
-// eval-cli — `agent-factory eval reviewer` on the command line (ADR-0015 E7, #215), and the route to `eval pin`
-// (eval-pin-cli.ts): the eval pass of the automated
+// eval-cli — `agent-factory eval reviewer` on the command line (ADR-0015 E7, #215): the eval pass of the automated
 // review over the golden set, on the host, through the same agent CLI as the production review. It spends on model
 // runs, so it never runs in CI or in a dry run, and it is refused before it spends when it could pass the $100 cap.
 // Its clones go in a fresh private folder under the factory home, never /tmp, where anyone could plant a CLAUDE.md
@@ -12,7 +11,6 @@ import { evalReviewer, evalSettings, type EvalInput, type EvalSettings, type Wri
 import { openAgentCli } from "./core/agent/index.js";
 import { settingOf } from "./core/settings/machine.js";
 import { refusal, workDir, type EvalIo } from "./eval-host.js";
-import { EVAL_PIN_HELP, evalPinCommand } from "./eval-pin-cli.js";
 
 export type { EvalIo } from "./eval-host.js";
 
@@ -93,10 +91,10 @@ function note(w: Written): string {
   return w.proof ? "" : " (draft cases: not proof)";
 }
 
-export const EVAL_HELP = `${REVIEWER_HELP}${EVAL_PIN_HELP}`;
+export const EVAL_HELP = REVIEWER_HELP;
 
 export function evalCommand(argv: readonly string[], io: EvalIo): Promise<number> {
-  return argv[0] === "pin" ? evalPinCommand(argv.slice(1), io) : reviewerCommand(argv, io);
+  return reviewerCommand(argv, io);
 }
 
 async function reviewerCommand(argv: readonly string[], io: EvalIo): Promise<number> {

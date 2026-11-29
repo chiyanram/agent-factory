@@ -2,6 +2,9 @@
 
 Status: accepted 2026-11-10 (operator, design audit). Not built; needs the first baseline (#216).
 
+Item 2 is superseded by [ADR-0027](0027-the-engine-reads-skills-main.md): a pin moves on `config check`, with no
+eval proof.
+
 ## Context
 
 `agent-factory plugin update` shows the change, runs `config check`, then moves the pin (`src/plugin-pin-cli.ts`). It

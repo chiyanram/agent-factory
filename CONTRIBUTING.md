@@ -23,7 +23,7 @@ make lint && make test
 | target | does |
 |---|---|
 | `make lint` | runs every [lint check](#lint-checks) below, then `tsc --noEmit`, `biome ci` and the oxlint ratchet |
-| `make test` | builds, then runs the vitest suite. CI runs it on Linux and on macOS (`test-macos`, see [What CI runs where](#what-ci-runs-where)), each with the pinned rules pack (`FACTORY_RULES_PACK`, see `AGENTS.md`). One file: `npx vitest run test/poll.test.ts` |
+| `make test` | builds, then runs the vitest suite. CI runs it on Linux and on macOS (`test-macos`, see [What CI runs where](#what-ci-runs-where)), each with skills `main` checked out (`FACTORY_RULES_PACK`, see `AGENTS.md`). One file: `npx vitest run test/poll.test.ts` |
 | `make build` | compiles the TypeScript package to `dist/` |
 | `make garden` | prints the code's health from git history with repo-gardener: `gardener snapshot`, `gardener hotspots --days 60 --limit 10` and `gardener window --days 7` |
 | `make garden-pr` | prints, for each code file a change touches, its numbers at the merge base and at the head, then the numbers that got worse ([src/core/garden/numbers.ts](src/core/garden/numbers.ts)) |

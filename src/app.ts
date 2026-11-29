@@ -111,7 +111,6 @@ import { DOOR_HELP, doorCommand, setupDoorDiscord, type DoorWiring } from "./doo
 import { boardPass, ticketsAreIssues } from "./core/door/read.js";
 import { WAITING_LABEL } from "./core/dispatch/waiting.js";
 import { INIT_HELP, initCommand, KNOWN_MARKETS } from "./init-cli.js";
-import { enginePackPin } from "./core/process/pins.js";
 import type { Probes, Who } from "./core/init/checks.js";
 import { which } from "./core/box/srt-programs.js";
 import { openAgentCli, type AgentCli } from "./core/agent/index.js";
@@ -124,7 +123,6 @@ import {
   BUNDLED_DISCORD,
   factoryHome,
   type Io,
-  PKG,
   placesOf,
   projectRun,
   resolvedRun,
@@ -195,10 +193,8 @@ export const HELP_COMMANDS = `  poll                         one line of facts p
                                a reset below the client's compaction; it always exits 0
   plugin add <path|name>       register a plugin: run its describe, record its absolute path and sha256 (#134)
   plugin update <name> [<sha>] test a new version and show its hash and new writes; record it with that hash
-  plugin update <project> <name@marketplace> [<commit>] [--reason <why>]
-                               fetch a listed plugin, show the change and the eval it needs, refuse it with no eval
-                               proof that covers that (agent-factory eval pin), run config check, then move its pin;
-                               --reason is needed when it changes a card no eval tests yet, and the pin keeps it
+  plugin update <project> <name@marketplace> [<commit>]
+                               fetch a listed plugin, show the change, run config check, then move its pin
   plugin test <path|name>      the contract test kit: handshake, fixtures, bad input, unknown op, stdout, env, tokens
   plugin list                  the registered plugins
   config show <project>        every settings key: its value, layer, file:line and class (--json: as JSON)
@@ -1612,7 +1608,6 @@ async function initCli({ positionals, yes, repo, io }: Args): Promise<number> {
       ...(io.readLine === undefined ? {} : { readLine: io.readLine }),
       probes: initProbes(io, home.path),
       markets: KNOWN_MARKETS,
-      enginePin: await enginePackPin(PKG),
       setupCoordinator: async () => {
         const places = placesOf(io);
         return places.kind === "ok" ? installCoordinator(places.value) : places;

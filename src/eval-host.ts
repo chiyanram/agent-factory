@@ -1,7 +1,7 @@
 // eval-host — the guards every eval command runs before it spends on model runs: it runs on the host, never in CI or
 // in a dry run, with its dollar caps readable and every model pinned by its full id (ADR-0015 E9, E10), and its work
 // goes in a fresh private folder under the factory home, never /tmp, where anyone could plant a CLAUDE.md above a run
-// folder. `eval reviewer` (eval-cli.ts) and `eval pin` (eval-pin-cli.ts) share them.
+// folder. `eval reviewer` (eval-cli.ts) runs them.
 
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { homedir } from "node:os";

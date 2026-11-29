@@ -145,41 +145,9 @@ changes, so adding the label re-runs that one job. Only the operator adds it; an
 whose noise can be measured (two or more runs, each holding the same seeds), and that was run with no `--aim`, since a
 baseline proves no change.
 
-## A pin move's eval
+## A rules change
 
-A plugin pin moves only with an eval proof bound to the plugin's sha256, the tree hash the pin holds
-([ADR-0020](../../docs/adr/0020-eval-gate-on-plugin-pins.md)). The eval is sized by what the move changes against the
-old pin (`src/core/eval/pin-size.ts`); a `chiyanram` plugin's first pin is sized against the engine's commit:
-
-| size | the move changes | what it needs |
-|---|---|---|
-| none | only `README*`, `CHANGELOG*`, `LICENSE*`, `docs/`, `evals/`, `tests/`, `.github/` | `config check`, as every move runs |
-| review | a reference the review baseline points to, `review.json`, or the finder and verify-pass cards | a targeted review pass that holds |
-| writer | the implementer card | the implementer eval |
-| both | review and writer files, or any path the map does not name | both |
-
-The test-first, cleanup, design-reviewer, onboarder and retro cards, the plugin's manifest and the process files
-`config check` reads are tested by no eval: they add no size. A move that changes them, or the implementer card, moves
-only with a reason the person types (`--reason`), which the pin keeps, and the pin then shows as unproven in
-`config check` until a proof covers it. **Today:** there is no implementer eval yet (#824), so the implementer card always
-needs a reason.
-
-```bash
-agent-factory eval pin <project> <name@marketplace> [<commit>] [--reason <why>] [--commit-proof]
-agent-factory plugin update <project> <name@marketplace> [<commit>] [--reason <why>]
-```
-
-**The targeted pass** (`src/core/eval/slice.ts`) runs one run each of every approved case with no seed, then, in
-`cases.md` order, each approved case with a seed of a category no earlier case in it has: 16 cases and about $7.85 on
-today's baseline. It holds when the seeds found are not fewer than the baseline's lowest single run over the same cases
-and the clean floor has 0 hits. It has no aim and reads no noise, so it is a weaker bar than a reviewer-input change
-meets. `eval pin` prints the cases, the typical cost (the baseline's mean per case-run × runs) and the worst case
-(every run at its cap), and asks before it spends; `plugin update` prints the same when it refuses for lack of a proof.
-**Today:** no held-out slice runs with it (#599).
-
-**Where a proof lives.** A project's proof goes to `<home>/evals/pins/<name@marketplace>/<sha256>.json`. The proof
-for the engine's own pin (`.github/rules-pack.json`) is committed here in `evals/pins/` (`--commit-proof`), and
-`check-eval-proof.ts` refuses a move of that pin with no proof for the new commit, from the old pin as its base, whose
-size covers the review its changed paths touch, with a reason for the rest; with `FACTORY_RULES_PACK` set, as in CI,
-it also checks the proof's sha256 against the pack. A proof of size none for that pin spends nothing.
+The engine reads skills `main` ([ADR-0027](../../docs/adr/0027-the-engine-reads-skills-main.md)). A project moves its
+pin with `agent-factory plugin update`, on `config check`, with no eval proof. A pass here proves a change to this
+repo's reviewer inputs, not a change to the rules; the skills repo evals its own changes.
 
