@@ -8,7 +8,8 @@ import { whoseTurn } from "./next-step.js";
 import { at, number, where } from "./pass-ticket.js";
 import { record } from "./records.js";
 import type { Action } from "./table.js";
-import type { Read, TickSetup } from "./tick.js";
+import type { Read } from "./state.js";
+import type { TickSetup } from "./tick.js";
 import { turnPing, turnStep } from "./turn-ping.js";
 
 export async function informed(setup: TickSetup, message: Ping): Promise<Done> {

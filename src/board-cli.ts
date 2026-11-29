@@ -8,7 +8,7 @@
 
 import type { Result } from "./core/forge/api.js";
 import { boardJson, boardText } from "./core/dispatch/board.js";
-import type { Decided } from "./core/dispatch/tick.js";
+import type { Decided } from "./core/dispatch/state.js";
 import type { Waiting } from "./core/forge/types.js";
 import { doorBoard } from "./core/door/read.js";
 import { readerZone } from "./core/zone.js";

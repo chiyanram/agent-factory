@@ -3,7 +3,8 @@ import { boardJson, boardOf, boardText, waitingLines } from "../src/core/dispatc
 import { EMPTY, type Event, type Summary } from "../src/core/dispatch/records.js";
 import { NO_CAPS } from "../src/core/dispatch/caps.js";
 import { decide, type TicketState } from "../src/core/dispatch/table.js";
-import { describe as describeAction, type Decided } from "../src/core/dispatch/tick.js";
+import type { Decided } from "../src/core/dispatch/state.js";
+import { describe as describeAction } from "../src/core/dispatch/tick.js";
 import type { OpenLine } from "../src/core/poll.js";
 import type { ApprovalRecord } from "../src/core/approval.js";
 import type { Result } from "../src/core/forge/api.js";
