@@ -5,6 +5,7 @@ import { runCli } from "../src/app.js";
 import type { FolderCall } from "../src/core/agent/folder.js";
 import { LOGIN_ARGS } from "../src/core/agent/login.js";
 import { specHash } from "../src/core/spec.js";
+import { start } from "../src/core/start.js";
 import { tempDir } from "./temp.js";
 import { prop } from "../src/core/field.js";
 
@@ -72,6 +73,20 @@ describe("agent-factory spec", () => {
       code: 0,
       out: `spec ledger/PROJ-1 ${specHash(SPEC)} ${join(home, "specs", "ledger", "PROJ-1", "spec.md")}\n`,
     });
+  });
+
+  it("names the command that starts the design review of a STARTed ticket when no loop runs", async () => {
+    const where = { home, project: "ledger", ticket: "PROJ-1" };
+    await start({ where, by: "ram", via: "terminal", at: "2026-11-07T07:00:00Z", branch: "absent", confirmed: false });
+    const bug = SPEC.replace("none\n\n## Lane\n\ntiny", "One check in the service.\n\n## Lane\n\nbug");
+    writeSpec(bug);
+    const run = await cli(["spec", "ledger", "PROJ-1"]);
+    expect(run.code).toBe(0);
+    expect(run.out.split("\n")).toEqual([
+      `spec ledger/PROJ-1 ${specHash(bug)} ${join(home, "specs", "ledger", "PROJ-1", "spec.md")}`,
+      "next: agent-factory dispatch ledger starts the design review; no orchestrator loop runs for ledger",
+      "",
+    ]);
   });
 
   it("lists what a spec is missing, exit 2", async () => {
