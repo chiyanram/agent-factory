@@ -35,7 +35,6 @@
 
 import type { PluginHash } from "../process/use.js";
 import { quarantineItems, type Quarantined } from "../process/quarantine.js";
-import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type ApprovalRecord } from "../approval.js";
 import type { Done, Result } from "../forge/api.js";
@@ -66,11 +65,9 @@ import { at, number, say, where } from "./pass-ticket.js";
 import { handOverRun } from "./hand-over.js";
 import { informed, turnPinged } from "./pings.js";
 import { runDesign, runReady, runReview, runVerify, runWriter } from "./run.js";
+import { closed, paused } from "./schedule.js";
 import { decideAll, issueTicket, startOf, type Decided, type Read } from "./state.js";
-import { heldWords, projectStop, type Caps, type Stop } from "./caps.js";
-import { openAt } from "./hours.js";
-import { settingName } from "../settings/machine.js";
-import { readSpends } from "./usage.js";
+import { type Caps } from "./caps.js";
 import { approvalKey, sharedNote } from "./shared.js";
 import { type Steps, type Unavailable } from "./steps.js";
 import { type Action, type Gate, type TicketState } from "./table.js";
@@ -282,7 +279,7 @@ function logResult(setup: TickSetup, ticket: string, result: Logged | Unavailabl
   setup.log(`${ticket}: ${result.kind === "ok" ? (result.said ?? "done") : `${result.kind}: ${result.reason}`}`);
 }
 
-type Later = { readonly state: TicketState; readonly action: Action };
+export type Later = { readonly state: TicketState; readonly action: Action };
 
 function unshared(d: Read): { readonly approval: ApprovalRecord; readonly number: number } | "none" {
   const n = d.state.change.kind === "open" ? d.state.change.line.number : "none";
@@ -384,71 +381,6 @@ async function forgePass(setup: TickSetup, decided: readonly Decided[], ran: Ran
 }
 
 export const RUN_KINDS: ReadonlySet<ActionKind> = new Set(["writer", "ready", "review", "verify", "design"]);
-
-async function stopNow(setup: TickSetup): Promise<Stop> {
-  const { day, window } = setup.caps;
-  const set = [day.usd, day.tokens, window.tokens, window.machineTokens].some((l) => l !== "none");
-  if (!set) {
-    return { kind: "go" };
-  }
-  const project = await readSpends({ home: setup.home, project: setup.project });
-  const machine = window.machineTokens === "none" ? project : await readSpends({ home: setup.home });
-  return projectStop({ project: project.runs, machine: machine.runs, now: setup.now(), caps: setup.caps });
-}
-
-async function noticed(setup: TickSetup, stop: Extract<Stop, { kind: "stop" }>, first: Later): Promise<void> {
-  const path = join(setup.home, "runs", setup.project, "caps-notice.json");
-  const before = await readFile(path, "utf8").catch(() => "");
-  const key = JSON.stringify({ notice: stop.notice });
-  if (before === key) {
-    return;
-  }
-  await writeFile(path, key, { mode: 0o600 }).catch(() => undefined);
-  await informed(setup, { kind: "paused", ticket: first.state.ticket, change: number(first.state), why: stop.why });
-}
-
-async function paused(setup: TickSetup, runs: readonly Later[], ran: Ran[]): Promise<boolean> {
-  const [first] = runs;
-  const stop = first === undefined ? ({ kind: "go" } as const) : await stopNow(setup);
-  if (stop.kind === "go" || first === undefined) {
-    return false;
-  }
-  const why = heldWords(stop, setup.project);
-  setup.log(`no new runs: ${why}`);
-  await noticed(setup, stop, first);
-  for (const { state, action } of runs) {
-    ran.push({ ticket: state.ticket, action, result: { kind: "unavailable", reason: why }, held: true });
-  }
-  return true;
-}
-
-const OUTSIDE_HOURS = "held: outside";
-
-export function runHoursEnd(setup: Pick<TickSetup, "project" | "caps">, ran: readonly Ran[]): string {
-  const hours = setup.caps.runHours;
-  const held = ran.some((r) => r.result.kind === "unavailable" && r.result.reason.startsWith(OUTSIDE_HOURS));
-  return held && hours !== "any"
-    ? `run hours are ${hours.text} UTC; run \`agent-factory dispatch ${setup.project}\` again then`
-    : "none";
-}
-
-function closed(setup: TickSetup, runs: readonly Later[], ran: Ran[]): boolean {
-  const hours = setup.caps.runHours;
-  if (runs.length === 0 || hours === "any" || openAt(hours, setup.now())) {
-    return false;
-  }
-  const why = `the run hours ${hours.text} (UTC, ${settingName("runHours")})`;
-  setup.log(`no new runs: outside ${why}`);
-  for (const { state, action } of runs) {
-    ran.push({
-      ticket: state.ticket,
-      action,
-      result: { kind: "unavailable", reason: `${OUTSIDE_HOURS} ${why}` },
-      held: true,
-    });
-  }
-  return true;
-}
 
 async function runPass(setup: TickSetup, later: readonly Later[], ran: Ran[]): Promise<void> {
   const runs = later.filter((l) => RUN_KINDS.has(l.action.kind));
