@@ -53,7 +53,8 @@ import { LOOP_END_FILE, LOOP_PID_FILE, type LoopEnded } from "./last-poll.js";
 import { inFlight, PARK_WAIT, type WaitKind } from "./table.js";
 import { turnDue } from "./turn-ping.js";
 import { decideAll, type Decided } from "./state.js";
-import { lock, RUN_KINDS, runHoursEnd, tick, type Guard, type Ran, type TickSetup } from "./tick.js";
+import { runHoursEnd } from "./schedule.js";
+import { lock, RUN_KINDS, tick, type Guard, type Ran, type TickSetup } from "./tick.js";
 import { holder } from "../lock.js";
 
 export const LOOP_GUARD: Guard = { file: LOOP_PID_FILE, what: "orchestrator loop" };
