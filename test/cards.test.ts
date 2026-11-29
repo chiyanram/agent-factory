@@ -44,6 +44,18 @@ describe("role cards (#236)", () => {
     }
   });
 
+  it("AC-1 no card body cites a rulebook rule ID, since skills main has none to look up", async () => {
+    const id = /\b(SR|CR|RV|VB|DS|RT|PD|AC|LN|PR|GA|DSN)[0-9]+\b/g;
+    const cited = [];
+    for (const role of ROLES) {
+      const card = await readCard(role);
+      for (const found of (card.kind === "ok" ? card.value.body : "").matchAll(id)) {
+        cited.push(`${role}: ${found[0]}`);
+      }
+    }
+    expect(cited).toEqual([]);
+  });
+
   it("a card for the wrong role, with no frontmatter, or asking for a tool its role does not get is refused", async () => {
     expect(cardOf("design-reviewer", "---\nrole: cleanup\n---\nx", "p")).toMatchObject({
       kind: "failed",
