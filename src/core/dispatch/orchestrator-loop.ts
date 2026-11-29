@@ -54,7 +54,8 @@ import { inFlight, PARK_WAIT, type WaitKind } from "./table.js";
 import { turnDue } from "./turn-ping.js";
 import { decideAll, type Decided } from "./state.js";
 import { runHoursEnd } from "./schedule.js";
-import { lock, RUN_KINDS, tick, type Guard, type Ran, type TickSetup } from "./tick.js";
+import { lock, type Guard } from "./pass-lock.js";
+import { RUN_KINDS, tick, type Ran, type TickSetup } from "./tick.js";
 import { holder } from "../lock.js";
 
 export const LOOP_GUARD: Guard = { file: LOOP_PID_FILE, what: "orchestrator loop" };
