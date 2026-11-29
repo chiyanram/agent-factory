@@ -27,7 +27,7 @@ import { openAgentCli } from "../agent/index.js";
 import { limitOf } from "../agent/limits.js";
 import type { Sessions } from "./live.js";
 import type { Model, RunLimit } from "./model.js";
-import type { ReviewSetup } from "./round.js";
+import type { ReviewSetup } from "./types.js";
 import { settingName, settingOf } from "../settings/machine.js";
 import { PINNED_HINT, pinnedModel, type MachineId } from "../settings/variables.js";
 import { REVIEW_MODELS } from "./pinned.js";
