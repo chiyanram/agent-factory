@@ -12,21 +12,21 @@ index a9d2f0c..5b5976e 100644
    report replaces that once the writer starts through the box and the dispatcher (#103, #138).
  - **Every run is fresh.** Start a new worker for every job. Never resume one: a resumed worker drops instructions.
 diff --git a/src/core/writer/step.ts b/src/core/writer/step.ts
-index fa4bd49..42ac391 100644
+index fa4bd49..69b36be 100644
 --- a/src/core/writer/step.ts
 +++ b/src/core/writer/step.ts
-@@ -111,6 +111,11 @@ const TEMPLATE: Readonly<Record<RunMode, keyof Prompts>> = {
+@@ -109,6 +109,11 @@ const TEMPLATE: Readonly<Record<RunMode, keyof Prompts>> = {
+   ci: "ci",
+ };
  
- // the project's own instructions: claude loads none of the branch's files (--setting-sources user, #110), so the writer
- // reads them as it reads the code
 +// every mode's run ends when the model stops: a subagent or command left in the background is lost, or holds the
 +// process open (#192; the completion window, #182, is the net behind it)
 +export const FOREGROUND =
 +  "Run every subagent and command in the foreground and wait for it to finish. This run ends when you stop, so anything left in the background is lost.";
 +
+ // the project's own instructions: claude loads none of the branch's files (--setting-sources user, #110), so the writer
+ // reads them as it reads the code
  export const PROJECT_INSTRUCTIONS = [
-   "This project's instructions are not loaded for you. Before you change anything, read AGENTS.md and CLAUDE.md at the",
-   "root, and the AGENTS.md or CLAUDE.md of each folder you change, and follow them. The project's skills are in",
 @@ -118,8 +123,8 @@ export const PROJECT_INSTRUCTIONS = [
    ".claude and .agents: the push refuses a commit that does.",
  ].join("\n");
