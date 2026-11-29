@@ -21,9 +21,10 @@ make test   # build, then the vitest suite; no network, glab, gh or claude neede
 CI runs both on every pull request and on push to `main`. `make lint` skips the check for **Today:** notes that name
 only closed tickets unless `FACTORY_OPEN_TICKETS` names a list of the open ones; CI writes that list.
 
-`make test` skips the rules-pack check unless `FACTORY_RULES_PACK` names a checkout of the commit pinned in
-`.github/rules-pack.json`; CI sets it. Before you change which skill the engine names, fetch that commit and set the
-variable as `.github/workflows/ci.yml` does, because a local run is otherwise green where CI fails.
+`make test` skips the rules-pack check unless `FACTORY_RULES_PACK` names a checkout of skills `main`; CI sets it
+([ADR-0027](docs/adr/0027-the-engine-reads-skills-main.md)). Before you change which skill the engine names, check
+out skills `main` and set the variable as `.github/workflows/ci.yml` does, because a local run is otherwise green
+where CI fails.
 
 ## MUSTs
 

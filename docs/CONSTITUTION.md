@@ -178,9 +178,9 @@ toolbox skill or a checklist a person runs) and climbs these rungs; a person dec
    people later found.
 4. **Automatic and visible**: in the lanes that pay for it.
 
-A step the engine runs lands in the engine first. A skill it needs lands in the rules pack, then the pin moves (P18).
+A step the engine runs lands in the engine first. A skill it needs lands in the rules pack first (P18).
 **Why:** a new check that went straight into the automatic flow (skills #375, the breaker) had never been used by
-hand, and the engine could not run it, so the pin stalled.
+hand, and the engine could not run it, so the rules pack stalled.
 **How it's checked:** by review: the PR that adds a step or moves it up names its rung and the person's yes.
 
 ## P12. Learn at the source
@@ -257,14 +257,14 @@ breaks the others.
 ## P18. One contract with the rules pack, by skill name
 
 > One contract between the engine and its rules pack: the engine names skills and never a file inside one, and the
-> pinned rules pack holds each skill the engine names. The engine owns its lanes, role cards and schemas
+> rules pack at skills `main` holds each skill the engine names. The engine owns its lanes, role cards and schemas
 > ([ADR-0026](adr/0026-the-engine-owns-its-process.md)).
 
 **Kind:** non-negotiable.
 **Why:** the two repos change on their own schedules; a pack that drops a skill the engine names must fail in CI, not
 in a run.
-**How it's checked:** CI checks that the pinned rules pack holds `skills/<name>/SKILL.md` for each skill the engine
-names (`test/rules-pack.test.ts`).
+**How it's checked:** CI checks that skills `main` holds `skills/<name>/SKILL.md` for each skill the engine names
+(`test/rules-pack.test.ts`, [ADR-0027](adr/0027-the-engine-reads-skills-main.md)).
 
 ## P19. People work from where they are
 

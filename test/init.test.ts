@@ -10,9 +10,7 @@ import { detect, hostOf, parseRemote, projectName, toolsOf } from "../src/core/i
 import { answersOf, type Question } from "../src/core/init/round.js";
 import { projectPath, runSettings } from "../src/core/project.js";
 import { layered, refusals } from "../src/core/settings/layers.js";
-import type { Result } from "../src/core/forge/api.js";
-import { enginePackPin, pinsPath, type PackPin } from "../src/core/process/pins.js";
-import { initCommand, KNOWN_MARKETS, type InitIo } from "../src/init-cli.js";
+import { initCommand, type InitIo } from "../src/init-cli.js";
 import { commitMarket, GIT_ENV, LANES } from "./market.js";
 import { tempDir } from "./temp.js";
 
@@ -83,14 +81,6 @@ function teamMarket(note: string): string {
   });
 }
 
-function enginePin(commit: string): Result<PackPin> {
-  return { kind: "ok", value: { repo: market(), commit, tag: "rulebook--v2.0.0" } };
-}
-
-function pinOr(given: Result<PackPin> | undefined): Result<PackPin> {
-  return given ?? enginePin(pinnedCommit);
-}
-
 const USER_HOME = "/home/dev";
 
 function probes(over: Partial<Probes> = {}): Probes {
@@ -131,7 +121,6 @@ async function init(
     readonly probes?: Partial<Probes>;
     readonly project?: string;
     readonly setupCoordinator?: InitIo["setupCoordinator"];
-    readonly enginePin?: Result<PackPin>;
     readonly markets?: Readonly<Record<string, string>>;
   } = {},
 ): Promise<Ran> {
@@ -154,7 +143,6 @@ async function init(
         }),
     probes: probes(opts.probes),
     markets: { chiyanram: market(), ...opts.markets },
-    enginePin: pinOr(opts.enginePin),
     ...(opts.setupCoordinator === undefined ? {} : { setupCoordinator: opts.setupCoordinator }),
   };
   const code = await initCommand({ project: opts.project, dir, yes: opts.yes === true }, io);
@@ -719,71 +707,37 @@ describe("the project's identity in the settings layers (#369)", () => {
   });
 });
 
-describe("init pins chiyanram's plugins at the engine's rules-pack pin (#607)", () => {
+describe("init pins each listed plugin at its marketplace's newest commit (ADR-0027)", () => {
   const pins = (): unknown => json(join(home, "projects", "ledger.plugins.json"));
 
-  it("AC-1: pins rulebook@chiyanram at the pin's commit, never at the marketplace's newer HEAD", async () => {
+  it("AC-4: pins rulebook@chiyanram at the marketplace's HEAD, fetched even when the home's clone is older", async () => {
     token("2027-11-01T00:00:00Z");
-    market();
-    const head = commitMarket(root, { "plugins/rulebook/NEW.md": "newer than the pin" });
+    execFileSync("git", ["clone", "-q", market(), join(home, "marketplaces", "chiyanram")], { env: GIT_ENV });
+    const head = commitMarket(root, { "plugins/rulebook/NEW.md": "after the clone" });
     expect(head).not.toBe(pinnedCommit);
     const ran = await init(ledger(), { yes: true });
     expect(ran.code).toBe(0);
-    expect(pins()).toHaveProperty(["rulebook@chiyanram", "commit"], pinnedCommit);
+    expect(pins()).toHaveProperty(["rulebook@chiyanram", "commit"], head);
   });
 
-  it("AC-1: fetches the pin's commit when the marketplace's clone in the home does not have it yet", async () => {
-    token("2027-11-01T00:00:00Z");
-    execFileSync("git", ["clone", "-q", market(), join(home, "marketplaces", "chiyanram")], { env: GIT_ENV });
-    const later = commitMarket(root, { "plugins/rulebook/NEW.md": "after the clone" });
-    commitMarket(root, { "plugins/rulebook/NEW.md": "newer than the pin" });
-    const ran = await init(ledger(), { yes: true, enginePin: enginePin(later) });
-    expect(ran.code).toBe(0);
-    expect(pins()).toHaveProperty(["rulebook@chiyanram", "commit"], later);
-  });
-
-  it("pins the engine's rulebook with no eval, and sizes another marketplace's first pin against no base", async () => {
+  it("AC-6: pins the engine's rulebook and a team's plugin with no eval and no proof", async () => {
     token("2027-11-01T00:00:00Z");
     market();
     teamMarket("first");
-    teamMarket("the team's newest");
+    const team = teamMarket("the team's newest");
     mkdirSync(join(home, "projects"), { recursive: true });
     writeFileSync(projectPath(home, "ledger"), JSON.stringify({ plugins: ["rulebook@chiyanram", "teamrules@team"] }));
     const ran = await init(ledger(), { yes: true, markets: { team: join(root, "team", "origin") } });
-    expect(ran.code).toBe(1);
+    expect(ran.out).toContain("plugin teamrules@team pinned");
     expect(pins()).toHaveProperty(["rulebook@chiyanram", "commit"], pinnedCommit);
-    expect(pins()).toHaveProperty(["rulebook@chiyanram", "proof", "size"], "none");
-    expect(pins()).not.toHaveProperty(["teamrules@team"]);
-    expect(ran.err).toContain("there is no implementer eval yet (#824)");
-    expect(ran.out).toContain("✗ plugin teamrules@team: plugin update failed (above)");
+    expect(pins()).toHaveProperty(["teamrules@team", "commit"], team);
+    expect(pins()).not.toHaveProperty(["rulebook@chiyanram", "proof"]);
   });
 
-  it("AC-1b: the printed fix names the engine's commit, so a no never points at HEAD", async () => {
+  it("AC-4: the printed fix names no commit, so a later plugin update takes the newest", async () => {
     token("2027-11-01T00:00:00Z");
     const ran = await init(ledger(), { replies: ["", "n"] });
-    expect(ran.out).toContain(`fix: agent-factory plugin update ledger rulebook@chiyanram ${pinnedCommit}`);
-  });
-
-  it("a bad pin file fails chiyanram's pin with the reason, and the team pack still goes to its own gate", async () => {
-    token("2027-11-01T00:00:00Z");
-    teamMarket("first");
-    mkdirSync(join(home, "projects"), { recursive: true });
-    writeFileSync(projectPath(home, "ledger"), JSON.stringify({ plugins: ["rulebook@chiyanram", "teamrules@team"] }));
-    const ran = await init(ledger(), {
-      yes: true,
-      markets: { team: join(root, "team", "origin") },
-      enginePin: { kind: "failed", reason: "/pkg/.github/rules-pack.json: must hold a full commit" },
-    });
-    expect(ran.code).toBe(1);
-    expect(ran.out).toContain("✗ plugin rulebook@chiyanram: /pkg/.github/rules-pack.json: must hold a full commit");
-    expect(existsSync(pinsPath(home, "ledger"))).toBe(false);
-    expect(ran.out).toContain("✗ plugin teamrules@team: plugin update failed (above)");
-    expect(ran.err).toContain("there is no implementer eval yet (#824)");
-  });
-
-  it("the marketplace init clones for chiyanram is the repo the engine's pin names", async () => {
-    const pin = await enginePackPin(join(import.meta.dirname, ".."));
-    expect(pin).toMatchObject({ kind: "ok", value: { repo: KNOWN_MARKETS.chiyanram } });
+    expect(ran.out).toContain("fix: agent-factory plugin update ledger rulebook@chiyanram\n");
   });
 });
 

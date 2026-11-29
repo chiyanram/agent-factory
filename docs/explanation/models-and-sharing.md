@@ -42,7 +42,7 @@ Decided, not built:
 | the implementer's model is a full model id, never the CLI default, and every run record names the model it used | a default that changes under you changes results with no trace |
 | an effort setting per role | tune effort before changing models |
 | no cheaper-model routing per lens yet; revisit on the golden set, which now has a baseline | routing gains are shown on question benchmarks, not on agent coding |
-| plugin pins (commit and hash) move into the team layer as a locked key; moving one is a PR on the team repo with its eval proof | everyone on a team runs the same rules |
+| plugin pins (commit and hash) move into the team layer as a locked key; moving one is a PR on the team repo | everyone on a team runs the same rules |
 | `setup status` ends with one table, a row per item with its fix, and the orchestrator refuses to run until every row passes | `init` checks pieces; nothing yet refuses to run on a failed one |
 | caps on by default from the team layer; a person may lower them, never raise them | an unset cap is no cap |
 | one rulebook version for now; stable and early channels only when colleagues join | channels are a cost with one or two users |

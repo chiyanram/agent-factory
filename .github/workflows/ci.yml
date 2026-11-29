@@ -50,19 +50,14 @@ jobs:
           gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 5000 --json number > "$RUNNER_TEMP/open-tickets.json"
           echo "FACTORY_OPEN_TICKETS=$RUNNER_TEMP/open-tickets.json" >> "$GITHUB_ENV"
       - run: make lint
-      # the rules pack at the commit .github/rules-pack.json pins: test/rules-pack.test.ts checks that it holds each skill
-      # the engine names (P18), and fails in CI when this checkout is missing
-      - name: Fetch the pinned rules pack
+      # skills main, which the engine reads (ADR-0027): test/rules-pack.test.ts checks that it holds each skill the
+      # engine names (P18), and fails in CI when this checkout is missing
+      - name: Fetch skills main
         run: |
-          repo=$(node -p "require('./.github/rules-pack.json').repo")
-          commit=$(node -p "require('./.github/rules-pack.json').commit")
-          tag=$(node -p "require('./.github/rules-pack.json').tag")
-          # the tag the sessions load (.claude/settings.json) still points at the pinned commit (#580)
-          test "$(git ls-remote "$repo" "refs/tags/$tag" "refs/tags/$tag^{}" | tail -1 | cut -f1)" = "$commit" || \
-            { echo "rules-pack tag $tag does not point at $commit"; exit 1; }
           git init -q "$RUNNER_TEMP/rules-pack"
-          git -C "$RUNNER_TEMP/rules-pack" fetch -q --depth 1 "$repo" "$commit"
+          git -C "$RUNNER_TEMP/rules-pack" fetch -q --depth 1 https://github.com/chiyanram/skills HEAD
           git -C "$RUNNER_TEMP/rules-pack" checkout -q FETCH_HEAD
+          echo "skills main is $(git -C "$RUNNER_TEMP/rules-pack" rev-parse HEAD)"
           echo "FACTORY_RULES_PACK=$RUNNER_TEMP/rules-pack" >> "$GITHUB_ENV"
       # git's default branch on the runner is master; the suite runs once with main, as on the pilot's machines (#485)
       - name: git's default branch is main
@@ -117,18 +112,13 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
-      # the same pinned rules pack as the Linux job: test/rules-pack.test.ts fails in CI without it
-      - name: Fetch the pinned rules pack
+      # the same skills main as the Linux job: test/rules-pack.test.ts fails in CI without it
+      - name: Fetch skills main
         run: |
-          repo=$(node -p "require('./.github/rules-pack.json').repo")
-          commit=$(node -p "require('./.github/rules-pack.json').commit")
-          tag=$(node -p "require('./.github/rules-pack.json').tag")
-          # the tag the sessions load (.claude/settings.json) still points at the pinned commit (#580)
-          test "$(git ls-remote "$repo" "refs/tags/$tag" "refs/tags/$tag^{}" | tail -1 | cut -f1)" = "$commit" || \
-            { echo "rules-pack tag $tag does not point at $commit"; exit 1; }
           git init -q "$RUNNER_TEMP/rules-pack"
-          git -C "$RUNNER_TEMP/rules-pack" fetch -q --depth 1 "$repo" "$commit"
+          git -C "$RUNNER_TEMP/rules-pack" fetch -q --depth 1 https://github.com/chiyanram/skills HEAD
           git -C "$RUNNER_TEMP/rules-pack" checkout -q FETCH_HEAD
+          echo "skills main is $(git -C "$RUNNER_TEMP/rules-pack" rev-parse HEAD)"
           echo "FACTORY_RULES_PACK=$RUNNER_TEMP/rules-pack" >> "$GITHUB_ENV"
       - run: make test
       - run: node scripts/install-test.ts

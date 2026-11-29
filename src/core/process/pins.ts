@@ -17,16 +17,9 @@ import { attempt } from "../review/safe.js";
 import { pluginListOf, refText, type PluginRef } from "./plugins.js";
 import type { PluginDir } from "./read.js";
 import { prop } from "../field.js";
-import { SIZES, type Size } from "../eval/pin-size.js";
 import { hashTree } from "./tree.js";
 
-export type Proven = { readonly size: Size; readonly proven: string; readonly reason: string };
-export type Pin = {
-  readonly commit: string;
-  readonly version: string;
-  readonly sha256: string;
-  readonly proof?: Proven;
-};
+export type Pin = { readonly commit: string; readonly version: string; readonly sha256: string };
 export type Pins = Readonly<Record<string, Pin>>;
 export type Pinned = PluginDir & { readonly ref: string; readonly pin: Pin };
 
@@ -60,32 +53,13 @@ export function matching(value: unknown, pattern: RegExp): string | undefined {
   return typeof value === "string" && pattern.test(value) ? value : undefined;
 }
 
-function provenOf(value: unknown): Proven | "bad" | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  const size = SIZES.find((s) => s === prop(value, "size"));
-  const proven = matching(prop(value, "proven"), /^(?:[0-9a-f]{64})?$/);
-  const reason = matching(prop(value, "reason"), /^/);
-  return size === undefined || proven === undefined || reason === undefined ? "bad" : { size, proven, reason };
-}
-
-function barePinOf(value: unknown): Pin | undefined {
+function pinOf(value: unknown): Pin | undefined {
   const commit = matching(prop(value, "commit"), COMMIT);
   const version = matching(prop(value, "version"), /^/);
   const sha256 = matching(prop(value, "sha256"), SHA256);
   return commit === undefined || version === undefined || sha256 === undefined
     ? undefined
     : { commit, version, sha256 };
-}
-
-function pinOf(value: unknown): Pin | undefined {
-  const pin = barePinOf(value);
-  const proof = provenOf(prop(value, "proof"));
-  if (pin === undefined || proof === "bad") {
-    return undefined;
-  }
-  return proof === undefined ? pin : { ...pin, proof };
 }
 
 export function parsedJson(text: string): unknown {
@@ -107,22 +81,7 @@ export async function readPins(home: string, project: string): Promise<Result<Pi
   const good = pins.flatMap(([ref, pin]) => (pin === undefined ? [] : [[ref, pin] as const]));
   return good.length === pins.length
     ? { kind: "ok", value: Object.fromEntries(good) }
-    : failed(
-        `${path}: must map each name@marketplace to {"commit", "version", "sha256"}, and an optional "proof" {"size", "proven", "reason"}`,
-      );
-}
-
-export type PackPin = { readonly repo: string; readonly commit: string; readonly tag: string };
-
-export async function enginePackPin(pkgDir: string): Promise<Result<PackPin>> {
-  const path = join(pkgDir, ".github", "rules-pack.json");
-  const raw = parsedJson(await readFile(path, "utf8").catch(() => ""));
-  const repo = matching(prop(raw, "repo"), /./);
-  const commit = matching(prop(raw, "commit"), COMMIT);
-  const tag = matching(prop(raw, "tag"), /./);
-  return repo === undefined || commit === undefined || tag === undefined
-    ? failed(`${path}: must hold {"repo", "commit" (a full commit), "tag"}`)
-    : { kind: "ok", value: { repo, commit, tag } };
+    : failed(`${path}: must map each name@marketplace to {"commit", "version", "sha256"}`);
 }
 
 export async function writePins(home: string, project: string, pins: Pins): Promise<Result<string>> {

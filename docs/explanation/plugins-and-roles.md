@@ -9,8 +9,8 @@ swappable part, are in [Connectors](../reference/connectors.md).
 ```text
  project file "plugins": ["rulebook@chiyanram"]          a locked key: a user layer cannot drop or swap it
         │
-        ▼  agent-factory plugin update <project> <name@marketplace> [<commit>]      a human runs it, after
-        │  agent-factory eval pin … when the change needs a proof (ADR-0020)
+        ▼  agent-factory plugin update <project> <name@marketplace> [<commit>]      a human runs it; it moves
+        │  the pin once config check passes (ADR-0027)
  $FACTORY_HOME/marketplaces/<marketplace>   ──copy──▶  $FACTORY_HOME/plugins/<marketplace>/<name>/<sha256>/
         │                                               pin: commit + hash in projects/<project>.plugins.json
         ▼  each dispatch pass
@@ -56,21 +56,18 @@ runs cleanup by hand.
 
 ## The contract with the rules pack
 
-The engine names skills, and the pinned rules pack must hold each skill the engine names (P18). The engine owns its
-lanes, role cards and finding values, so it reads no format from the pack. `test/rules-pack.test.ts` checks that the
-pinned pack holds `skills/<name>/SKILL.md` for each name the engine uses (the review baseline's skills and the retro's
-`crq`).
+The engine names skills, and skills `main` must hold each skill the engine names (P18,
+[ADR-0027](../adr/0027-the-engine-reads-skills-main.md)). The engine owns its lanes, role cards and finding values, so
+it reads no format from the pack. `test/rules-pack.test.ts` checks that skills `main` holds `skills/<name>/SKILL.md`
+for each name the engine uses (the review baseline's skills and the retro's `crq`).
 
-This repo pins chiyanram/skills by a full commit in [`.github/rules-pack.json`](../../.github/rules-pack.json). CI
-checks that commit out and checks that it holds each skill the engine names, so a pack that drops one fails CI here. The npm package ships the file, and `agent-factory init` pins each `chiyanram` plugin at
-that commit, not at the skills `HEAD`, so a new user gets the pack CI tested.
+CI checks out skills `main`'s head on every pull request, so a skills change that drops a skill the engine names fails
+the next pull request here. `agent-factory init` pins each plugin at its marketplace's head that day. From then on the
+project's runs use that pin, and only `agent-factory plugin update` moves it.
 
 The sessions working on this repo load the same pack: [`.claude/settings.json`](../../.claude/settings.json) declares the
-chiyanram marketplace at the release tag that file names (`tag`), and enables the rulebook and toolbox plugins.
-Claude Code pins a marketplace by tag, not by commit, so the pin is a release tag and its commit. `make lint`
-(`scripts/check-plugin-pin.ts`) fails when the two files name a different tag, and CI fails when the tag no longer
-points at the pinned commit. To move the pin, change the tag in both files and the commit in `rules-pack.json`, in its
-own pull request. The plugins load only once the folder is trusted. **Today:** whether a cloud session loads plugins
+chiyanram marketplace with no `ref`, so it loads skills `main`, and enables the rulebook and toolbox plugins. The
+plugins load only once the folder is trusted. **Today:** whether a cloud session loads plugins
 declared this way is not confirmed.
 
 ## What each role returns
@@ -93,5 +90,4 @@ Decided, not built:
 | `tests-read-only` and `own-hunks` join the guardrail IDs with the code that enforces them; plain-text `enforced_guardrails` and `next` are refused one release after the closed list of IDs | each ID lands with the code that enforces it. **Today:** no open ticket builds that code yet (#674) |
 | plugins add rules only, and their rule IDs carry the plugin's name | two plugins that disagree in prose cannot be settled by list order |
 | the finder runs from its card, with its schema; the review's verify prompt asks for a lower severity and grade | a project cannot replace the finder. **Today:** no open ticket builds this yet (#674) |
-| a plugin pin moves only when an eval result for that exact plugin hash shows no drop against the baseline | a worse rule must not ship unseen. **Today:** the eval is sized by what the move changes; a change no eval can prove yet (the implementer card, with no implementer eval until #824) moves on a typed reason and shows as unproven, and no held-out slice runs (#599) |
 | with the Copilot runner (#493), `.github/skills/`, `.github/copilot-instructions.md` and `.github/instructions/` join the agent settings the host push protects | Copilot reads them; a run could plant one |
