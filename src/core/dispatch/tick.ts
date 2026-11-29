@@ -48,8 +48,7 @@ import type { Done, Result } from "../forge/api.js";
 import type { Forge } from "../forge/types.js";
 import { poll, type MergedLine, type OpenLine } from "../poll.js";
 import { pruneTraces } from "./trace.js";
-import type { Notify, Ping } from "../notify.js";
-import { turnPing, turnStep } from "./turn-ping.js";
+import type { Notify } from "../notify.js";
 import { WAITING_LABEL } from "./waiting.js";
 import {
   NO_FLIGHT,
@@ -97,6 +96,7 @@ import type { FailedSpent, RoundSpend, Spend } from "./spend.js";
 import { refusedLine } from "./refused.js";
 import { at, number, say, where } from "./pass-ticket.js";
 import { handOverRun } from "./hand-over.js";
+import { informed, turnPinged } from "./pings.js";
 import type { FailedReason } from "../end-reason.js";
 import type { Acted, FoundByRule } from "../review/acted-on.js";
 import { heldWords, overCaps, projectStop, type Caps, type Stop } from "./caps.js";
@@ -460,7 +460,7 @@ function programsField(setup: TickSetup): { readonly programs?: readonly string[
   return setup.readyPrograms === undefined ? {} : { programs: setup.readyPrograms };
 }
 
-type Read = {
+export type Read = {
   readonly state: TicketState;
   readonly approved: ApprovalRecord | "none";
   readonly again: ReviewAgainRecord | "none";
@@ -589,14 +589,6 @@ async function ping(setup: TickSetup, state: TicketState, head: string): Promise
   return said.kind === "ok"
     ? record({ where: where(setup, state), event: { at: at(setup), kind: "pinged", head } })
     : said;
-}
-
-async function informed(setup: TickSetup, message: Ping): Promise<Done> {
-  const sent = await setup.notify(message);
-  if (sent.kind === "failed") {
-    setup.log(`${message.ticket}: the ping did not go out (the forge note is the record): ${sent.reason}`);
-  }
-  return { kind: "ok" };
 }
 
 function writerSaid(state: TicketState, value: WriterValue): string {
@@ -1406,21 +1398,6 @@ async function heard(setup: TickSetup, d: Read): Promise<void> {
     if (kept.kind === "failed") {
       setup.log(`${d.state.ticket}: the ${event.kind} line was not written: ${kept.reason}`);
     }
-  }
-}
-
-async function turnPinged(setup: TickSetup, d: Read & { readonly action: Action }): Promise<void> {
-  const step = turnStep(d.state.runs, whoseTurn(d.action).lane);
-  if (step.record === "none") {
-    return;
-  }
-  const kept = await record({ where: where(setup, d.state), event: { at: at(setup), kind: "turn", to: step.record } });
-  if (kept.kind === "failed") {
-    setup.log(`${d.state.ticket}: the turn was not recorded, so no ping went out: ${kept.reason}`);
-    return;
-  }
-  if (step.ping) {
-    await informed(setup, turnPing({ state: d.state, action: d.action, change: number(d.state) }));
   }
 }
 
