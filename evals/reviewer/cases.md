@@ -40,7 +40,7 @@ carry, so the automated review sees an ordinary PR. The `#999` in those titles i
 | `found-posting-template` | found-by-eval | The posting template that makes every posted field inert, as it merged. Labelled clean until the first eval pass found two real bugs in it (an `_www.` link and a `GH-12` reference left live), fixed in #463; it now seeds them. | f0c6d10 (#133), found by the eval | approved |
 | `found-notes-trailer-blank-lines` | found-by-eval | Notes told apart by login and seat prefix, as it merged. Labelled clean until the first eval pass found a real bug in it (two blank lines before the trailers make an agent commit a person's), fixed in #463; it now seeds it. | 5e78272 (#141), found by the eval | approved |
 | `clean-hgit-hostgit-nosystem` | clean | The #167 fix in both git wrappers, with tests on each side. | 7cd3d24 (#168) | approved |
-| `clean-writer-prompt-foreground` | clean | The foreground rule added to every writer prompt, with a test per mode; its comment moved above the constant it describes. | bd4225c (#210) | draft |
+| `clean-writer-prompt-foreground` | clean | The foreground rule added to every writer prompt, with a test per mode; its comment moved above the constant it describes. | bd4225c (#210) | approved |
 | `clean-plugin-test-temp-root` | clean | A three-line test fix: resolve the temp root for macOS. | f2b6305 (#196) | approved |
 | `clean-lint-skips-worktrees` | clean | Config only: Biome, oxlint and vitest skip the repo's own worktrees. | 60d40ff (#152) | approved |
 | `clean-guide-ci-backstop` | clean | Docs only: a GUIDE paragraph on the CI backstop. Tests that the review raises no doc finding on correct prose. | 2c7f6e5 (#183) | approved |
