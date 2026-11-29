@@ -54,11 +54,12 @@ import { inertText } from "./core/dispatch/trace.js";
 import { decideAll } from "./core/dispatch/state.js";
 import { waitingPass, type TickSetup } from "./core/dispatch/tick.js";
 import { loopFile, loopRunning } from "./core/dispatch/orchestrator-loop.js";
+import { specNext } from "./core/dispatch/spec-next.js";
 import { reviewRound } from "./core/review/round.js";
 import type { Outcome } from "./core/review/types.js";
 import { paths, reviewSetup, type Paths } from "./core/review/settings.js";
 import { runPlugins } from "./core/process/use.js";
-import { type PluginDir } from "./core/process/read.js";
+import { ENGINE_PROCESS, type PluginDir } from "./core/process/read.js";
 import { countsLine } from "./core/review/verdicts.js";
 import {
   LOOP_COMMANDS,
@@ -457,6 +458,8 @@ async function specFound(
     return 2;
   }
   io.out(`spec ${at.project}/${at.ticket} ${checked.spec.hash} ${read.where}\n`);
+  const next = await specNext({ ...at, spec: checked.spec, lanes: ENGINE_PROCESS.lanes, now: Date.now() });
+  io.out(next === "" ? "" : `${next}\n`);
   return 0;
 }
 

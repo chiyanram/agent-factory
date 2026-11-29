@@ -56,7 +56,7 @@ const WAIT_STEPS: { readonly [K in WaitKind]: NextStep } = {
   "start-only": APPROVE,
   "spec-unwritten": {
     who: "person",
-    does: "writes the spec with the coordinator, then checks it: agent-factory spec <project> <ticket>",
+    does: "writes the spec with the coordinator, checks it with agent-factory spec <project> <ticket>, then starts its design review: agent-factory dispatch <project>",
   },
   "lane-raised": { who: "person", does: "raises the spec's ## Lane with the coordinator, then approves it" },
   "lane-check-failed": {

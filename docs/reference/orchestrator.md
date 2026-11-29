@@ -395,6 +395,7 @@ runs none of these steps (its settings deny `dispatch`, `review` and `setup`).
 
 | when the git host shows | do |
 |---|---|
+| a STARTed ticket's spec is not written yet | the loop pings the person and ends: it never waits on a spec. Once `agent-factory spec <project> <ticket>` exits 0, it prints `next: agent-factory dispatch <project>` while no loop runs; a person runs that command, and its first pass starts the design review in a lane with one |
 | the PR's ticket is approved (`agent-factory approval <project> <ticket>` exits 0), with `asks=0`, `needs_human=no` and no `stop` newer than the approval | `agent-factory dispatch <project>` (`approve` starts it): it claims the change and starts the implementer on a runner; in a lane with `test_first` (bug by default), the test-first run first |
 | a test-first run (a lane with `test_first`, bug by default) ended with a pushed `test:` commit and `asks=0` | the orchestrator loop starts the fix run |
 | the implementer's report is `done` and the host pushed and posted it | the ready check runs its evidence rows at the head on a runner, then `agent-factory review <project> <pr>` |

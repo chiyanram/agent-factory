@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { approve } from "../src/core/approval.js";
 import { DEFAULT_LANES } from "../src/core/lane.js";
-import { NO_CAPS, type Caps } from "../src/core/dispatch/caps.js";
+import { NO_CAPS } from "../src/core/dispatch/caps.js";
 import { headed } from "../src/core/dispatch/last-poll.js";
 import { record } from "../src/core/dispatch/records.js";
 import {
@@ -22,7 +22,7 @@ import { NO_SPEND } from "../src/core/dispatch/spend.js";
 import type { Call, Runner } from "../src/core/forge/api.js";
 import { github } from "../src/core/forge/github.js";
 import type { Changes, Forge, OpenChange } from "../src/core/forge/types.js";
-import { NO_NOTIFY } from "../src/core/notify.js";
+import { NO_NOTIFY, type Ping } from "../src/core/notify.js";
 import { specHash } from "../src/core/spec.js";
 import { start } from "../src/core/start.js";
 import { tempDir } from "./temp.js";
@@ -141,7 +141,7 @@ type Loop = { readonly slept: number[]; readonly lines: string[] };
 function loopWith(
   changes: () => Changes | "down",
   steps: Steps = STEPS_TODAY,
-  caps: Caps = NO_CAPS,
+  over: Partial<TickSetup> = {},
   gitHost: Forge = forge(changes),
   onSleep: () => void = () => undefined,
 ): Loop & { readonly run: () => ReturnType<typeof orchestratorLoop> } {
@@ -156,13 +156,14 @@ function loopWith(
     steps,
     now: () => Date.parse("2026-11-07T10:00:00Z"),
     quietMinutes: 30,
-    caps,
+    caps: NO_CAPS,
     pollMinutes: 7,
     repo: "chiyanram/ledger",
     notify: NO_NOTIFY,
     dryRun: false,
     log: (l) => lines.push(l),
     lanes: DEFAULT_LANES.map((l) => ({ name: l.name, approval: l.approval, lenses: l.lenses, designReview: false })),
+    ...over,
   };
   const run = () =>
     orchestratorLoop({
@@ -286,7 +287,7 @@ describe("the orchestrator loop (#305)", () => {
     await spent("2026-11-07T09:00:00Z", 2, 10);
     const runs: string[] = [];
     const caps = { ...NO_CAPS, day: { usd: 1, tokens: "none" as const } };
-    const loop = loopWith(() => ({ team, open: [open()], merged: [] }), writer("done", runs), caps);
+    const loop = loopWith(() => ({ team, open: [open()], merged: [] }), writer("done", runs), { caps });
     const ended = await loop.run();
     expect(runs).toEqual([]);
     expect(loop.slept).toEqual([]);
@@ -309,7 +310,7 @@ describe("the orchestrator loop (#305)", () => {
     await approved();
     await spent("2026-11-07T06:30:00Z", 0, 700);
     const caps = { ...NO_CAPS, window: { tokens: 500, machineTokens: "none" as const } };
-    const loop = loopWith(() => ({ team, open: [open()], merged: [] }), writer("done", []), caps);
+    const loop = loopWith(() => ({ team, open: [open()], merged: [] }), writer("done", []), { caps });
     const ended = await loop.run();
     expect(ended).toMatchObject({
       kind: "ok",
@@ -322,7 +323,7 @@ describe("the orchestrator loop (#305)", () => {
     await approved();
     const runs: string[] = [];
     const caps = { ...NO_CAPS, runHours: { from: 22, to: 6, text: "22-06" } };
-    const loop = loopWith(() => ({ team, open: [open()], merged: [] }), writer("done", runs), caps);
+    const loop = loopWith(() => ({ team, open: [open()], merged: [] }), writer("done", runs), { caps });
     const why = "run hours are 22-06 UTC; run `agent-factory dispatch ledger` again then";
     expect(await loop.run()).toEqual({ kind: "ok", value: { passes: 1, failedActions: false, held: [why] } });
     expect(runs).toEqual([]);
@@ -412,6 +413,38 @@ function ledgerSteps(runs: string[], ready: () => boolean = () => true): Steps {
   };
 }
 
+describe("a STARTed ticket whose spec is not written yet (#854)", () => {
+  it("ends the loop with a ping that names dispatch; after the spec, a dispatch loop runs the design review", async () => {
+    const where = { home, project: "ledger", ticket: "PROJ-1" };
+    await start({ where, by: "ram", via: "terminal", at: "2026-11-07T07:00:00Z", branch: "absent", confirmed: false });
+    const pings: Ping[] = [];
+    const designs: string[] = [];
+    const steps: Steps = {
+      ...STEPS_TODAY,
+      designReview: {
+        kind: "available",
+        run: async (input) => (
+          designs.push(input.ticket), { kind: "ok", value: { kind: "done", card: "design-review", findings: [] } }
+        ),
+      },
+    };
+    const over: Partial<TickSetup> = {
+      notify: async (ping) => (pings.push(ping), { kind: "ok" }),
+      lanes: DEFAULT_LANES.map((l) => ({ name: l.name, approval: l.approval, lenses: l.lenses, designReview: true })),
+    };
+    const quiet = () => ({ team, open: [], merged: [] });
+    const first = loopWith(quiet, steps, over);
+    expect(await first.run()).toMatchObject({ kind: "ok", value: { passes: 1 } });
+    expect(designs).toEqual([]);
+    expect(pings).toMatchObject([{ kind: "needs-you", ticket: "PROJ-1" }]);
+    expect(pings[0]?.kind === "needs-you" ? pings[0].next : "").toContain("agent-factory dispatch <project>");
+    mkdirSync(join(home, "specs", "ledger", "PROJ-1"), { recursive: true });
+    writeFileSync(join(home, "specs", "ledger", "PROJ-1", "spec.md"), SPEC.replace("feature", "bug"));
+    await loopWith(quiet, steps, over).run();
+    expect(designs).toEqual(["PROJ-1"]);
+  });
+});
+
 describe("the orchestrator loop never sleeps after a step it ran itself (#445)", () => {
   it("runs the ledger's writer, ready check and review with no sleep and no cleanup run, then sleeps on CI", async () => {
     await approved();
@@ -423,7 +456,7 @@ describe("the orchestrator loop never sleeps after a step it ran itself (#445)",
           ? { team, open: [], merged: [{ number: 12, branch: "factory/PROJ-1", fork: false }] }
           : { team, open: [open()], merged: [] },
       ledgerSteps(runs),
-      NO_CAPS,
+      {},
       undefined,
       () => {
         merged = true;
@@ -464,7 +497,7 @@ describe("the orchestrator loop never sleeps after a step it ran itself (#445)",
           ? { team, open: [], merged: [{ number: 12, branch: "factory/PROJ-1", fork: false }] }
           : { team, open: [open()], merged: [] },
       parking,
-      NO_CAPS,
+      {},
       undefined,
       () => {
         merged = true;
@@ -526,7 +559,7 @@ describe("the orchestrator loop never sleeps after a step it ran itself (#445)",
       ...forge(changes),
       note: async () => ((tries += 1), { kind: "failed", reason: "the git host refused the note" }),
     };
-    const loop = loopWith(changes, STEPS_TODAY, NO_CAPS, refusing, () => {
+    const loop = loopWith(changes, STEPS_TODAY, {}, refusing, () => {
       merged = true;
     });
     expect(await loop.run()).toMatchObject({ kind: "ok", value: { failedActions: true } });
@@ -656,7 +689,7 @@ describe("the orchestrator loop and the git host's rate limit (#62)", () => {
     const loop = loopWith(
       () => "down",
       STEPS_TODAY,
-      NO_CAPS,
+      {},
       host.forge,
       () => {
         marks.push(host.calls.length);
@@ -684,7 +717,7 @@ describe("the orchestrator loop and the git host's rate limit (#62)", () => {
     const loop = loopWith(
       () => "down",
       STEPS_TODAY,
-      NO_CAPS,
+      {},
       host.forge,
       () => {
         limited = false;
