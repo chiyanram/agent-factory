@@ -1,6 +1,10 @@
-// dispatch-cli — the steps a dispatch pass runs, wired on this host: the box plan, the plugins, the engine's process
-// and quarantine, and the writer, ready, review, verify and design steps. egress reads the same box plan, because its
-// live checks run in the box a pass starts.
+// dispatch-cli — `agent-factory dispatch <project>`: the orchestrator loop, or one pass with --once, and the setup of
+// each pass on this host: the settings, the notifier, the spec store and the steps a pass runs (the box plan, the
+// plugins, the engine's process and quarantine, and the writer, ready, review, verify and design steps). board,
+// handoff and waiting read a dry pass from the same setup. egress reads the same box plan, because its live checks run
+// in the box a pass starts.
+//
+// A human's command starts dispatch, never cron or launchd; a dry run is one pass, because it acts on nothing.
 
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -29,7 +33,20 @@ import { designSetup } from "./core/design/settings.js";
 import { openAgentCli } from "./core/agent/index.js";
 import { readWaiver } from "./core/waiver.js";
 import { settingName, settingOf } from "./core/settings/machine.js";
-import { type Io, packageDir, tokenStore } from "./cli-common.js";
+import { openProjectForge } from "./core/forge/index.js";
+import { checkedSetup } from "./core/origin.js";
+import type { SpecStore } from "./core/spec.js";
+import { issuesFrom, specStoreOf } from "./core/spec-store.js";
+import { runHoursEnd } from "./core/dispatch/schedule.js";
+import { tick, type TickSetup } from "./core/dispatch/tick.js";
+import { orchestratorLoop } from "./core/dispatch/orchestrator-loop.js";
+import { DEFAULT_POLL_MINUTES } from "./core/dispatch/last-poll.js";
+import { capsOf, type Caps } from "./core/dispatch/caps.js";
+import { dryNotify, NO_NOTIFY, notifyPluginOf, pluginNotify, webhookSecrets, type Notify } from "./core/notify.js";
+import type { MachineId } from "./core/settings/keys.js";
+import { pluginSetup } from "./plugin-cli.js";
+import { checkWall } from "./coordinator-cli.js";
+import { BUNDLED_DISCORD, factoryHome, type Io, packageDir, placesOf, resolvedRun, tokenStore } from "./cli-common.js";
 
 type Planned = {
   readonly gate: Gate;
@@ -164,4 +181,174 @@ async function reviewStepFor(
   return factory.kind === "ok"
     ? reviewStep({ env, forge, factory: factory.value, project, plugins })
     : { kind: "unavailable", reason: factory.reason };
+}
+
+function minutesOf(env: NodeJS.ProcessEnv, id: MachineId, fallback: number): number | "bad" {
+  const raw = settingOf(env, id) ?? String(fallback);
+  return /^[1-9]\d{0,5}$/.test(raw) ? Number(raw) : "bad";
+}
+
+type DispatchSettings = PassSettings | { readonly kind: "refused"; readonly reason: string };
+
+export function dispatchSettings(env: NodeJS.ProcessEnv): DispatchSettings {
+  const home = factoryHome(env);
+  const quiet = minutesOf(env, "quietMinutes", 30);
+  const every = minutesOf(env, "poll.minutes", DEFAULT_POLL_MINUTES);
+  if (home.kind === "refused") {
+    return home;
+  }
+  if (every === "bad") {
+    return { kind: "refused", reason: `${settingName("poll.minutes")} must be a whole number of minutes` };
+  }
+  const caps = capsOf(env);
+  if (caps.kind === "failed") {
+    return { kind: "refused", reason: caps.reason };
+  }
+  return quiet === "bad"
+    ? { kind: "refused", reason: `${settingName("quietMinutes")} must be a whole number of minutes` }
+    : { home: home.path, quiet, poll: every, caps: caps.value };
+}
+
+type PassSettings = { readonly home: string; readonly quiet: number; readonly poll: number; readonly caps: Caps };
+
+async function passSetup(
+  project: string,
+  dryRun: boolean,
+  io: Io,
+  settings: PassSettings,
+  opened: Project,
+): Promise<Result<TickSetup>> {
+  const { forge } = opened;
+  const planned = await stepsFor(io, opened, settings.home, project);
+  if (planned.kind === "failed") {
+    return planned;
+  }
+  const around = await aroundPass(io, settings.home, project, forge);
+  if (around.kind === "failed") {
+    return around;
+  }
+  return {
+    kind: "ok",
+    value: {
+      home: settings.home,
+      project,
+      forge,
+      label: settingOf(io.env, "claimLabel") ?? DEFAULT_CLAIM_LABEL,
+      ...planned.value,
+      now: () => Date.now(),
+      quietMinutes: settings.quiet,
+      pollMinutes: settings.poll,
+      caps: settings.caps,
+      repo: settingOf(io.env, "gitHostProject") ?? "",
+      dryRun,
+      log: (line) => io.out(`${line}\n`),
+      ...around.value,
+    },
+  };
+}
+
+async function aroundPass(
+  io: Io,
+  home: string,
+  project: string,
+  forge: Forge,
+): Promise<Result<{ readonly notify: Notify; readonly specs: SpecStore }>> {
+  const notify = await notifierFor(io, home, project, forge.mark);
+  const specs = specStoreOf({ env: io.env, home, open: issuesFrom(forge) });
+  if (notify.kind === "failed") {
+    return notify;
+  }
+  return specs.kind === "ok" ? { kind: "ok", value: { notify: notify.value, specs: specs.value } } : specs;
+}
+
+async function notifierFor(io: Io, home: string, project: string, mark: string): Promise<Result<Notify>> {
+  const plugin = await notifyPluginOf({ home, project });
+  if (plugin.kind === "failed" || plugin.value === "") {
+    return plugin.kind === "failed" ? plugin : { kind: "ok", value: NO_NOTIFY };
+  }
+  if (settingOf(io.env, "dryRun") === "1") {
+    return { kind: "ok", value: dryNotify((line) => io.err(`${line}\n`)) };
+  }
+  const setup = await pluginSetup(home, io.env, webhookSecrets(tokenStore(io, home), BUNDLED_DISCORD));
+  return { kind: "ok", value: pluginNotify({ setup, plugin: plugin.value, project, mark }) };
+}
+
+export async function setupNow(
+  project: string,
+  dryRun: boolean,
+  io: Io,
+  settings: PassSettings,
+): Promise<Result<TickSetup>> {
+  const opened = await openProjectForge(
+    { env: io.env, log: (line) => io.err(`${line}\n`) },
+    { home: settings.home, project, plugins: await pluginSetup(settings.home, io.env) },
+  );
+  return opened.kind === "ok" ? passSetup(project, dryRun, io, settings, opened.value) : opened;
+}
+
+async function onePass(project: string, dryRun: boolean, io: Io, settings: PassSettings): Promise<number> {
+  const setup = await checkedSetup(io.env, () => setupNow(project, dryRun, io, settings));
+  const passed = setup.kind === "ok" ? await tick(setup.value) : setup;
+  if (passed.kind === "failed") {
+    io.err(`agent-factory dispatch: ${passed.reason}\n`);
+    return 1;
+  }
+  const closed = runHoursEnd({ project, caps: settings.caps }, passed.value);
+  if (closed !== "none") {
+    io.err(`agent-factory dispatch: ${closed}\n`);
+  }
+  return passed.value.some((r) => r.result.kind === "failed") ? 2 : 0;
+}
+
+async function dispatchReady(io: Io): Promise<DispatchSettings> {
+  const settings = dispatchSettings(io.env);
+  const places = placesOf(io);
+  const wall = places.kind === "ok" ? await checkWall(places.value) : places;
+  return wall.kind === "failed" && !("kind" in settings)
+    ? { kind: "refused", reason: `refused: ${wall.reason}` }
+    : settings;
+}
+
+type DispatchArgs = {
+  readonly positionals: readonly string[];
+  readonly once: boolean;
+  readonly dryRun: boolean;
+  readonly io: Io;
+};
+
+export async function dispatchCommand({ positionals, once, dryRun, io }: DispatchArgs): Promise<number> {
+  const [project] = positionals;
+  if (project === undefined || positionals.length !== 1) {
+    io.err("usage: agent-factory dispatch <project> [--once] [--dry-run]\n");
+    return 64;
+  }
+  return resolvedRun("dispatch", project, io, (resolved) =>
+    dispatchResolved(project, once || dryRun, dryRun, resolved),
+  );
+}
+
+async function dispatchResolved(project: string, once: boolean, dryRun: boolean, io: Io): Promise<number> {
+  const settings = await dispatchReady(io);
+  if ("kind" in settings) {
+    io.err(`agent-factory dispatch: ${settings.reason}\n`);
+    return 1;
+  }
+  return once ? onePass(project, dryRun, io, settings) : loopPasses(project, io, settings);
+}
+
+async function loopPasses(project: string, io: Io, settings: PassSettings): Promise<number> {
+  const ended = await orchestratorLoop({
+    home: settings.home,
+    project,
+    pollMinutes: settings.poll,
+    setup: () => checkedSetup(io.env, () => setupNow(project, false, io, settings)),
+    sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+    log: (line) => io.out(`${line}\n`),
+    now: Date.now,
+  });
+  if (ended.kind === "failed") {
+    io.err(`agent-factory dispatch: ${ended.reason}\n`);
+    return 1;
+  }
+  return ended.value.failedActions ? 2 : 0;
 }
