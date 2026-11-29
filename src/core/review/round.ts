@@ -18,15 +18,12 @@
 //     a protected file not listed before; then one summary note, last, since it marks the round done: a round that
 //     failed halfway runs again. No verdict ever approves or undrafts, and zero findings is not a pass (#118).
 //
-// The run folders go in a private folder (0700), never /tmp, where anyone can plant a CLAUDE.md above them. Every
-// rubric and the pack are read before any run, so a missing one spends nothing. A failed finder fails the round only
-// after all finders end, so each run's spend is metered. The Act on findings are kept before anything is posted,
-// because a rework run reads them. A protected file labels the change once, so a person who cleared needs-human is not
-// stopped again.
+// Every rubric and the pack are read before any run, so a missing one spends nothing. The Act on findings are kept
+// before anything is posted, because a rework run reads them. A protected file labels the change once, so a person who
+// cleared needs-human is not stopped again.
 
 import type { LaneProps } from "../lane.js";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile, rm } from "node:fs/promises";
 import { readBound } from "../approval.js";
 import { goAhead } from "../start.js";
 import { BRANCH_PREFIX } from "../dispatch/steps.js";
@@ -36,40 +33,20 @@ import { hostGit } from "../git.js";
 import type { Post } from "../post.js";
 import { keepActOn } from "./act-on.js";
 import { actedSince, foundOf, keepTracked, type Acted } from "./acted-on.js";
-import { copyCode } from "./code.js";
 import { history, protectedLine } from "./history.js";
-import {
-  BASELINE,
-  lensPack,
-  lensSetupOf,
-  roundLenses,
-  rubricText,
-  touchedOf,
-  type LensRubric,
-  type LensSetup,
-} from "./finders.js";
-import { mergeFindings, pickLenses, uniqueByLens, type Lens, type LensCount, type Touched } from "./lenses.js";
+import { BASELINE, lensSetupOf, roundLenses, touchedOf, type LensRubric, type LensSetup } from "./finders.js";
+import { mergeFindings, pickLenses, uniqueByLens, type LensCount, type Touched } from "./lenses.js";
 import { holdRun } from "./live.js";
-import type { ModelAnswer } from "./model.js";
 import { deviationNotes } from "./deviations.js";
 import { buildPack, type Approval, type Pack, type SpecSource } from "./pack.js";
 import { ENGINE_PROCESS, type PluginDir, type Process } from "../process/read.js";
-import { copySkills, findSkills, type Skill, type Skills } from "./skills.js";
-import { attempt } from "./safe.js";
+import { findSkills, type Skills } from "./skills.js";
 import { plainName, type SpecStore } from "../spec.js";
 import { issuesFrom, specStoreOf } from "../spec-store.js";
 import { statusBox, type Box } from "./status.js";
-import {
-  BUCKET_NAMES,
-  counts,
-  countsLine,
-  FIND_SCHEMA,
-  quoteOf,
-  readFindings,
-  type Finding,
-  type Sorted,
-} from "./verdicts.js";
-import { failed, keep, runPass } from "./pass.js";
+import { BUCKET_NAMES, counts, countsLine, quoteOf, type Sorted } from "./verdicts.js";
+import { findAll, placed, rubrics, runFolder, type Finder } from "./find.js";
+import { failed, keep } from "./pass.js";
 import { verifyAll } from "./verify.js";
 import type { Ctx, Outcome, Plan, ReviewSetup, Reviewed } from "./types.js";
 
@@ -250,95 +227,6 @@ async function reuse(ctx: Ctx, pack: Pack, round: number): Promise<Result<Outcom
         },
       }
     : { kind: "ok", value: { kind: "reused", round, head: pack.head, actOn } };
-}
-
-async function runFolder(ctx: Ctx): Promise<Result<string>> {
-  const dir = ctx.setup.runsDir;
-  return attempt(async () => {
-    await mkdir(dir, { recursive: true, mode: 0o700 });
-    return mkdtemp(join(dir, "review-"));
-  }, `cannot make a run folder in ${dir}`);
-}
-
-async function placed(
-  ctx: Ctx,
-  folder: string,
-  pack: Pack,
-  text: string,
-  lens: readonly Skill[] = [],
-): Promise<Result<void>> {
-  const copied = await copyCode({
-    repo: ctx.setup.repo,
-    sha: pack.head,
-    into: join(folder, "code"),
-    env: ctx.setup.env,
-    prune: "rules",
-  });
-  const all = [...ctx.skills.present, ...pack.skills, ...lens];
-  const skills = copied.kind === "ok" ? await copySkills(all, folder) : copied;
-  return skills.kind === "failed"
-    ? skills
-    : attempt(() => writeFile(join(folder, "pack.md"), text), `cannot write the pack into ${folder}`);
-}
-
-type Finder = { readonly lens: string; readonly findings: readonly Finding[]; readonly answer: ModelAnswer };
-
-async function findIn(ctx: Ctx, folder: string, lens: Lens, model: string): Promise<Result<Finder>> {
-  const found = await runPass(ctx, folder, {
-    name: lens.name === BASELINE.name ? "find" : `find (${lens.name})`,
-    model,
-    schema: FIND_SCHEMA,
-    prompt: ctx.setup.prompts.find,
-    part: { kind: "finder", lens: lens.name },
-  });
-  if (found.kind === "failed") {
-    return found;
-  }
-  const findings = readFindings(found.value.output, lens.name);
-  return findings.kind === "ok"
-    ? { kind: "ok", value: { lens: lens.name, findings: findings.value, answer: found.value } }
-    : findings;
-}
-
-type Shared = { readonly pack: Pack; readonly text: string; readonly model: string };
-
-async function findLens(ctx: Ctx, lens: Lens, rubric: LensRubric, shared: Shared): Promise<Result<Finder>> {
-  const folder = await runFolder(ctx);
-  if (folder.kind === "failed") {
-    return folder;
-  }
-  try {
-    const text = lensPack(shared.text, lens, rubric.text);
-    const ready = await placed(ctx, folder.value, shared.pack, text, rubric.skills);
-    return ready.kind === "ok" ? await findIn(ctx, folder.value, lens, shared.model) : ready;
-  } finally {
-    await rm(folder.value, { recursive: true, force: true }).catch(() => undefined);
-  }
-}
-
-const NO_RUBRIC: LensRubric = { text: "", skills: [] };
-
-async function rubrics(ctx: Ctx, plan: Plan, pack: Pack): Promise<Result<readonly LensRubric[]>> {
-  const from = { ...ctx.setup, master: pack.master, baseline: ctx.skills.present.map((s) => s.name) };
-  const read = await Promise.all(plan.lenses.map((lens) => rubricText(lens, from)));
-  const bad = read.find((r) => r.kind === "failed");
-  return bad?.kind === "failed" ? bad : { kind: "ok", value: read.map((r) => (r.kind === "ok" ? r.value : NO_RUBRIC)) };
-}
-
-async function findAll(
-  ctx: Ctx,
-  plan: Plan,
-  read: readonly LensRubric[],
-  shared: Shared,
-): Promise<Result<readonly Finder[]>> {
-  const most = Math.max(1, ctx.setup.maxFinders);
-  const ran: Result<Finder>[] = [];
-  for (let at = 0; at < plan.lenses.length; at += most) {
-    const batch = plan.lenses.slice(at, at + most);
-    ran.push(...(await Promise.all(batch.map((lens, i) => findLens(ctx, lens, read[at + i] ?? NO_RUBRIC, shared)))));
-  }
-  const bad = ran.find((r) => r.kind === "failed");
-  return bad?.kind === "failed" ? bad : { kind: "ok", value: ran.flatMap((r) => (r.kind === "ok" ? [r.value] : [])) };
 }
 
 type Inputs = { readonly text: string; readonly rubrics: readonly LensRubric[] };
