@@ -25,15 +25,13 @@
 // reads them. A protected file labels the change once, so a person who cleared needs-human is not stopped again.
 
 import type { LaneProps } from "../lane.js";
-import { withFloor } from "./never.js";
-import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readBound } from "../approval.js";
 import { goAhead } from "../start.js";
 import { BRANCH_PREFIX } from "../dispatch/steps.js";
 import type { Done, Result } from "../forge/api.js";
 import { checkCites } from "../cite-check.js";
-import { scrubbedJson } from "../scrub.js";
 import { hostGit } from "../git.js";
 import type { Post } from "../post.js";
 import { keepActOn } from "./act-on.js";
@@ -52,9 +50,7 @@ import {
 } from "./finders.js";
 import { mergeFindings, pickLenses, uniqueByLens, type Lens, type LensCount, type Touched } from "./lenses.js";
 import { holdRun } from "./live.js";
-import type { ModelAnswer, RunLimit } from "./model.js";
-import type { RunLimits } from "./settings.js";
-import type { RoundPart } from "../dispatch/spend.js";
+import type { ModelAnswer } from "./model.js";
 import { deviationNotes } from "./deviations.js";
 import { buildPack, type Approval, type Pack, type SpecSource } from "./pack.js";
 import { ENGINE_PROCESS, type PluginDir, type Process } from "../process/read.js";
@@ -77,16 +73,12 @@ import {
   type Sorted,
   type Verdict,
 } from "./verdicts.js";
-import { prop } from "../field.js";
+import { failed, keep, runPass } from "./pass.js";
 import type { Ctx, Found, FoundSorted, Outcome, Plan, ReviewSetup, Reviewed, Spent } from "./types.js";
 
 export const NEEDS_HUMAN = "needs-human";
 export const MAX_ROUNDS = 3;
 export const VERIFY_PASSES = 2;
-
-function failed(reason: string): { readonly kind: "failed"; readonly reason: string } {
-  return { kind: "failed", reason };
-}
 
 async function load(setup: ReviewSetup): Promise<Result<Omit<Ctx, "skills">>> {
   const change = await setup.forge.change({ number: setup.number });
@@ -261,60 +253,6 @@ async function reuse(ctx: Ctx, pack: Pack, round: number): Promise<Result<Outcom
         },
       }
     : { kind: "ok", value: { kind: "reused", round, head: pack.head, actOn } };
-}
-
-type Pass = {
-  readonly name: string;
-  readonly model: string;
-  readonly schema: string;
-  readonly prompt: string;
-  readonly part: RoundPart;
-};
-
-async function keep(ctx: Ctx, pass: string, answer: unknown): Promise<void> {
-  const dir = join(ctx.setup.recordsDir, String(ctx.setup.number), ctx.change.sha);
-  await attempt(async () => {
-    await mkdir(dir, { recursive: true, mode: 0o700 });
-    await appendFile(
-      join(
-        dir,
-        `reviewer-${pass
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/-$/, "")}.jsonl`,
-      ),
-      `${scrubbedJson(answer)}\n`,
-      { mode: 0o600 },
-    );
-  }, "cannot keep the pass's answer");
-}
-
-function limitFor(limits: RunLimits, part: RoundPart): RunLimit {
-  return part.kind === "finder" ? limits.finder : limits.verify;
-}
-
-async function runPass(ctx: Ctx, folder: string, pass: Pass): Promise<Result<ModelAnswer>> {
-  const prompt = await readFile(pass.prompt, "utf8").catch(() => "");
-  if (prompt === "") {
-    return failed(`the review instructions are missing: ${pass.prompt}`);
-  }
-  const ran = await ctx.setup.model({
-    folder,
-    model: pass.model,
-    schema: pass.schema,
-    prompt: withFloor(prompt),
-    name: `reviewer-${ctx.setup.number}`,
-    maxUsd: ctx.setup.maxUsd,
-    limit: limitFor(ctx.setup.limits, pass.part),
-    part: pass.part,
-  });
-  const spent = ran.kind === "ok" ? ran.value.answer : ran.answer;
-  if (prop(spent, "usage") !== undefined) {
-    await keep(ctx, pass.name, spent);
-  }
-  return ran.kind === "ok"
-    ? ran
-    : failed(`${ctx.setup.forge.mark}${ctx.setup.number}: the ${pass.name} pass failed: ${ran.reason}`);
 }
 
 type Checked = { readonly verdicts: readonly Verdict[]; readonly answer: ModelAnswer | "none" };
