@@ -123,5 +123,8 @@ export function placesOf(io: Io): Result<CoordinatorPlaces> {
     : { kind: "failed", reason: `FACTORY_BOT_HOME must be an absolute path, got ${JSON.stringify(bot)}` };
 }
 
+export function packageDir(): string {
+  return join(dirname(fileURLToPath(import.meta.url)), "..");
+}
 export const PKG = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const BUNDLED_DISCORD = join(PKG, "plugins", "discord", "plugin");
