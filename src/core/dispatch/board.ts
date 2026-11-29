@@ -15,7 +15,7 @@ import type { Result } from "../forge/api.js";
 import type { Waiting } from "../forge/types.js";
 import { LANES, whoseTurn, type Lane } from "./next-step.js";
 import { isActivity, type Event } from "./records.js";
-import type { Decided } from "./tick.js";
+import type { Decided } from "./state.js";
 import type { Action } from "./table.js";
 import { OPERATOR, SESSION_WAITS, sessionWait, WAITING_LABEL } from "./waiting.js";
 import { shownAt, shownFor, UTC, type Zone } from "../zone.js";

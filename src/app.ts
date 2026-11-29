@@ -57,7 +57,8 @@ import {
 import { mint, readAppConfig, realHttp } from "./core/app-token.js";
 import { STEPS_TODAY, type Steps } from "./core/dispatch/steps.js";
 import { inertText } from "./core/dispatch/trace.js";
-import { decideAll, runHoursEnd, tick, waitingPass, type TickSetup } from "./core/dispatch/tick.js";
+import { decideAll } from "./core/dispatch/state.js";
+import { runHoursEnd, tick, waitingPass, type TickSetup } from "./core/dispatch/tick.js";
 import { loopFile, loopRunning, orchestratorLoop } from "./core/dispatch/orchestrator-loop.js";
 import type { Gate } from "./core/dispatch/table.js";
 import { DEFAULT_POLL_MINUTES } from "./core/dispatch/last-poll.js";

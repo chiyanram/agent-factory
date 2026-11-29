@@ -10,7 +10,8 @@ import type { Forge, Waiting } from "../forge/types.js";
 import { boardOf, type BoardLine } from "../dispatch/board.js";
 import { readRecords, type Event } from "../dispatch/records.js";
 import { STEPS_TODAY } from "../dispatch/steps.js";
-import { describe, type Decided, type TickSetup } from "../dispatch/tick.js";
+import type { Decided } from "../dispatch/state.js";
+import { describe, type TickSetup } from "../dispatch/tick.js";
 import { NO_NOTIFY } from "../notify.js";
 
 const REFUSED = "the board writes nothing to the git host";
