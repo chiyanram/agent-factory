@@ -98,6 +98,7 @@ import { keptLine, toVerify, type DesignFinding, type Kept } from "../design/fin
 import { needsDesignReview } from "../lane.js";
 import type { FailedSpent, RoundSpend, Spend } from "./spend.js";
 import { refusedLine } from "./refused.js";
+import { at, number, say, where } from "./pass-ticket.js";
 import type { FailedReason } from "../end-reason.js";
 import type { Acted, FoundByRule } from "../review/acted-on.js";
 import { heldWords, overCaps, projectStop, type Caps, type Stop } from "./caps.js";
@@ -540,22 +541,6 @@ export async function decideAll(setup: TickSetup): Promise<Result<readonly Decid
   return { kind: "ok", value: out };
 }
 
-function number(state: TicketState): number | "none" {
-  return state.change.kind === "open" || state.change.kind === "merged" ? state.change.line.number : "none";
-}
-
-async function say(setup: TickSetup, state: TicketState, post: Post): Promise<Done> {
-  const n = number(state);
-  return n === "none" ? { kind: "ok" } : setup.forge.note({ number: n, post });
-}
-
-function where(
-  setup: TickSetup,
-  state: TicketState,
-): { readonly home: string; readonly project: string; readonly ticket: string } {
-  return { home: setup.home, project: setup.project, ticket: state.ticket };
-}
-
 function ticketAt(setup: TickSetup, ticket: string): ApprovalWhere {
   return {
     home: setup.home,
@@ -770,10 +755,6 @@ async function claim(setup: TickSetup, state: TicketState): Promise<Done> {
   return line === "none" || line.claimed
     ? { kind: "ok" }
     : setup.forge.addLabel({ number: line.number, label: setup.label });
-}
-
-function at(setup: TickSetup): string {
-  return new Date(setup.now()).toISOString();
 }
 
 function headOf(state: TicketState): string {
