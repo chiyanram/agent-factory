@@ -8,7 +8,6 @@
 
 import { parseArgs } from "node:util";
 import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { dirname, isAbsolute, join } from "node:path";
 import { homedir, userInfo } from "node:os";
 import { DEFAULT_CLAIM_LABEL, format, poll as pollForge } from "./core/poll.js";
@@ -29,14 +28,11 @@ import { plannedCheck, raisedWhy } from "./core/lane.js";
 import { brokenCites, specCites } from "./core/spec-cites.js";
 import { issuesFrom, openOnce, specStoreOf } from "./core/spec-store.js";
 import { approvalState, staleWhy } from "./core/approval.js";
-import { readWaiver } from "./core/waiver.js";
 import { approveAtTerminal, reviewAgainAtTerminal, startAtTerminal, waiveAtTerminal } from "./core/door/terminal.js";
 import type { Result } from "./core/forge/api.js";
-import { buildBox, chooseBox, hostDocker, srtBox, vmBox, type BoxChoice, type Built } from "./core/box/index.js";
+import { buildBox, chooseBox, hostDocker, type BoxChoice, type Built } from "./core/box/index.js";
 import { npmPacker } from "./core/box/pack.js";
-import { locatePrograms } from "./core/box/srt-programs.js";
 import { locateToolchains, toolchainLines } from "./core/box/srt-toolchains.js";
-import { openEgress } from "./core/egress/index.js";
 import {
   boxTokenFrom,
   claudeTokenStatus,
@@ -55,30 +51,17 @@ import {
   type TokenStore,
 } from "./core/token/index.js";
 import { mint, readAppConfig, realHttp } from "./core/app-token.js";
-import { STEPS_TODAY, type Steps } from "./core/dispatch/steps.js";
 import { inertText } from "./core/dispatch/trace.js";
 import { decideAll } from "./core/dispatch/state.js";
 import { runHoursEnd } from "./core/dispatch/schedule.js";
 import { tick, waitingPass, type TickSetup } from "./core/dispatch/tick.js";
 import { loopFile, loopRunning, orchestratorLoop } from "./core/dispatch/orchestrator-loop.js";
-import type { Gate } from "./core/dispatch/table.js";
 import { DEFAULT_POLL_MINUTES } from "./core/dispatch/last-poll.js";
 import { reviewRound } from "./core/review/round.js";
 import type { Outcome } from "./core/review/types.js";
 import { paths, reviewSetup, type Paths } from "./core/review/settings.js";
-import { reviewStep } from "./core/review/step.js";
-import { boxPlan, type PlanRead } from "./core/ready/plan.js";
-import type { Identity } from "./core/identity.js";
-import { writerSetup } from "./core/writer/setup.js";
-import { hostPush } from "./core/push.js";
-import { writerStep } from "./core/writer/step.js";
-import { hashesOf, runPlugins, type PluginHash } from "./core/process/use.js";
-import { ENGINE_PROCESS, type PluginDir, type Process } from "./core/process/read.js";
-import type { LaneProps } from "./core/lane.js";
-import { readQuarantine, type Quarantined } from "./core/process/quarantine.js";
-import { readyPrograms, readyStep, verifyStep, type BoxPlan } from "./core/ready/steps.js";
-import { designSteps } from "./core/design/step.js";
-import { designSetup } from "./core/design/settings.js";
+import { runPlugins } from "./core/process/use.js";
+import { type PluginDir } from "./core/process/read.js";
 import { countsLine } from "./core/review/verdicts.js";
 import {
   LOOP_COMMANDS,
@@ -126,12 +109,14 @@ import {
   BUNDLED_DISCORD,
   factoryHome,
   type Io,
+  packageDir,
   placesOf,
   projectRun,
   resolvedRun,
   tokenStore,
   version,
 } from "./cli-common.js";
+import { factoryLogin, hostBoxPlan, stepsFor, type Project } from "./dispatch-cli.js";
 
 export type { Io } from "./cli-common.js";
 
@@ -772,50 +757,6 @@ function dispatchSettings(env: NodeJS.ProcessEnv): DispatchSettings {
     : { home: home.path, quiet, poll: every, caps: caps.value };
 }
 
-type Planned = {
-  readonly gate: Gate;
-  readonly readyPrograms?: readonly string[];
-  readonly steps: Steps;
-  readonly plugins: readonly PluginHash[];
-  readonly lanes: readonly LaneProps[];
-  readonly quarantine: readonly Quarantined[];
-};
-
-type Project = { readonly forge: Forge; readonly identity: Identity };
-
-function hostBoxPlan(io: Io, home: string, project: string): Promise<PlanRead> {
-  const docker = hostDocker(io.env, io.system.run);
-  return boxPlan({
-    env: io.env,
-    home,
-    project,
-    boxesFor: (image) => [vmBox({ docker, image: image.ref, owner: { uid: io.system.uid, gid: io.system.gid } })],
-    openEgress: (o) => openEgress({ ...o, dir: join(home, "egress"), docker }),
-    srtFor: async (egress) =>
-      srtBox({
-        run: io.system.run,
-        bin: "srt",
-        env: io.env,
-        host: {
-          platform: io.system.platform,
-          home: homedir(),
-          factoryHome: home,
-          programs: await locatePrograms({
-            env: io.env,
-            home: homedir(),
-            cli: openAgentCli({ env: io.env }).writer.bin("srt"),
-            execPath: process.execPath,
-            packageDir: packageDir(),
-          }),
-          toolchains: await locateToolchains({ env: io.env, home: homedir(), factoryHome: home }),
-        },
-        egress,
-        caName: settingName("egress.caCerts"),
-        runsDir: join(home, "srt-runs"),
-      }),
-  });
-}
-
 function egressCli(argv: readonly string[], io: Io): Promise<number> {
   return egressCommand(argv, {
     out: io.out,
@@ -831,78 +772,6 @@ function egressCli(argv: readonly string[], io: Io): Promise<number> {
           : Promise.resolve(1);
       }),
   });
-}
-
-async function processAndQuarantine(
-  home: string,
-  project: string,
-): Promise<Result<Process & { readonly quarantine: readonly Quarantined[] }>> {
-  const quarantine = await readQuarantine({ home, project, now: Date.now() });
-  return quarantine.kind === "ok"
-    ? { kind: "ok", value: { ...ENGINE_PROCESS, quarantine: quarantine.value } }
-    : quarantine;
-}
-
-async function stepsFor(io: Io, opened: Project, home: string, project: string): Promise<Result<Planned>> {
-  const { forge, identity } = opened;
-  const planned = await hostBoxPlan(io, home, project);
-  if (planned.kind === "failed") {
-    return planned;
-  }
-  const { gate, plan } = planned.value;
-  const used = await runPlugins({ home, project, env: io.env });
-  if (used.kind === "failed") {
-    return used;
-  }
-  io.err(used.value.warnings.map((w) => `warning: ${w}\n`).join(""));
-  const own = await processAndQuarantine(home, project);
-  if (own.kind === "failed") {
-    return own;
-  }
-  const label = settingOf(io.env, "claimLabel") ?? DEFAULT_CLAIM_LABEL;
-  const writer = await writerSetup({
-    env: io.env,
-    home,
-    project,
-    label,
-    plan,
-    forge,
-    identity,
-    store: tokenStore(io, home),
-    pusher: hostPush,
-    plugins: used.value.plugins,
-    lanes: own.value.lanes,
-  });
-  const steps: Steps = {
-    ...STEPS_TODAY,
-    writer: writerStep(writer),
-    ready: readyStep(plan, forge, async (ticket) => {
-      const stored = await readWaiver({ home, project, ticket });
-      if (stored.kind === "refused") {
-        return { kind: "failed", reason: stored.reason };
-      }
-      return { kind: "ok", value: stored.kind === "record" ? stored.record.head : "none" };
-    }),
-    review: await reviewStepFor(io.env, forge, project, used.value.plugins),
-    verify: verifyStep(plan, forge),
-    ...designSteps(designSetup({ env: io.env, forge, home, project })),
-  };
-  return {
-    kind: "ok",
-    value: {
-      gate,
-      steps,
-      plugins: hashesOf(used.value.plugins),
-      lanes: own.value.lanes,
-      quarantine: own.value.quarantine,
-      ...programsOf(plan),
-    },
-  };
-}
-
-function programsOf(plan: BoxPlan): { readonly readyPrograms?: readonly string[] } {
-  const programs = readyPrograms(plan);
-  return programs === undefined ? {} : { readyPrograms: programs };
 }
 
 type PassSettings = { readonly home: string; readonly quiet: number; readonly poll: number; readonly caps: Caps };
@@ -1158,25 +1027,6 @@ async function loopPasses(project: string, io: Io, settings: PassSettings): Prom
   return ended.value.failedActions ? 2 : 0;
 }
 
-async function factoryLogin(forge: Forge): Promise<Result<string>> {
-  const me = await forge.me();
-  return me.kind === "ok"
-    ? me
-    : { kind: "failed", reason: `cannot tell which login the factory posts as: ${me.reason}` };
-}
-
-async function reviewStepFor(
-  env: NodeJS.ProcessEnv,
-  forge: Forge,
-  project: string,
-  plugins: readonly PluginDir[],
-): Promise<ReturnType<typeof reviewStep>> {
-  const factory = await factoryLogin(forge);
-  return factory.kind === "ok"
-    ? reviewStep({ env, forge, factory: factory.value, project, plugins })
-    : { kind: "unavailable", reason: factory.reason };
-}
-
 type OutcomeMap = { readonly [O in Outcome as O["kind"]]: O };
 type Lines = { readonly [K in keyof OutcomeMap]: (where: string, o: OutcomeMap[K]) => string };
 
@@ -1424,10 +1274,6 @@ async function setupStatus({ store, io }: { readonly store: TokenStore; readonly
   const seat = await seatLine(io);
   io.out([...boxLines, token.line, seat, ...copilot.lines, ...(await latestLines(io))].map((l) => `${l}\n`).join(""));
   return [box.kind === "chosen", srt.ok, token.ok, copilot.ok].every(Boolean) ? 0 : 1;
-}
-
-function packageDir(): string {
-  return join(dirname(fileURLToPath(import.meta.url)), "..");
 }
 
 function baseDir(): string {
