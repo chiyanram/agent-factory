@@ -32,15 +32,14 @@ import { readBound } from "../approval.js";
 import { goAhead } from "../start.js";
 import { BRANCH_PREFIX } from "../dispatch/steps.js";
 import type { Done, Result } from "../forge/api.js";
-import type { Change, Forge } from "../forge/types.js";
 import { checkCites } from "../cite-check.js";
 import { scrubbedJson } from "../scrub.js";
 import { hostGit } from "../git.js";
 import type { Post } from "../post.js";
 import { keepActOn } from "./act-on.js";
-import { actedSince, foundOf, keepTracked, type Acted, type FoundByRule } from "./acted-on.js";
+import { actedSince, foundOf, keepTracked, type Acted } from "./acted-on.js";
 import { copyCode } from "./code.js";
-import { history, protectedLine, type History } from "./history.js";
+import { history, protectedLine } from "./history.js";
 import {
   BASELINE,
   lensPack,
@@ -51,17 +50,9 @@ import {
   type LensRubric,
   type LensSetup,
 } from "./finders.js";
-import {
-  mergeFindings,
-  pickLenses,
-  uniqueByLens,
-  type Lens,
-  type LensCount,
-  type Merged,
-  type Touched,
-} from "./lenses.js";
-import { holdRun, type Sessions } from "./live.js";
-import type { Model, ModelAnswer, RunLimit } from "./model.js";
+import { mergeFindings, pickLenses, uniqueByLens, type Lens, type LensCount, type Touched } from "./lenses.js";
+import { holdRun } from "./live.js";
+import type { ModelAnswer, RunLimit } from "./model.js";
 import type { RunLimits } from "./settings.js";
 import type { RoundPart } from "../dispatch/spend.js";
 import { deviationNotes } from "./deviations.js";
@@ -82,66 +73,16 @@ import {
   readVerdicts,
   sortFindings,
   VERIFY_SCHEMA,
-  type Counts,
   type Finding,
   type Sorted,
   type Verdict,
 } from "./verdicts.js";
 import { prop } from "../field.js";
+import type { Ctx, Found, FoundSorted, Outcome, Plan, ReviewSetup, Reviewed, Spent } from "./types.js";
 
 export const NEEDS_HUMAN = "needs-human";
 export const MAX_ROUNDS = 3;
 export const VERIFY_PASSES = 2;
-
-export type ReviewSetup = {
-  readonly forge: Forge;
-  readonly number: number;
-  readonly factory: string;
-  readonly label: string;
-  readonly repo: string;
-  readonly env: NodeJS.ProcessEnv;
-  readonly home: string;
-  readonly project: string;
-  readonly plugins: readonly PluginDir[];
-  readonly packDir: string;
-  readonly recordsDir: string;
-  readonly runsDir: string;
-  readonly prompts: { readonly find: string; readonly verify: string };
-  readonly models: { readonly find: string; readonly rule: string; readonly logic: string };
-  readonly maxUsd: string;
-  readonly limits: RunLimits;
-  readonly model: Model;
-  readonly sessions: Sessions;
-  readonly maxRuns: number;
-  readonly maxFinders: number;
-};
-
-export type Outcome =
-  | {
-      readonly kind: "posted";
-      readonly round: number;
-      readonly head: string;
-      readonly counts: Counts;
-      readonly costUsd: number;
-      readonly tokens: number;
-      readonly acted: Acted | "none";
-      readonly lenses: Readonly<Record<string, number>>;
-      readonly citesNotFound: number;
-      readonly found: FoundByRule;
-      readonly skillsMissing: readonly string[];
-    }
-  | { readonly kind: "reused"; readonly round: number; readonly head: string; readonly actOn: number }
-  | { readonly kind: "already"; readonly head: string; readonly actOn: number }
-  | { readonly kind: "no-progress"; readonly head: string; readonly why: string }
-  | { readonly kind: "moved"; readonly from: string; readonly to: string };
-
-type Ctx = {
-  readonly setup: ReviewSetup;
-  readonly change: Change;
-  readonly past: History;
-  readonly deviations: readonly string[];
-  readonly skills: Skills;
-};
 
 function failed(reason: string): { readonly kind: "failed"; readonly reason: string } {
   return { kind: "failed", reason };
@@ -376,11 +317,6 @@ async function runPass(ctx: Ctx, folder: string, pass: Pass): Promise<Result<Mod
     : failed(`${ctx.setup.forge.mark}${ctx.setup.number}: the ${pass.name} pass failed: ${ran.reason}`);
 }
 
-type Spent = { readonly costUsd: number; readonly find: number; readonly verify: number };
-
-type Found = Merged<Finding>;
-type FoundSorted = Found & { readonly bucket: Sorted["bucket"]; readonly why: string };
-
 type Checked = { readonly verdicts: readonly Verdict[]; readonly answer: ModelAnswer | "none" };
 
 async function verifySubset(
@@ -440,14 +376,6 @@ function spentOf(found: readonly ModelAnswer[], verified: readonly (ModelAnswer 
     verify: sum(answers, (a) => a.tokens),
   };
 }
-
-type Plan = { readonly lenses: readonly Lens[]; readonly strongest: boolean };
-
-type Reviewed = {
-  readonly sorted: readonly FoundSorted[];
-  readonly spent: Spent;
-  readonly lenses: Readonly<Record<string, number>>;
-};
 
 async function verifyAll(
   ctx: Ctx,
