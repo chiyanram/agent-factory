@@ -35,7 +35,6 @@
 
 import type { PluginHash } from "../process/use.js";
 import { quarantineItems, type Quarantined } from "../process/quarantine.js";
-import { join } from "node:path";
 import { type ApprovalRecord } from "../approval.js";
 import type { Done, Result } from "../forge/api.js";
 import type { Forge } from "../forge/types.js";
@@ -57,7 +56,7 @@ import { type ReviewAgainRecord } from "../review-again.js";
 import { modeOf, readRecords, record, type Event, type Where } from "./records.js";
 import type { Kind } from "./event.js";
 import type { Via } from "../human-record.js";
-import { takeLock, type HeldLock } from "../lock.js";
+import { type HeldLock } from "../lock.js";
 import { writeLastPoll } from "./last-poll.js";
 import { timelineOf } from "./timeline.js";
 import { whoseTurn } from "./next-step.js";
@@ -66,6 +65,7 @@ import { handOverRun } from "./hand-over.js";
 import { informed, turnPinged } from "./pings.js";
 import { runDesign, runReady, runReview, runVerify, runWriter } from "./run.js";
 import { closed, paused } from "./schedule.js";
+import { lock } from "./pass-lock.js";
 import { decideAll, issueTicket, startOf, type Decided, type Read } from "./state.js";
 import { type Caps } from "./caps.js";
 import { approvalKey, sharedNote } from "./shared.js";
@@ -425,36 +425,6 @@ async function actAll(setup: TickSetup, decided: readonly Decided[]): Promise<re
   const ran: Ran[] = [];
   await runPass(setup, await forgePass(setup, decided, ran), ran);
   return ran;
-}
-
-type Lock =
-  | { readonly kind: "held"; readonly release: () => Promise<void> }
-  | { readonly kind: "busy"; readonly reason: string };
-
-export type Guard = { readonly file: string; readonly what: string };
-export const PASS_GUARD: Guard = { file: ".lock", what: "pass" };
-
-export async function lock(input: {
-  readonly home: string;
-  readonly project: string;
-  readonly guard?: Guard;
-}): Promise<Lock> {
-  const guard = input.guard ?? PASS_GUARD;
-  const lockPath = join(input.home, "runs", input.project, guard.file);
-  const taken = await takeLock(lockPath);
-  if (taken.kind === "held") {
-    return taken;
-  }
-  if (taken.kind === "failed") {
-    return { kind: "busy", reason: taken.reason };
-  }
-  return {
-    kind: "busy",
-    reason:
-      taken.holder.kind === "alive"
-        ? `another ${guard.what} (pid ${taken.holder.pid}) is running for ${input.project}`
-        : `another ${guard.what} holds ${lockPath}`,
-  };
 }
 
 async function acted(setup: TickSetup, decided: readonly Decided[]): Promise<readonly Ran[]> {
