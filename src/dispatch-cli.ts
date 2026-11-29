@@ -17,14 +17,13 @@ import { locateToolchains } from "./core/box/srt-toolchains.js";
 import { openEgress } from "./core/egress/index.js";
 import { STEPS_TODAY, type Steps } from "./core/dispatch/steps.js";
 import type { Gate } from "./core/dispatch/table.js";
-import { reviewStep } from "./core/review/step.js";
 import { boxPlan, type PlanRead } from "./core/ready/plan.js";
 import type { Identity } from "./core/identity.js";
 import { writerSetup } from "./core/writer/setup.js";
 import { hostPush } from "./core/push.js";
 import { writerStep } from "./core/writer/step.js";
 import { hashesOf, runPlugins, type PluginHash } from "./core/process/use.js";
-import { ENGINE_PROCESS, type PluginDir, type Process } from "./core/process/read.js";
+import { ENGINE_PROCESS, type Process } from "./core/process/read.js";
 import type { LaneProps } from "./core/lane.js";
 import { readQuarantine, type Quarantined } from "./core/process/quarantine.js";
 import { readyPrograms, readyStep, verifyStep, type BoxPlan } from "./core/ready/steps.js";
@@ -46,6 +45,7 @@ import { dryNotify, NO_NOTIFY, notifyPluginOf, pluginNotify, webhookSecrets, typ
 import type { MachineId } from "./core/settings/keys.js";
 import { pluginSetup } from "./plugin-cli.js";
 import { checkWall } from "./coordinator-cli.js";
+import { reviewStepFor } from "./review-cli.js";
 import { BUNDLED_DISCORD, factoryHome, type Io, packageDir, placesOf, resolvedRun, tokenStore } from "./cli-common.js";
 
 type Planned = {
@@ -162,25 +162,6 @@ export async function stepsFor(io: Io, opened: Project, home: string, project: s
 function programsOf(plan: BoxPlan): { readonly readyPrograms?: readonly string[] } {
   const programs = readyPrograms(plan);
   return programs === undefined ? {} : { readyPrograms: programs };
-}
-
-export async function factoryLogin(forge: Forge): Promise<Result<string>> {
-  const me = await forge.me();
-  return me.kind === "ok"
-    ? me
-    : { kind: "failed", reason: `cannot tell which login the factory posts as: ${me.reason}` };
-}
-
-async function reviewStepFor(
-  env: NodeJS.ProcessEnv,
-  forge: Forge,
-  project: string,
-  plugins: readonly PluginDir[],
-): Promise<ReturnType<typeof reviewStep>> {
-  const factory = await factoryLogin(forge);
-  return factory.kind === "ok"
-    ? reviewStep({ env, forge, factory: factory.value, project, plugins })
-    : { kind: "unavailable", reason: factory.reason };
 }
 
 function minutesOf(env: NodeJS.ProcessEnv, id: MachineId, fallback: number): number | "bad" {
