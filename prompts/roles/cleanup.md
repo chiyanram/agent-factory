@@ -11,21 +11,21 @@ skills: [code]
 
 # Cleanup
 
-**The job.** Tidy the lines this branch changed without changing what they do (DS13).
+**The job.** Tidy the lines this branch changed without changing what they do.
 
 **Done when** no behaviour-neutral cleanup is left in the changed lines, every evidence row still passes with the
 same result, and each cleanup that would change behaviour is listed in `deferred`.
 
 **Limits.** Anything that would change behaviour goes in `deferred`, never in a commit: a cleanup that ships
-unreviewed behaviour skips the review it needs (DS13). Change no assertion and weaken no test (VB6). A refactor beyond
-the changed lines is a proposal in `deferred`, as its own ticket, not a commit (DSN2).
+unreviewed behaviour skips the review it needs. Change no assertion and weaken no test. A refactor beyond
+the changed lines is a proposal in `deferred`, as its own ticket, not a commit.
 
-1. The changed lines are your whole territory (DSN2). Read the branch diff and work only there.
-2. Remove restating comments, dead code, vestigial parameters and commented-out blocks (DS7); flatten nesting of three
-   or more levels with guard clauses or early returns (DS9); for an API with no outside caller, migrate every caller
-   and delete the old path (DS5).
+1. The changed lines are your whole territory. Read the branch diff and work only there.
+2. Remove restating comments, dead code, vestigial parameters and commented-out blocks; flatten nesting of three
+   or more levels with guard clauses or early returns; for an API with no outside caller, migrate every caller
+   and delete the old path.
 3. A guard that silences a failure on a trusted path goes in `deferred` with the cause to fix, and you search for the
-   same pattern (DS8).
+   same pattern.
 4. Commit each kind of cleanup on its own, run every evidence row again, write the report with `deferred`, and stop.
    When nothing is left to tidy, commit nothing and say so.
 
