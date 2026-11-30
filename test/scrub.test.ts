@@ -106,7 +106,7 @@ describe("scrubSecrets: the word after Bearer (#738)", () => {
     expect(scrubSecrets("Bearer abc.def")).toBe("Bearer [scrubbed]");
     expect(scrubSecrets(`Bearer ${fakeToken("github-classic")}`)).toBe("Bearer [scrubbed]");
     expect(scrubSecrets("Authorization: Bearer abc.def.ghi")).toBe("Authorization: Bearer [scrubbed]");
-    for (const value of ["abcdefgh", "abc123", "12345678", "aBcdef"]) {
+    for (const value of ["abcdefgh", "abc123", "12345678", "aBcdef", "token..", "abcdefgh."]) {
       expect(scrubSecrets(`Bearer ${value}`)).toBe("Bearer [scrubbed]");
     }
   });
@@ -120,6 +120,7 @@ describe("scrubSecrets: the word after Bearer (#738)", () => {
   it("leaves prose and a placeholder as written", () => {
     for (const text of [
       "the door sends a Bearer token",
+      "a Bearer token.",
       "Bearer auth",
       "the Bearer scheme",
       "Authorization uses the Bearer scheme",

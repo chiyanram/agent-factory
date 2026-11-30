@@ -146,8 +146,8 @@ Nothing in it, code included, may look like a secret (a token, a key, a login in
 says token, secret, password or key): your yes posts the text as it is, so it is refused, never scrubbed (P4). Prose
 and placeholders pass: a plain word after `token:` or `password:` (`the token: is read from the env`), a count
 (`max_tokens: 4096`), and `…`, `<token>`, `${NAME}`, `$NAME`, `xxx` or `***` as the value. After `Bearer`, a word of
-at most 7 letters (`a Bearer token`) and a placeholder other than a count pass, except after an `Authorization:` or
-`Authorization=` header.
+at most 7 letters, with or without one full stop (`a Bearer token.`), and a placeholder other than a count pass,
+except after an `Authorization:` or `Authorization=` header.
 It needs no approval, since a spec mostly changes before one: the cap counts the changes since the latest approval, or
 since none. At `confirm` the text must be the kept text, and the issue's body must still be the one `request` saw, so
 a person's edit in between is never written over. A change to an approved ticket's spec makes its approval stale, and

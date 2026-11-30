@@ -12,7 +12,7 @@ const SCHEME = "(?:Basic|Token|Digest|Negotiate|NTLM|ApiKey)[ \\t]+";
 const PLACEHOLDER = /^(?:…+|\.{3,}|<[^<>\s]*>|\$\{[A-Za-z_]\w*\}?|\$[A-Z_][A-Z0-9_]*|x+|X+|\*+|\d+|\[scrubbed\]?)$/;
 
 const DIGITS = /^\d+$/;
-const SHORT_WORD = /^[A-Za-z][a-z]{0,6}$/;
+const SHORT_WORD = /^[A-Za-z][a-z]{0,6}\.?$/;
 const HEADER = new RegExp(`\\bAuthorization${SEPARATOR}$`, "i");
 
 const OPEN_ANGLE = /^<[^<>\s]*$/;
