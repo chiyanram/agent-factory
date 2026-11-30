@@ -28,17 +28,8 @@ import { openOnce, specStoreOf } from "./core/spec-store.js";
 import { approvalState, staleWhy } from "./core/approval.js";
 import { approveAtTerminal, reviewAgainAtTerminal, startAtTerminal, waiveAtTerminal } from "./core/door/terminal.js";
 import type { Result } from "./core/forge/api.js";
-import { buildBox, hostDocker, type Built } from "./core/box/index.js";
-import { npmPacker } from "./core/box/pack.js";
-import {
-  boxTokenFrom,
-  saveClaudeToken,
-  seatLogin,
-  saveCopilotToken,
-  copilotMeta,
-  saveDiscordWebhook,
-  type TokenStore,
-} from "./core/token/index.js";
+import { hostDocker } from "./core/box/index.js";
+import { boxTokenFrom, seatLogin } from "./core/token/index.js";
 import { inertText } from "./core/dispatch/trace.js";
 import { decideAll } from "./core/dispatch/state.js";
 import { waitingPass, type TickSetup } from "./core/dispatch/tick.js";
@@ -74,13 +65,12 @@ import { BOARD_HELP, boardCommand } from "./board-cli.js";
 import { HANDOFF_HELP, handoffCommand } from "./handoff-cli.js";
 import { WAITING_HELP, waitingCommand } from "./waiting-cli.js";
 import { MAP_LABEL } from "./core/handoff.js";
-import { DOOR_HELP, doorCommand, setupDoorDiscord, type DoorWiring } from "./door-cli.js";
+import { DOOR_HELP, doorCommand, type DoorWiring } from "./door-cli.js";
 import { boardPass, ticketsAreIssues } from "./core/door/read.js";
 import { WAITING_LABEL } from "./core/dispatch/waiting.js";
 import { INIT_HELP, initCommand, KNOWN_MARKETS } from "./init-cli.js";
 import type { Probes, Who } from "./core/init/checks.js";
 import { which } from "./core/box/srt-programs.js";
-import { openAgentCli, type AgentCli } from "./core/agent/index.js";
 import type { Login } from "./core/agent/login.js";
 import { ONBOARD_HELP, onboardCommand } from "./onboard-cli.js";
 import { onboardSetup } from "./core/onboard/settings.js";
@@ -88,7 +78,6 @@ import {
   BUNDLED_DISCORD,
   factoryHome,
   type Io,
-  packageDir,
   placesOf,
   projectRun,
   resolvedRun,
@@ -97,7 +86,7 @@ import {
 } from "./cli-common.js";
 import { dispatchCommand, dispatchSettings, hostBoxPlan, setupNow } from "./dispatch-cli.js";
 import { reviewCommand } from "./review-cli.js";
-import { appTokenCommand, factoryStore, seatStore, setupStatus, userHome } from "./setup-cli.js";
+import { agentOf, appTokenCommand, boxCommand, seatStore, setupCommand, userHome } from "./setup-cli.js";
 
 export type { Io } from "./cli-common.js";
 
@@ -852,136 +841,6 @@ async function waitingCli({ positionals, dryRun, io }: Args): Promise<number> {
   });
 }
 
-type SetupInput = {
-  readonly store: TokenStore;
-  readonly io: Io;
-  readonly args: readonly string[];
-  readonly seat?: string | undefined;
-};
-
-type SetupStep = {
-  readonly name: string;
-  readonly run: (input: SetupInput) => Promise<number>;
-};
-
-const PASTE = "Paste the token that `claude setup-token` printed (it stays hidden), then Enter: ";
-
-async function setupDiscord({ store, io }: { readonly store: TokenStore; readonly io: Io }): Promise<number> {
-  const pasted = await io.readSecret("Paste the Discord webhook URL (it is not shown, and never printed): ");
-  const saved = await saveDiscordWebhook({ store, pasted, now: new Date() });
-  if (saved.kind === "refused") {
-    io.err(`agent-factory setup discord: ${saved.reason}\n`);
-    return 1;
-  }
-  io.out(`stored the Discord webhook in ${saved.where}; map notify to the discord plugin in the project file\n`);
-  return 0;
-}
-
-async function setupClaude({ store, io, seat }: SetupInput): Promise<number> {
-  const pasted = await io.readSecret(PASTE);
-  const runner = seat === "coordinator" ? "claude-coordinator" : "claude";
-  const saved = await saveClaudeToken({ store, pasted, now: new Date(), login: agentOf(io).login, runner });
-  if (saved.kind === "refused") {
-    io.err(`agent-factory setup claude: ${saved.reason}\n`);
-    return 1;
-  }
-  const whose = runner === "claude" ? "claude token" : "coordinator's own claude token";
-  io.out(`stored the ${whose} in ${saved.where}; made ${saved.meta.madeAt}, expires ${saved.meta.expiresAt}\n`);
-  io.out(`${saved.note}\n`);
-  return 0;
-}
-
-function agentOf(io: Io): AgentCli {
-  return openAgentCli({ env: io.env, run: io.system.agent });
-}
-
-const COPILOT_PASTE =
-  "Paste the fine-grained GitHub token that has only the Copilot requests permission (it stays hidden), then Enter: ";
-
-async function setupCopilot({ store, io, args }: SetupInput): Promise<number> {
-  const typed =
-    args[0] ??
-    (io.readLine === undefined ? "" : await io.readLine("The token's expiry date, as GitHub shows it (YYYY-MM-DD): "));
-  const meta = copilotMeta(typed, new Date());
-  if (meta.kind === "failed") {
-    io.err(`agent-factory setup copilot: not stored: ${meta.reason}\n`);
-    return 1;
-  }
-  const pasted = await io.readSecret(COPILOT_PASTE);
-  const saved = await saveCopilotToken({ store, pasted, expires: typed, now: new Date() });
-  if (saved.kind === "refused") {
-    io.err(`agent-factory setup copilot: ${saved.reason}\n`);
-    return 1;
-  }
-  io.out(`stored the copilot token in ${saved.where}; made ${saved.meta.madeAt}, expires ${saved.meta.expiresAt}\n`);
-  return 0;
-}
-
-function baseDir(): string {
-  return join(packageDir(), "images", "factory-box");
-}
-
-function builtLine(project: string, b: Built): string {
-  return b.layer === "project"
-    ? `box ${project}: ${b.image} (base ${b.base}, with box.Dockerfile)`
-    : `box ${project}: ${b.image} (the base; no box.Dockerfile)`;
-}
-
-type BoxArgs = { readonly kind: "build"; readonly project: string } | { readonly kind: "usage" };
-
-function boxArgs(positionals: readonly string[]): BoxArgs {
-  const [sub, project] = positionals;
-  return sub === "build" && project !== undefined && positionals.length === 2
-    ? { kind: "build", project }
-    : { kind: "usage" };
-}
-
-async function boxCommand({ positionals, io }: Args): Promise<number> {
-  const parsed = boxArgs(positionals);
-  if (parsed.kind === "usage") {
-    io.err("usage: agent-factory box build <project>\n");
-    return 64;
-  }
-  const home = factoryHome(io.env);
-  if (home.kind === "refused") {
-    io.err(`agent-factory box: ${home.reason}\n`);
-    return 1;
-  }
-  io.err("building the box image; the first build takes some minutes\n");
-  const { project } = parsed;
-  const built = await buildBox({
-    docker: hostDocker(io.env, io.system.run),
-    home: home.path,
-    project,
-    baseDir: baseDir(),
-    pack: npmPacker({ run: io.system.run, env: io.env, pkg: packageDir() }),
-  });
-  if (built.kind === "failed") {
-    io.err(`agent-factory box: ${built.reason}\n`);
-    return 1;
-  }
-  io.out(`${builtLine(project, built.value)}\n`);
-  return 0;
-}
-
-async function setupCoordinator({ io }: { readonly io: Io }): Promise<number> {
-  const places = placesOf(io);
-  const dir = places.kind === "ok" ? await installCoordinator(places.value) : places;
-  if (dir.kind === "failed") {
-    io.err(`agent-factory setup coordinator: ${dir.reason}\n`);
-    return 1;
-  }
-  io.out(`coordinator settings in ${dir.value}; start the session with agent-factory coordinator\n`);
-  return 0;
-}
-
-const SETUP: readonly SetupStep[] = [
-  { name: "claude", run: setupClaude },
-  { name: "copilot", run: setupCopilot },
-  { name: "discord", run: setupDiscord },
-  { name: "status", run: setupStatus },
-];
-
 type CoordinatorArgs = { readonly project: string | undefined; readonly runner: "claude" | "copilot" } | "bad";
 
 const RUNNERS: ReadonlySet<string> = new Set(["claude", "copilot"]);
@@ -1189,46 +1048,6 @@ function sessionEnv(io: Io, project: string): NodeJS.ProcessEnv {
   }
   io.err(`agent-factory coordinator: for ${project}; its commands act on it when they name no project\n`);
   return { ...io.env, [DEFAULT_PROJECT]: project };
-}
-
-async function setupCommand({ positionals, seat, io }: Args): Promise<number> {
-  const own: Readonly<Record<string, () => Promise<number>>> = {
-    coordinator: () => setupCoordinator({ io }),
-    "door-discord": () => setupDoorDiscord(io),
-  };
-  const name = positionals[0] ?? "";
-  const run = positionals.length === 1 && Object.hasOwn(own, name) ? own[name] : undefined;
-  return run === undefined ? setupStep({ positionals, seat, io }) : run();
-}
-
-async function setupStep({
-  positionals,
-  seat,
-  io,
-}: {
-  readonly positionals: readonly string[];
-  readonly seat: string | undefined;
-  readonly io: Io;
-}): Promise<number> {
-  const step = SETUP.find((s) => s.name === positionals[0] && seatFits(s.name, seat));
-  if (step === undefined) {
-    io.err(
-      "usage: agent-factory setup claude [--seat coordinator] | copilot [YYYY-MM-DD] | discord | door-discord | status | coordinator\n",
-    );
-    return 64;
-  }
-  const store = seat === undefined ? factoryStore(io) : seatStore(io);
-  if (store.kind === "refused") {
-    io.err(`agent-factory setup: ${store.reason}\n`);
-    return 1;
-  }
-  return step.name === "status"
-    ? resolvedRun("setup status", undefined, io, (resolved) => step.run({ store: store.store, io: resolved, args: [] }))
-    : step.run({ store: store.store, io, args: positionals.slice(1), seat });
-}
-
-function seatFits(step: string, seat: string | undefined): boolean {
-  return seat === undefined || (step === "claude" && seat === "coordinator");
 }
 
 async function boardText(io: Io, project: string): Promise<Result<string>> {
