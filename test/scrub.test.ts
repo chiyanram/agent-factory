@@ -98,6 +98,51 @@ describe("scrubSecrets: a name that says token, secret, password or key (#686)",
   });
 });
 
+describe("scrubSecrets: the word after Bearer (#738)", () => {
+  it("still scrubs a bearer credential, a long word and one with more than letters", () => {
+    expect(scrubSecrets("Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig")).toBe(
+      "Authorization: Bearer [scrubbed]",
+    );
+    expect(scrubSecrets("Bearer abc.def")).toBe("Bearer [scrubbed]");
+    expect(scrubSecrets(`Bearer ${fakeToken("github-classic")}`)).toBe("Bearer [scrubbed]");
+    expect(scrubSecrets("Authorization: Bearer abc.def.ghi")).toBe("Authorization: Bearer [scrubbed]");
+    for (const value of ["abcdefgh", "abc123", "12345678", "aBcdef"]) {
+      expect(scrubSecrets(`Bearer ${value}`)).toBe("Bearer [scrubbed]");
+    }
+  });
+
+  it("scrubs even a short word after an Authorization header, whatever its separator", () => {
+    expect(scrubSecrets("Authorization: Bearer token")).toBe("Authorization: Bearer [scrubbed]");
+    expect(scrubSecrets("Authorization=Bearer token")).toBe("Authorization=Bearer [scrubbed]");
+    expect(scrubSecrets('"Authorization": "Bearer token"')).toBe('"Authorization": "Bearer [scrubbed]"');
+  });
+
+  it("leaves prose and a placeholder as written", () => {
+    for (const text of [
+      "the door sends a Bearer token",
+      "Bearer auth",
+      "the Bearer scheme",
+      "Authorization uses the Bearer scheme",
+      "Bearer <token>",
+      "Bearer …",
+      "Bearer ...",
+      "Bearer $TOKEN",
+      "Bearer ${TOKEN}",
+      "Bearer\nthe next line",
+    ]) {
+      expect(scrubSecrets(text)).toBe(text);
+    }
+  });
+
+  it("keeps the white space after Bearer when it scrubs", () => {
+    expect(scrubSecrets("Bearer\nabc.def")).toBe("Bearer\n[scrubbed]");
+  });
+
+  it("leaves a scrubbed bearer credential as it is when scrubbed again", () => {
+    expect(scrubSecrets("Bearer [scrubbed]")).toBe("Bearer [scrubbed]");
+  });
+});
+
 describe("scrubbedJson", () => {
   it("scrubs each string and keeps the JSON valid, a number named like a token included", () => {
     const value = { finding: 'A hard-coded password = "hunter2" sits in the config', tokens: 123 };
