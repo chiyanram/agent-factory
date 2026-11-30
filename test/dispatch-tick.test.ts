@@ -25,6 +25,7 @@ import { takeLock, type HeldLock } from "../src/core/lock.js";
 import { ROUND_CAP } from "../src/core/dispatch/design.js";
 import { LANES } from "../src/core/dispatch/next-step.js";
 import type { Changes, Forge, OpenChange } from "../src/core/forge/types.js";
+import type { Note } from "../src/core/notes.js";
 import { renderPost } from "../src/core/post.js";
 import { goAhead, start } from "../src/core/start.js";
 import { specHash } from "../src/core/spec.js";
@@ -142,6 +143,18 @@ function forge(changes: Changes, log: string[]): Forge {
       const r = renderPost(post);
       log.push(`note #${number} ${r.kind === "ok" ? r.text : r.reason}`);
       return { kind: "ok" };
+    },
+  };
+}
+
+function createdBut504(base: Forge, comments: Note[]): Forge {
+  return {
+    ...base,
+    note: async (input) => {
+      await base.note(input);
+      const r = renderPost(input.post);
+      comments.push({ body: r.kind === "ok" ? r.text : "", author: { name: "ram" }, at: "2026-11-07T10:00:00Z" });
+      return { kind: "failed", reason: "HTTP 504" };
     },
   };
 }
@@ -1481,6 +1494,41 @@ describe("tick", () => {
     expect(pings).toHaveLength(2);
   });
 
+  it("a ping the host created but answered 504 is not posted again on the next pass", async () => {
+    await approved("PROJ-1");
+    const where = { home, project: "ledger", ticket: "PROJ-1" };
+    const ended = { reason: "done", head: H } as const;
+    await record({
+      where,
+      event: {
+        at: "2026-11-07T09:00:00Z",
+        kind: "writer-ended",
+        mode: "cleanup",
+        ...ended,
+        outcome: "done",
+        patch: "p",
+        evidence: [],
+        hung: false,
+      },
+    });
+    await record({
+      where,
+      event: { at: "2026-11-07T09:05:00Z", kind: "ready-ended", ...ended, passed: true, why: "" },
+    });
+    await record({ where, event: { at: "2026-11-07T09:10:00Z", kind: "review-ended", ...ended, actOn: 0 } });
+    const log: string[] = [];
+    const comments: Note[] = [];
+    const base = setup({ team, open: [open({ comments })], merged: [] }, log);
+    const flaky = createdBut504(base.forge, comments);
+    await tick({ ...base, forge: flaky });
+    await tick({ ...base, forge: flaky });
+    expect(log.filter((l) => l.includes("ready for you at"))).toEqual([
+      "note #12 [coordinator] ready for you at 11111111: the gate is green; review and merge",
+    ]);
+    const read = await readRecords(where);
+    expect(read.kind === "ok" ? read.value.filter((e) => e.kind === "pinged").length : 0).toBe(1);
+  });
+
   it("a merged change's merge is recorded once, as the git host has it, before the claim comes off (#487)", async () => {
     const changes = { team, open: [], merged: [{ number: 9, branch: "factory/PROJ-9", fork: false }] };
     const value = { at: "2026-11-07T09:30:00Z", sha: "a".repeat(40), by: "mo" };
@@ -2249,6 +2297,37 @@ describe("START and approval (#227)", () => {
     expect(log).toContain("log PROJ-1: the shared copy of the approval did not go out: HTTP 502");
     const read = await readRecords(where());
     expect(read.kind === "ok" ? read.value.map((e) => e.kind) : []).not.toContain("shared");
+  });
+
+  it("a shared copy the host created but answered 504 is not posted again on the next pass", async () => {
+    await approvedAt(spec("feature"), "2026-11-07T08:00:00Z");
+    const log: string[] = [];
+    const comments: Note[] = [];
+    const base = setup({ team, open: [open({ labels: [], comments })], merged: [] }, log);
+    const flaky = createdBut504(base.forge, comments);
+    await tick({ ...base, forge: flaky });
+    await tick({ ...base, forge: flaky });
+    expect(log.filter((l) => l.startsWith("note"))).toEqual([`note #12 ${COPY("PROJ-1")}`]);
+    const read = await readRecords(where());
+    expect(read.kind === "ok" ? read.value.filter((e) => e.kind === "shared").map((e) => e.at) : []).toEqual([
+      "2026-11-07T10:00:00Z",
+    ]);
+  });
+
+  it("a copy of the same text from another login is not ours, so the copy is posted", async () => {
+    await approvedAt(spec("feature"), "2026-11-07T08:00:00Z");
+    const log: string[] = [];
+    const comments: Note[] = [{ body: COPY("PROJ-1"), author: { name: "mallory" }, at: "2026-11-07T09:00:00Z" }];
+    await tick(setup({ team, open: [open({ labels: [], comments })], merged: [] }, log));
+    expect(log.filter((l) => l.startsWith("note"))).toEqual([`note #12 ${COPY("PROJ-1")}`]);
+  });
+
+  it("our copy posted before this approval is of an older one, so the copy is posted", async () => {
+    await approvedAt(spec("feature"), "2026-11-07T09:00:00Z");
+    const log: string[] = [];
+    const comments: Note[] = [{ body: COPY("PROJ-1"), author: { name: "ram" }, at: "2026-11-07T08:30:00Z" }];
+    await tick(setup({ team, open: [open({ labels: [], comments })], merged: [] }, log));
+    expect(log.filter((l) => l.startsWith("note"))).toEqual([`note #12 ${COPY("PROJ-1")}`]);
   });
 });
 
