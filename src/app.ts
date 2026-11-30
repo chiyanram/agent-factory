@@ -1,9 +1,8 @@
 // app — the command line, as a function: runCli(argv, io) returns the exit code and writes only through io, so a test
 // can run every command. src/cli.ts only binds it to the process (#101). A UI replaces only these two files.
 //
-// `spec --show` escapes terminal control characters, so a spec cannot move the cursor or set a title. review refuses an
-// unknown factory login, because its notes are the review rounds. The coordinator's hooks always exit 0, so a hook
-// never blocks the session.
+// `spec --show` escapes terminal control characters, so a spec cannot move the cursor or set a title. The coordinator's
+// hooks always exit 0, so a hook never blocks the session.
 
 import { parseArgs } from "node:util";
 import { realpathSync } from "node:fs";
@@ -55,12 +54,7 @@ import { decideAll } from "./core/dispatch/state.js";
 import { waitingPass, type TickSetup } from "./core/dispatch/tick.js";
 import { loopFile, loopRunning } from "./core/dispatch/orchestrator-loop.js";
 import { specNext } from "./core/dispatch/spec-next.js";
-import { reviewRound } from "./core/review/round.js";
-import type { Outcome } from "./core/review/types.js";
-import { paths, reviewSetup, type Paths } from "./core/review/settings.js";
-import { runPlugins } from "./core/process/use.js";
-import { ENGINE_PROCESS, type PluginDir } from "./core/process/read.js";
-import { countsLine } from "./core/review/verdicts.js";
+import { ENGINE_PROCESS } from "./core/process/read.js";
 import {
   LOOP_COMMANDS,
   LOOP_HELP,
@@ -112,7 +106,8 @@ import {
   tokenStore,
   version,
 } from "./cli-common.js";
-import { dispatchCommand, dispatchSettings, factoryLogin, hostBoxPlan, setupNow } from "./dispatch-cli.js";
+import { dispatchCommand, dispatchSettings, hostBoxPlan, setupNow } from "./dispatch-cli.js";
+import { reviewCommand } from "./review-cli.js";
 
 export type { Io } from "./cli-common.js";
 
@@ -865,91 +860,6 @@ async function waitingCli({ positionals, dryRun, io }: Args): Promise<number> {
     };
     return waitingCommand(project.value, { out: resolved.out, err: resolved.err, run });
   });
-}
-
-type OutcomeMap = { readonly [O in Outcome as O["kind"]]: O };
-type Lines = { readonly [K in keyof OutcomeMap]: (where: string, o: OutcomeMap[K]) => string };
-
-const LINES: Lines = {
-  posted: (w, o) =>
-    `review ${w} round ${o.round} at ${o.head.slice(0, 8)}: ${countsLine(o.counts)} ($${o.costUsd.toFixed(2)})`,
-  reused: (w, o) => `review ${w} at ${o.head.slice(0, 8)}: verdict of round ${o.round} reused`,
-  already: (w, o) => `${w} was already reviewed at ${o.head.slice(0, 8)}; nothing to do`,
-  "no-progress": (w, o) => `review ${w} at ${o.head.slice(0, 8)}: no progress, ${o.why}; labelled needs-human`,
-  moved: (w, o) =>
-    `MOVED: ${w} moved from ${o.from.slice(0, 8)} to ${o.to.slice(0, 8)} during the review; nothing posted`,
-};
-
-function lineAs<K extends keyof OutcomeMap>(kind: K, where: string, o: OutcomeMap[K]): string {
-  return LINES[kind](where, o);
-}
-
-function outcomeLine(mark: string, n: number, o: Outcome): string {
-  return lineAs(o.kind, `${mark}${n}`, o);
-}
-
-type Target = { readonly project: string; readonly number: number };
-
-function changeNumber(n: string | undefined): number | "bad" {
-  return n !== undefined && /^[1-9]\d{0,9}$/.test(n) ? Number(n) : "bad";
-}
-
-function reviewTarget(positionals: readonly string[]): Target | "bad" {
-  const [project = "", n] = positionals;
-  const number = changeNumber(n);
-  return positionals.length === 2 && plainName(project) && number !== "bad" ? { project, number } : "bad";
-}
-
-function reviewPaths(env: NodeJS.ProcessEnv): ReturnType<typeof paths> {
-  return settingOf(env, "dryRun") === "1"
-    ? {
-        kind: "failed",
-        reason: `${settingName("dryRun")} is set, and a reviewer spends on model runs; run it without the dry run`,
-      }
-    : paths(env);
-}
-
-async function runReview(target: Target, io: Io, p: Paths, plugins: readonly PluginDir[]): Promise<number> {
-  const { project, number: n } = target;
-  const opened = await openProject({ env: io.env, log: (line) => io.err(`${line}\n`) });
-  if (opened.kind === "failed") {
-    io.err(`agent-factory review: ${opened.reason}\n`);
-    return 1;
-  }
-  const forge = opened.value.forge;
-  const factory = await factoryLogin(forge);
-  const round =
-    factory.kind === "ok"
-      ? await reviewRound(
-          reviewSetup({ env: io.env, forge, factory: factory.value, project, number: n, paths: p, plugins }),
-        )
-      : factory;
-  if (round.kind === "failed") {
-    io.err(`agent-factory review: ${round.reason}\n`);
-    return 1;
-  }
-  io.out(`${outcomeLine(forge.mark, n, round.value)}\n`);
-  return round.value.kind === "moved" ? 3 : 0;
-}
-
-async function reviewCommand({ positionals, io }: Args): Promise<number> {
-  const target = reviewTarget(positionals);
-  if (target === "bad") {
-    io.err("usage: agent-factory review <project> <number>\n");
-    return 64;
-  }
-  return resolvedRun("review", target.project, io, (resolved) => reviewResolved(target, resolved));
-}
-
-async function reviewResolved(target: Target, io: Io): Promise<number> {
-  const p = reviewPaths(io.env);
-  const used = p.kind === "ok" ? await runPlugins({ home: p.value.home, project: target.project, env: io.env }) : p;
-  if (used.kind === "failed" || p.kind === "failed") {
-    io.err(`agent-factory review: ${used.kind === "failed" ? used.reason : ""}\n`);
-    return 1;
-  }
-  io.err(used.value.warnings.map((w) => `warning: ${w}\n`).join(""));
-  return runReview(target, io, p.value, used.value.plugins);
 }
 
 async function appTokenCommand({ positionals, io }: Args): Promise<number> {
