@@ -27,6 +27,7 @@ import type { BranchState } from "../forge/types.js";
 import { designView, type DesignView } from "./design.js";
 import { needsDesignReview } from "../lane.js";
 import { approvalKey, legacyKey } from "./shared.js";
+import { seenLines } from "./seen.js";
 import { BRANCH_PREFIX } from "./steps.js";
 import {
   decide,
@@ -232,6 +233,24 @@ async function wordsOf(setup: TickSetup, ticket: string): Promise<Result<Words>>
   return again.kind === "failed" ? again : { kind: "ok", value: { waiver: waiver.value, again: again.value } };
 }
 
+export function writerHeadOf(runs: Summary): string {
+  return runs.lastWriter.kind === "ended" ? runs.lastWriter.head : "";
+}
+
+function withSeen(input: {
+  readonly events: readonly Event[];
+  readonly change: ChangeView;
+  readonly approved: ApprovalRecord | "none";
+  readonly since: string;
+}): readonly Event[] {
+  const { events, change, approved } = input;
+  if (change.kind !== "open") {
+    return events;
+  }
+  const head = writerHeadOf(summarize({ events, since: input.since }));
+  return [...events, ...seenLines({ events, ours: change.line.ours ?? [], approved, head })];
+}
+
 function sharedBefore(events: readonly Event[], approved: ApprovalRecord | "none"): boolean {
   const keys = approved === "none" ? [] : [approvalKey(approved), legacyKey(approved)];
   return events.some((e) => e.kind === "shared" && keys.includes(e.approval));
@@ -385,11 +404,12 @@ async function stateOf(
   }
   const { waiver, again } = words.value;
   const since = goAt(said.value.view) || "1970-01-01T00:00:00Z";
-  const runs = summarize({ events: events.value, since });
-  const design = await designOf(setup, ticket, said.value, { events: events.value, again });
   const change = await quarantined(setup, ticket, changeOf(ticket, lines));
-  const blockers = await blockersOf(setup, ticket, said.value, { runs, change });
   const approved = said.value.record;
+  const known = withSeen({ events: events.value, change, approved, since });
+  const runs = summarize({ events: known, since });
+  const design = await designOf(setup, ticket, said.value, { events: events.value, again });
+  const blockers = await blockersOf(setup, ticket, said.value, { runs, change });
   return {
     kind: "ok",
     value: {
@@ -409,7 +429,7 @@ async function stateOf(
       },
       approved,
       again,
-      shared: sharedBefore(events.value, approved),
+      shared: sharedBefore(known, approved),
     },
   };
 }

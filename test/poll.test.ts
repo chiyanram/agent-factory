@@ -62,6 +62,13 @@ describe("decide", () => {
     expect(one(change(1)).kind === "open" && "malformed" in one(change(1))).toBe(false);
   });
 
+  it("keeps the notes the factory's own login wrote, in any case, and no one else's", () => {
+    const mine = n("RAM", agent("coordinator", "ready for you"), "2026-11-07T09:00:00Z");
+    const theirs = n("lee", agent("coordinator", "ready for you"), "2026-11-07T09:01:00Z");
+    expect(one(change(1, { comments: [mine, theirs] })).ours).toEqual([mine]);
+    expect(one(change(1, { comments: [theirs] }))).not.toHaveProperty("ours");
+  });
+
   it("lists merged claims, all in change-number order", () => {
     const lines = decide({ changes: changes([change(7), change(2)], [5]), label: "agent::claimed", factory: "ram" });
     expect(lines.map((l) => [l.kind, l.number])).toEqual([
