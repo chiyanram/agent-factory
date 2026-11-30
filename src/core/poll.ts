@@ -16,6 +16,9 @@
 //   conflict     yes when the change does not merge into its target as it stands, no when it does, unknown while the
 //                git host has not checked it yet (#103)
 //
+// Not printed: the notes the factory's own login wrote (ours), so a pass finds a note it posted but never heard back
+// about (dispatch/seen.ts).
+//
 // There is no approved field: an approval is a local permission (`agent-factory approve`, ADR-0012 S1), never a note.
 // Who wrote a note is told by notes.ts: the factory's login AND a seat prefix make an agent note; everything else is a
 // person's. A project member is a GitLab Developer or more, or a GitHub collaborator with write access; a maintainer is
@@ -51,6 +54,7 @@ export type OpenLine = {
   readonly answers?: readonly Answer[];
   readonly mergeable: Mergeable;
   readonly quarantined?: readonly Quarantined[];
+  readonly ours?: readonly Note[];
 };
 
 export type MergedLine = {
@@ -103,6 +107,11 @@ function answersField(answers: readonly Answer[]): { readonly answers?: readonly
   return answers.length === 0 ? {} : { answers };
 }
 
+function oursField(comments: readonly Note[], factory: string): { readonly ours?: readonly Note[] } {
+  const ours = comments.filter((c) => c.author.name.toLowerCase() === factory.toLowerCase());
+  return ours.length === 0 ? {} : { ours };
+}
+
 function openLine(change: OpenChange, label: string, readers: Readers, maintainers: ReadonlySet<string>): OpenLine {
   return {
     kind: "open",
@@ -119,6 +128,7 @@ function openLine(change: OpenChange, label: string, readers: Readers, maintaine
     asks: openAsks({ notes: change.comments, readers }),
     ...malformedField(malformedAsks({ notes: change.comments, readers })),
     ...answersField(lastAnswers({ notes: change.comments, readers })),
+    ...oursField(change.comments, readers.factory),
     mergeable: change.mergeable,
   };
 }

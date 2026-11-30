@@ -66,7 +66,8 @@ import { informed, turnPinged } from "./pings.js";
 import { runDesign, runReady, runReview, runVerify, runWriter } from "./run.js";
 import { closed, paused } from "./schedule.js";
 import { lock } from "./pass-lock.js";
-import { decideAll, issueTicket, startOf, type Decided, type Read } from "./state.js";
+import { decideAll, issueTicket, startOf, writerHeadOf, type Decided, type Read } from "./state.js";
+import { readyLead, seenLines } from "./seen.js";
 import { type Caps } from "./caps.js";
 import { approvalKey, sharedNote } from "./shared.js";
 import { type Steps, type Unavailable } from "./steps.js";
@@ -130,8 +131,8 @@ async function ping(setup: TickSetup, state: TicketState, head: string): Promise
     seat: "coordinator",
     title:
       held.length === 0
-        ? `ready for you at ${head.slice(0, 8)}: the gate is green; review and merge`
-        : `ready for you at ${head.slice(0, 8)}: the gate is green but for ${held.length} quarantined check(s); review and merge`,
+        ? `${readyLead(head)}; review and merge`
+        : `${readyLead(head)} but for ${held.length} quarantined check(s); review and merge`,
     fields: [],
     items: quarantineItems(held),
   });
@@ -331,6 +332,13 @@ export function heardLines(events: readonly Event[], said: Heard): readonly Even
   ];
 }
 
+function seenOf(events: readonly Event[], d: Read): readonly Event[] {
+  const change = d.state.change;
+  return change.kind === "open"
+    ? seenLines({ events, ours: change.line.ours ?? [], approved: d.approved, head: writerHeadOf(d.state.runs) })
+    : [];
+}
+
 async function heard(setup: TickSetup, d: Read): Promise<void> {
   const place = where(setup, d.state);
   const events = await readRecords(place, { warn: () => undefined });
@@ -338,7 +346,11 @@ async function heard(setup: TickSetup, d: Read): Promise<void> {
   if (events.kind === "failed" || started.kind === "failed") {
     return;
   }
-  for (const event of heardLines(events.value, { started: started.value, approved: d.approved, again: d.again })) {
+  const lines = [
+    ...heardLines(events.value, { started: started.value, approved: d.approved, again: d.again }),
+    ...seenOf(events.value, d),
+  ];
+  for (const event of lines) {
     const kept = await record({ where: place, event });
     if (kept.kind === "failed") {
       setup.log(`${d.state.ticket}: the ${event.kind} line was not written: ${kept.reason}`);
