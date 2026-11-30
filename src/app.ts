@@ -7,7 +7,7 @@
 import { parseArgs } from "node:util";
 import { realpathSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
-import { homedir, userInfo } from "node:os";
+import { homedir } from "node:os";
 import { DEFAULT_CLAIM_LABEL, format, poll as pollForge } from "./core/poll.js";
 import { openProject, openProjectForge } from "./core/forge/index.js";
 import { checkedSetup } from "./core/origin.js";
@@ -28,27 +28,17 @@ import { openOnce, specStoreOf } from "./core/spec-store.js";
 import { approvalState, staleWhy } from "./core/approval.js";
 import { approveAtTerminal, reviewAgainAtTerminal, startAtTerminal, waiveAtTerminal } from "./core/door/terminal.js";
 import type { Result } from "./core/forge/api.js";
-import { buildBox, chooseBox, hostDocker, type BoxChoice, type Built } from "./core/box/index.js";
+import { buildBox, hostDocker, type Built } from "./core/box/index.js";
 import { npmPacker } from "./core/box/pack.js";
-import { locateToolchains, toolchainLines } from "./core/box/srt-toolchains.js";
 import {
   boxTokenFrom,
-  claudeTokenStatus,
-  tokenStatus,
-  openStore,
   saveClaudeToken,
-  seatHome,
   seatLogin,
   saveCopilotToken,
   copilotMeta,
   saveDiscordWebhook,
-  type Age,
-  type Meta,
-  type Opened,
-  type Status,
   type TokenStore,
 } from "./core/token/index.js";
-import { mint, readAppConfig, realHttp } from "./core/app-token.js";
 import { inertText } from "./core/dispatch/trace.js";
 import { decideAll } from "./core/dispatch/state.js";
 import { waitingPass, type TickSetup } from "./core/dispatch/tick.js";
@@ -94,7 +84,6 @@ import { openAgentCli, type AgentCli } from "./core/agent/index.js";
 import type { Login } from "./core/agent/login.js";
 import { ONBOARD_HELP, onboardCommand } from "./onboard-cli.js";
 import { onboardSetup } from "./core/onboard/settings.js";
-import { versionCheck } from "./core/init/latest.js";
 import {
   BUNDLED_DISCORD,
   factoryHome,
@@ -108,6 +97,7 @@ import {
 } from "./cli-common.js";
 import { dispatchCommand, dispatchSettings, hostBoxPlan, setupNow } from "./dispatch-cli.js";
 import { reviewCommand } from "./review-cli.js";
+import { appTokenCommand, factoryStore, seatStore, setupStatus, userHome } from "./setup-cli.js";
 
 export type { Io } from "./cli-common.js";
 
@@ -862,33 +852,6 @@ async function waitingCli({ positionals, dryRun, io }: Args): Promise<number> {
   });
 }
 
-async function appTokenCommand({ positionals, io }: Args): Promise<number> {
-  const [project] = positionals;
-  if (project === undefined || positionals.length !== 1) {
-    io.err("usage: agent-factory app-token <owner/name>\n");
-    return 64;
-  }
-  const me = userInfo();
-  const config = await readAppConfig({ home: me.homedir, me: { uid: me.uid } });
-  const minted =
-    config.kind === "ok"
-      ? await mint({
-          config: config.value,
-          project,
-          http: realHttp,
-          now: Math.floor(Date.now() / 1000),
-          cacheDir: join(me.homedir, ".cache", "agent-factory"),
-          warn: (line) => io.err(`agent-factory app-token: ${line}\n`),
-        })
-      : config;
-  if (minted.kind === "failed") {
-    io.err(`agent-factory app-token: ${minted.reason}\n`);
-    return 1;
-  }
-  io.out(`${JSON.stringify(minted.value)}\n`);
-  return 0;
-}
-
 type SetupInput = {
   readonly store: TokenStore;
   readonly io: Io;
@@ -952,78 +915,6 @@ async function setupCopilot({ store, io, args }: SetupInput): Promise<number> {
   }
   io.out(`stored the copilot token in ${saved.where}; made ${saved.meta.madeAt}, expires ${saved.meta.expiresAt}\n`);
   return 0;
-}
-
-const RENEW: Readonly<Record<"claude" | "copilot", string>> = {
-  claude: "renew it: claude setup-token, then agent-factory setup claude",
-  copilot: "renew it: make a new fine-grained token, then agent-factory setup copilot",
-};
-
-function ageLine(runner: "claude" | "copilot", age: Age, meta: Meta): { readonly line: string; readonly ok: boolean } {
-  const renew = RENEW[runner];
-  switch (age.kind) {
-    case "valid":
-      return { line: `${runner} token: valid, ${age.daysLeft} days left (expires ${meta.expiresAt})`, ok: true };
-    case "expiring":
-      return { line: `${runner} token: expires in ${age.daysLeft} days (${meta.expiresAt}); ${renew}`, ok: true };
-    case "expired":
-      return { line: `${runner} token: expired at ${age.since}; ${renew}`, ok: false };
-    case "unknown":
-      return { line: `${runner} token: unknown age: ${age.reason}`, ok: false };
-  }
-}
-
-function tokenLine(status: Status): { readonly line: string; readonly ok: boolean } {
-  return status.kind === "none"
-    ? { line: `claude token: none: ${status.reason}`, ok: false }
-    : ageLine("claude", status.age, status.meta);
-}
-
-async function seatLine(io: Io): Promise<string> {
-  const store = seatStore(io);
-  const status: Status =
-    store.kind === "refused"
-      ? { kind: "none", reason: store.reason, missing: false }
-      : await tokenStatus({ store: store.store, runner: "claude-coordinator", now: new Date() });
-  if (status.kind === "none") {
-    return `coordinator seat token: none for this OS user, so the chat shares the runs' limit (${status.reason})`;
-  }
-  return `coordinator seat ${ageLine("claude", status.age, status.meta).line.replace("setup claude", "setup claude --seat coordinator")}`;
-}
-
-function copilotLines(status: Status): { readonly lines: readonly string[]; readonly ok: boolean } {
-  if (status.kind === "none") {
-    return status.missing ? { lines: [], ok: true } : { lines: [`copilot token: none: ${status.reason}`], ok: false };
-  }
-  const line = ageLine("copilot", status.age, status.meta);
-  return { lines: [line.line], ok: line.ok };
-}
-
-async function srtLines(io: Io, box: BoxChoice): Promise<{ readonly lines: readonly string[]; readonly ok: boolean }> {
-  const home = factoryHome(io.env);
-  if (box.kind !== "chosen" || box.place !== "srt" || home.kind === "refused") {
-    return { lines: [], ok: true };
-  }
-  const toolchains = await locateToolchains({ env: io.env, home: homedir(), factoryHome: home.path });
-  return { lines: toolchainLines(toolchains, homedir()), ok: toolchains.refused.length === 0 };
-}
-
-async function latestLines(io: Io): Promise<readonly string[]> {
-  return io.latestRelease === undefined ? [] : [versionCheck(version(), await io.latestRelease()).line];
-}
-
-async function setupStatus({ store, io }: { readonly store: TokenStore; readonly io: Io }): Promise<number> {
-  const box = chooseBox(io.env);
-  const srt = await srtLines(io, box);
-  const boxLines =
-    box.kind === "chosen"
-      ? [`box: ${box.place}`, ...box.risks.map((r) => `  risk: ${r}`), ...srt.lines.map((l) => `  ${l}`)]
-      : [`box: refused: ${box.reason}`];
-  const token = tokenLine(await claudeTokenStatus({ store, now: new Date() }));
-  const copilot = copilotLines(await tokenStatus({ store, runner: "copilot", now: new Date() }));
-  const seat = await seatLine(io);
-  io.out([...boxLines, token.line, seat, ...copilot.lines, ...(await latestLines(io))].map((l) => `${l}\n`).join(""));
-  return [box.kind === "chosen", srt.ok, token.ok, copilot.ok].every(Boolean) ? 0 : 1;
 }
 
 function baseDir(): string {
@@ -1270,21 +1161,6 @@ function resetNote(tokens: number, project: string): string {
   return `the coordinator's context is ${tokens} tokens, at its reset size; start a fresh coordinator from ${handoff}`;
 }
 
-function userHome(io: Io): string {
-  const named = io.env.HOME;
-  return named !== undefined && named.startsWith("/") ? named : homedir();
-}
-
-function seatStore(io: Io): Opened {
-  return openStore({
-    platform: io.system.platform,
-    home: seatHome(userHome(io)),
-    owner: { uid: io.system.uid },
-    run: io.system.run,
-    env: io.env,
-  });
-}
-
 async function coordinatorBriefCommand({ io }: Args): Promise<number> {
   const project = io.env[DEFAULT_PROJECT] ?? "";
   const compacted = await recordStart(await io.readStdin(), turnIo(io, project)).catch(() => false);
@@ -1353,19 +1229,6 @@ async function setupStep({
 
 function seatFits(step: string, seat: string | undefined): boolean {
   return seat === undefined || (step === "claude" && seat === "coordinator");
-}
-
-function factoryStore(io: Io): Opened {
-  const home = factoryHome(io.env);
-  return home.kind === "home"
-    ? openStore({
-        platform: io.system.platform,
-        home: home.path,
-        owner: { uid: io.system.uid },
-        run: io.system.run,
-        env: io.env,
-      })
-    : home;
 }
 
 async function boardText(io: Io, project: string): Promise<Result<string>> {
