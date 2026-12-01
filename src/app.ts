@@ -7,12 +7,9 @@ import { parseArgs } from "node:util";
 import { realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { homedir } from "node:os";
-import { DEFAULT_CLAIM_LABEL, format, poll as pollForge } from "./core/poll.js";
-import { openProject, openProjectForge } from "./core/forge/index.js";
+import { openProjectForge } from "./core/forge/index.js";
 import { checkedSetup } from "./core/origin.js";
 import { plainName } from "./core/spec.js";
-import { approvalState, staleWhy } from "./core/approval.js";
-import { approveAtTerminal, reviewAgainAtTerminal } from "./core/door/terminal.js";
 import type { Result } from "./core/forge/api.js";
 import { hostDocker } from "./core/box/index.js";
 import { boxTokenFrom, seatLogin } from "./core/token/index.js";
@@ -39,7 +36,7 @@ import { recordStart, recordTurn, type TurnIo } from "./core/coordinator-turns.j
 import { checkWall, installCoordinator, startCoordinator, type Launch, type SeatLogin } from "./coordinator-cli.js";
 import { configCommand, teamCommand, type SettingsIo } from "./settings-cli.js";
 import { runSettings } from "./core/project.js";
-import { settingName, settingOf } from "./core/settings/machine.js";
+import { settingOf } from "./core/settings/machine.js";
 import { USAGE_HELP, usageCommand } from "./usage-cli.js";
 import { TRACE_HELP, traceCommand } from "./trace-cli.js";
 import { cardDraft, cloneOutcomes, RETRO_HELP, retroCommand } from "./retro-cli.js";
@@ -68,7 +65,18 @@ import {
 } from "./cli-common.js";
 import { dispatchCommand, dispatchSettings, hostBoxPlan, setupNow } from "./dispatch-cli.js";
 import { reviewCommand } from "./review-cli.js";
-import { branchOnHost, spec, specsAt, startCommand, type TicketArgs, waiveCommand, withLoop } from "./spec-cli.js";
+import {
+  approvalCommand,
+  approveCommand,
+  branchOnHost,
+  poll,
+  reviewAgainCommand,
+  spec,
+  specsAt,
+  startCommand,
+  waiveCommand,
+  withLoop,
+} from "./spec-cli.js";
 import { agentOf, appTokenCommand, boxCommand, seatStore, setupCommand, userHome } from "./setup-cli.js";
 
 export type { Io } from "./cli-common.js";
@@ -262,158 +270,6 @@ function onboardCli({ positionals, io }: Args): Promise<number> {
       },
     });
   });
-}
-
-function poll(args: Args): Promise<number> {
-  if (args.positionals.length > 1) {
-    args.io.err("usage: agent-factory poll [<project>] [--json]\n");
-    return Promise.resolve(64);
-  }
-  return projectRun("poll", args.positionals[0], args.io, "agent-factory poll <project>", (io) =>
-    pollResolved({ ...args, io }),
-  );
-}
-
-async function pollResolved({ json, io }: Args): Promise<number> {
-  const label = settingOf(io.env, "claimLabel") ?? DEFAULT_CLAIM_LABEL;
-  if (label.trim() === "") {
-    io.err(`agent-factory poll: ${settingName("claimLabel")} is set but empty\n`);
-    return 1;
-  }
-  const opened = await openProject({ env: io.env, log: (line) => io.err(`${line}\n`) });
-  if (opened.kind === "failed") {
-    io.err(`agent-factory poll: ${opened.reason}\n`);
-    return 1;
-  }
-  const forge = opened.value.forge;
-  const result = await pollForge({ forge, label });
-  if (result.kind === "failed") {
-    io.err(`agent-factory poll: ${result.reason}\n`);
-    return 1;
-  }
-  const mark = forge.mark;
-  const out = result.value.map((line) => (json ? JSON.stringify(line) : format({ line, mark })));
-  io.out(out.map((line) => `${line}\n`).join(""));
-  return 0;
-}
-
-type ApproveArgs = TicketArgs & { readonly hash: string };
-
-function approveArgs(positionals: readonly string[]): ApproveArgs | "bad" | "two" {
-  const [project, ticket, hash] = positionals;
-  if (positionals.length === 4) {
-    return "two";
-  }
-  return positionals.length === 3 ? { project: String(project), ticket: String(ticket), hash: String(hash) } : "bad";
-}
-
-async function approveCommand({ positionals, noLoop, io }: Args): Promise<number> {
-  const args = approveArgs(positionals);
-  if (args === "two") {
-    io.err(
-      "agent-factory approve: refused: give the one hash agent-factory spec printed; the design is the spec's ## Design section, so the spec's hash binds it\n",
-    );
-    return 64;
-  }
-  if (args === "bad") {
-    io.err(
-      "usage: agent-factory approve <project> <ticket> <the full hash> [--no-loop], as agent-factory spec printed it\n",
-    );
-    return 64;
-  }
-  if (!plainName(args.project)) {
-    io.err(`agent-factory approve: refused: ${JSON.stringify(args.project)} is not a plain project name\n`);
-    return 1;
-  }
-  return resolvedRun("approve", args.project, io, (resolved) => approveResolved(args, noLoop, resolved));
-}
-
-async function approveResolved(args: ApproveArgs, noLoop: boolean, io: Io): Promise<number> {
-  const { project, ticket } = args;
-  const at = specsAt(io, project, ticket);
-  if (at.kind === "refused") {
-    io.err(`agent-factory approve: refused: ${at.reason}\n`);
-    return 1;
-  }
-  const result = await approveAtTerminal(io.env, {
-    where: at.where,
-    seenHash: args.hash,
-    at: new Date().toISOString(),
-  });
-  if (result.kind === "refused") {
-    io.err(`agent-factory approve: refused: ${result.reason}\n`);
-    return 1;
-  }
-  const r = result.record;
-  io.out(`approved ${project}/${ticket}, the hash ${r.spec_hash}, by ${r.by} at ${r.at}\n`);
-  return noLoop ? 0 : withLoop("approve", io, project);
-}
-
-async function reviewAgainCommand({ positionals, io }: Args): Promise<number> {
-  const args = approveArgs(positionals);
-  if (args === "bad" || args === "two") {
-    io.err("usage: agent-factory review-again <project> <ticket> <the full hash>, as agent-factory spec printed it\n");
-    return 64;
-  }
-  if (!plainName(args.project)) {
-    io.err(`agent-factory review-again: refused: ${JSON.stringify(args.project)} is not a plain project name\n`);
-    return 1;
-  }
-  return resolvedRun("review-again", args.project, io, (resolved) => reviewAgainResolved(args, resolved));
-}
-
-async function reviewAgainResolved(args: ApproveArgs, io: Io): Promise<number> {
-  const { project, ticket } = args;
-  const at = specsAt(io, project, ticket);
-  const result =
-    at.kind === "refused"
-      ? at
-      : await reviewAgainAtTerminal(io.env, { where: at.where, seenHash: args.hash, at: new Date().toISOString() });
-  if (result.kind === "refused") {
-    io.err(`agent-factory review-again: refused: ${result.reason}\n`);
-    return 1;
-  }
-  const r = result.record;
-  io.out(`review once more: ${project}/${ticket}, the hash ${r.spec_hash}, by ${r.by} at ${r.at}\n`);
-  return 0;
-}
-
-async function approvalCommand({ positionals, io }: Args): Promise<number> {
-  const [project, ticket] = positionals;
-  if (project === undefined || ticket === undefined) {
-    io.err("usage: agent-factory approval <project> <ticket>\n");
-    return 64;
-  }
-  if (!plainName(project)) {
-    io.err(`agent-factory approval: refused: ${JSON.stringify(project)} is not a plain project name\n`);
-    return 1;
-  }
-  return resolvedRun("approval", project, io, (resolved) => approvalResolved(resolved, project, ticket));
-}
-
-async function approvalAt(io: Io, project: string, ticket: string): ReturnType<typeof approvalState> {
-  const at = specsAt(io, project, ticket);
-  return at.kind === "at" ? approvalState(at.where) : at;
-}
-
-async function approvalResolved(io: Io, project: string, ticket: string): Promise<number> {
-  const state = await approvalAt(io, project, ticket);
-  switch (state.kind) {
-    case "approved":
-      io.out(
-        `approved ${project}/${ticket}, the hash ${state.record.spec_hash}, by ${state.record.by} at ${state.record.at}\n`,
-      );
-      return 0;
-    case "stale":
-      io.out(`${staleWhy(`${project}/${ticket}`, state)}\n`);
-      return 3;
-    case "missing":
-      io.out(`missing ${project}/${ticket}: not approved\n`);
-      return 4;
-    case "refused":
-      io.err(`agent-factory approval: refused: ${state.reason}\n`);
-      return 1;
-  }
 }
 
 type Command = { readonly name: string; readonly run: (args: Args) => Promise<number> };
