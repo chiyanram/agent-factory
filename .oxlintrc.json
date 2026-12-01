@@ -20,6 +20,7 @@
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error",
     "typescript/no-explicit-any": "error",
+    "typescript/no-unsafe-assignment": "error",
     "typescript/no-non-null-assertion": "error",
     "eslint/no-var": "error",
     "import/no-cycle": "error",
@@ -33,5 +34,14 @@
     "eslint/no-await-in-loop": "off",
     // Style only: a helper kept next to the one test that uses it reads better there.
     "unicorn/consistent-function-scoping": "off"
-  }
+  },
+  "overrides": [
+    {
+      // Vitest types its asymmetric matchers (expect.stringContaining and the rest) as any, so in tests the rule
+      // flags the matcher idiom, not a laundered value. A .mjs script has no types, and a .ts script loads a module
+      // through a typed await import(new URL(...)), because tsconfig.json does not allow a .ts import path.
+      "files": ["test/**", "scripts/**"],
+      "rules": { "typescript/no-unsafe-assignment": "off" }
+    }
+  ]
 }

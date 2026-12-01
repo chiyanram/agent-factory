@@ -7,7 +7,7 @@
 import { HOURS_HINT, hoursOf, within } from "../dispatch/hours.js";
 import type { Check, KeyClass, MachineKey } from "./keys.js";
 
-export function word(value: unknown): boolean {
+export function word(value: unknown): value is string {
   return typeof value === "string" && value !== "" && !value.includes("\u0000");
 }
 

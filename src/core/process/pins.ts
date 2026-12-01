@@ -77,7 +77,9 @@ function isMap(value: unknown): value is object {
 export async function readPins(home: string, project: string): Promise<Result<Pins>> {
   const path = pinsPath(home, project);
   const raw = parsedJson(await readFile(path, "utf8").catch(() => "{}"));
-  const pins = isMap(raw) ? Object.entries(raw).map(([ref, value]) => [ref, pinOf(value)] as const) : [["", undefined]];
+  const pins = isMap(raw)
+    ? Object.entries(raw).map(([ref, value]) => [ref, pinOf(value)] as const)
+    : [["", undefined] as const];
   const good = pins.flatMap(([ref, pin]) => (pin === undefined ? [] : [[ref, pin] as const]));
   return good.length === pins.length
     ? { kind: "ok", value: Object.fromEntries(good) }

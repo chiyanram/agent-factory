@@ -119,7 +119,9 @@ function idMap(value: unknown, what: string, valid: (v: string) => boolean): Res
     return failed(`${what} must be an object of id → name`);
   }
   const all: readonly (readonly [string, unknown])[] = Object.entries(value);
-  const good = all.flatMap(([id, v]) => (typeof v === "string" && SNOWFLAKE.test(id) && valid(v) ? [[id, v]] : []));
+  const good = all.flatMap(([id, v]) =>
+    typeof v === "string" && SNOWFLAKE.test(id) && valid(v) ? [[id, v] as const] : [],
+  );
   const bad = all.find(([id]) => !good.some(([g]) => g === id));
   return bad === undefined
     ? { kind: "ok", value: Object.fromEntries(good) }
