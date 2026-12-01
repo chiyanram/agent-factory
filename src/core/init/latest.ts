@@ -5,6 +5,7 @@
 // host seam.
 
 import type { Result } from "../forge/api.js";
+import { prop } from "../field.js";
 
 export const RELEASES_API = "https://api.github.com/repos/chiyanram/agent-factory/releases/latest";
 
@@ -39,7 +40,7 @@ export function versionCheck(installed: string, latest: Result<string>): Version
 }
 
 function versionIn(body: unknown): string | undefined {
-  const tag = typeof body === "object" && body !== null ? Reflect.get(body, "tag_name") : undefined;
+  const tag = prop(body, "tag_name");
   return typeof tag === "string" && /^v\d+\.\d+\.\d+$/.test(tag) ? tag.slice(1) : undefined;
 }
 

@@ -7,6 +7,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Result } from "../forge/api.js";
+import { prop } from "../field.js";
 import { attempt } from "../review/safe.js";
 
 export type FakeAnswer = { readonly code: number; readonly stdout: string; readonly stderr: string };
@@ -42,10 +43,10 @@ function wordsOf(argv: unknown): readonly string[] | "bad" {
 }
 
 function callOf(line: string): FakeCall | "bad" {
-  const raw = Object(parsedOr(line));
-  const cli: unknown = Reflect.get(raw, "cli");
-  const stdin: unknown = Reflect.get(raw, "stdin");
-  const argv = wordsOf(Reflect.get(raw, "argv"));
+  const raw = parsedOr(line);
+  const cli = prop(raw, "cli");
+  const stdin = prop(raw, "stdin");
+  const argv = wordsOf(prop(raw, "argv"));
   return typeof cli === "string" && typeof stdin === "string" && argv !== "bad" ? { cli, argv, stdin } : "bad";
 }
 

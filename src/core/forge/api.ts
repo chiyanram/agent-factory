@@ -20,7 +20,7 @@
 // group, so the stop reaches every process the CLI started.
 
 import { execFile, spawn } from "node:child_process";
-import { codeOf } from "../field.js";
+import { codeOf, prop } from "../field.js";
 
 export type Failed = { readonly kind: "failed"; readonly reason: string };
 export type Result<T> = { readonly kind: "ok"; readonly value: T } | Failed;
@@ -381,9 +381,12 @@ export async function graphql(client: Client, request: GraphqlRequest): Promise<
     return parsed;
   }
   const answer = parsed.value as { data?: unknown; errors?: readonly { message?: unknown }[] };
-  const problem = Array.isArray(answer.errors) ? answer.errors[0]?.message : undefined;
+  const problem = Array.isArray(answer.errors) ? prop(answer.errors[0], "message") : undefined;
   if (problem !== undefined) {
-    return { kind: "failed", reason: `${client.name}: GraphQL: ${String(problem)}` };
+    return {
+      kind: "failed",
+      reason: `${client.name}: GraphQL: ${typeof problem === "string" ? problem : JSON.stringify(problem)}`,
+    };
   }
   return { kind: "ok", value: answer.data };
 }

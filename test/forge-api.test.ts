@@ -153,6 +153,14 @@ describe("graphql", () => {
     });
   });
 
+  it("an error message that is not text fails with it as JSON, not [object Object]", async () => {
+    const f = fake("github", [ok({ errors: [{ message: { code: "NOT_FOUND" } }] })]);
+    expect(await graphql(f.client, Q)).toMatchObject({
+      kind: "failed",
+      reason: 'github: GraphQL: {"code":"NOT_FOUND"}',
+    });
+  });
+
   it("a 200 with RATE_LIMITED waits and tries again (#71)", async () => {
     const f = fake("github", [
       ok({ errors: [{ type: "RATE_LIMITED", message: "API rate limit exceeded" }] }),
