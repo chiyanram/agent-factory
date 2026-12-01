@@ -5,20 +5,19 @@
 
 import { parseArgs } from "node:util";
 import { realpathSync } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import { isAbsolute } from "node:path";
 import { homedir } from "node:os";
 import { DEFAULT_CLAIM_LABEL, format, poll as pollForge } from "./core/poll.js";
 import { openProject, openProjectForge } from "./core/forge/index.js";
 import { checkedSetup } from "./core/origin.js";
 import { plainName } from "./core/spec.js";
 import { approvalState, staleWhy } from "./core/approval.js";
-import { approveAtTerminal, reviewAgainAtTerminal, startAtTerminal, waiveAtTerminal } from "./core/door/terminal.js";
+import { approveAtTerminal, reviewAgainAtTerminal } from "./core/door/terminal.js";
 import type { Result } from "./core/forge/api.js";
 import { hostDocker } from "./core/box/index.js";
 import { boxTokenFrom, seatLogin } from "./core/token/index.js";
 import { decideAll } from "./core/dispatch/state.js";
 import { waitingPass, type TickSetup } from "./core/dispatch/tick.js";
-import { loopFile, loopRunning } from "./core/dispatch/orchestrator-loop.js";
 import {
   LOOP_COMMANDS,
   LOOP_HELP,
@@ -69,7 +68,7 @@ import {
 } from "./cli-common.js";
 import { dispatchCommand, dispatchSettings, hostBoxPlan, setupNow } from "./dispatch-cli.js";
 import { reviewCommand } from "./review-cli.js";
-import { spec, specsAt } from "./spec-cli.js";
+import { branchOnHost, spec, specsAt, startCommand, type TicketArgs, waiveCommand, withLoop } from "./spec-cli.js";
 import { agentOf, appTokenCommand, boxCommand, seatStore, setupCommand, userHome } from "./setup-cli.js";
 
 export type { Io } from "./cli-common.js";
@@ -298,102 +297,6 @@ async function pollResolved({ json, io }: Args): Promise<number> {
   return 0;
 }
 
-async function branchOnHost(io: Io, home: string, project: string, ticket: string): Promise<Result<boolean>> {
-  const opened = await openProjectForge(
-    { env: io.env, log: (line) => io.err(`${line}\n`) },
-    { home, project, plugins: await pluginSetup(home, io.env) },
-  );
-  return opened.kind === "ok" ? opened.value.forge.branchExists({ branch: `factory/${ticket}` }) : opened;
-}
-
-type TicketArgs = { readonly project: string; readonly ticket: string };
-
-function startTarget(positionals: readonly string[]): TicketArgs | "bad" {
-  const [project, ticket] = positionals.length === 2 ? positionals : [];
-  return [project, ticket].every((n) => n !== undefined && plainName(n))
-    ? { project: String(project), ticket: String(ticket) }
-    : "bad";
-}
-
-async function branchAt(
-  io: Io,
-  target: TicketArgs,
-): Promise<Result<{ readonly home: string; readonly there: boolean }>> {
-  const home = factoryHome(io.env);
-  if (home.kind === "refused") {
-    return { kind: "failed", reason: home.reason };
-  }
-  const there = await branchOnHost(io, home.path, target.project, target.ticket);
-  return there.kind === "ok" ? { kind: "ok", value: { home: home.path, there: there.value } } : there;
-}
-
-async function startCommand({ positionals, yes, noLoop, io }: Args): Promise<number> {
-  const target = startTarget(positionals);
-  if (target === "bad") {
-    io.err("usage: agent-factory start <project> <ticket> [--yes] [--no-loop]\n");
-    return 64;
-  }
-  return resolvedRun("start", target.project, io, async (resolved) => {
-    const code = await startResolved(target, yes, resolved);
-    return code === 0 && !noLoop ? withLoop("start", io, target.project) : code;
-  });
-}
-
-async function withLoop(name: string, io: Io, project: string): Promise<number> {
-  const home = factoryHome(io.env);
-  if (home.kind === "refused") {
-    return 0;
-  }
-  const running = await loopRunning({ home: home.path, project });
-  if (running !== "none") {
-    io.out(`the orchestrator loop for ${project} is already running (pid ${running})\n`);
-    return 0;
-  }
-  const log = join(dirname(loopFile(home.path, project)), "loop.log");
-  const started = await io.system.background({ args: ["dispatch", project], log });
-  if (started.kind === "failed") {
-    io.err(
-      `agent-factory ${name}: the orchestrator loop did not start: ${started.reason}; run agent-factory dispatch ${project}\n`,
-    );
-    return 0;
-  }
-  io.out(
-    `started the orchestrator loop for ${project} (pid ${started.value}); it ends when no ticket is in flight; log ${log}\n`,
-  );
-  return 0;
-}
-
-async function startResolved(target: TicketArgs, yes: boolean, io: Io): Promise<number> {
-  const branch = await branchAt(io, target);
-  if (branch.kind === "failed") {
-    io.err(`agent-factory start: refused: ${branch.reason}\n`);
-    return 1;
-  }
-  const result = await startAtTerminal(io.env, {
-    where: { home: branch.value.home, ...target },
-    at: new Date().toISOString(),
-    branch: branch.value.there ? "present" : "absent",
-    confirmed: yes,
-  });
-  return startOutcome(io, result);
-}
-
-function startOutcome(io: Io, result: Awaited<ReturnType<typeof startAtTerminal>>): number {
-  switch (result.kind) {
-    case "started":
-      io.out(
-        `started ${result.record.project}/${result.record.ticket} by ${result.record.by} at ${result.record.at}\n`,
-      );
-      return 0;
-    case "ask":
-      io.err(`agent-factory start: ${result.question}; run it again with --yes to START anyway\n`);
-      return 3;
-    case "refused":
-      io.err(`agent-factory start: refused: ${result.reason}\n`);
-      return 1;
-  }
-}
-
 type ApproveArgs = TicketArgs & { readonly hash: string };
 
 function approveArgs(positionals: readonly string[]): ApproveArgs | "bad" | "two" {
@@ -473,30 +376,6 @@ async function reviewAgainResolved(args: ApproveArgs, io: Io): Promise<number> {
   const r = result.record;
   io.out(`review once more: ${project}/${ticket}, the hash ${r.spec_hash}, by ${r.by} at ${r.at}\n`);
   return 0;
-}
-
-async function waiveCommand({ positionals, io }: Args): Promise<number> {
-  const [project, ticket, head] = positionals;
-  const target = startTarget([project, ticket].flatMap((n) => (n === undefined ? [] : [n])));
-  if (positionals.length !== 3 || target === "bad") {
-    io.err("usage: agent-factory waive <project> <ticket> <the full commit id of the head>\n");
-    return 64;
-  }
-  const result = await waiveAt(io, target, String(head));
-  if (result.kind === "refused") {
-    io.err(`agent-factory waive: refused: ${result.reason}\n`);
-    return 1;
-  }
-  const r = result.record;
-  io.out(`waived the test checks of ${r.project}/${r.ticket} at ${r.head} by ${r.by} at ${r.at}\n`);
-  return 0;
-}
-
-async function waiveAt(io: Io, target: TicketArgs, head: string): ReturnType<typeof waiveAtTerminal> {
-  const home = factoryHome(io.env);
-  return home.kind === "home"
-    ? waiveAtTerminal(io.env, { where: { home: home.path, ...target }, head, at: new Date().toISOString() })
-    : home;
 }
 
 async function approvalCommand({ positionals, io }: Args): Promise<number> {
