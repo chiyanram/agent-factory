@@ -1,15 +1,21 @@
 // live — one run per change, and at most FACTORY_MAX_RUNS on this machine (GUIDE, Triggers). A run is live while
-// the agent CLI's sessions list (src/core/agent/) names its session (a writer: writer-<n>) or its pid file in <repo>/.claude/runs/ names a
-// process that is still there. The reviewer writes reviewer-<n>.pid while
-// it runs, so the one-run and FACTORY_MAX_RUNS checks see it, and removes it after, only when the file is still its own.
+// the agent CLI's sessions list (src/core/agent/) names its session (a writer: writer-<n>) or its pid file in
+// <repo>/.claude/runs/ names a process that is still there. The reviewer writes reviewer-<n>.pid while it runs, so the
+// one-run and FACTORY_MAX_RUNS checks see it, and removes it after, only when the file is still its own.
+//
+// A pid alone does not name the run: after a reboot, or once the pid is used again, another process answers for a
+// dead reviewer, and its change would look held and count against FACTORY_MAX_RUNS until a person removed the file.
+// So the file holds the token a lock holds (lock.ts): the pid, a mark of its own, and the boot id and the start time
+// where the host tells them. A file with a pid alone is judged by the pid.
+//
 // liveRuns fails when the agent CLI cannot list its sessions, so a caller never reads "unknown" as "none" and releases
 // a claim a run still holds.
 
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Result } from "../forge/api.js";
+import { holder, type Ids, PROC, tokenOf } from "../lock.js";
 import { attempt } from "./safe.js";
-import { codeOf } from "../field.js";
 
 export type Sessions = () => Promise<Result<readonly string[]>>;
 
@@ -17,25 +23,10 @@ export type Held = { readonly release: () => Promise<void> };
 
 const RUN = /^(writer|reviewer)-\d+$/;
 
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return codeOf(error) === "EPERM";
-  }
-}
-
-async function pidRuns(dir: string): Promise<readonly string[]> {
-  const names = await readdir(dir).catch(() => [] as string[]);
-  const live: string[] = [];
-  for (const name of names.filter((n) => n.endsWith(".pid"))) {
-    const pid = Number((await readFile(join(dir, name), "utf8").catch(() => "")).trim());
-    if (Number.isSafeInteger(pid) && pid > 0 && alive(pid)) {
-      live.push(name.slice(0, -".pid".length));
-    }
-  }
-  return live;
+async function pidRuns(dir: string, ids: Ids): Promise<readonly string[]> {
+  const names = (await readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith(".pid"));
+  const held = await Promise.all(names.map((name) => holder(join(dir, name), Date.now(), ids)));
+  return names.filter((_, at) => held[at]?.kind === "alive").map((name) => name.slice(0, -".pid".length));
 }
 
 function refusal(runs: readonly string[], number: number, maxRuns: number): string {
@@ -51,12 +42,13 @@ function refusal(runs: readonly string[], number: number, maxRuns: number): stri
 export async function liveRuns(input: {
   readonly repo: string;
   readonly sessions: Sessions;
+  readonly ids?: Ids;
 }): Promise<Result<readonly string[]>> {
   const listed = await input.sessions();
   if (listed.kind === "failed") {
     return listed;
   }
-  const pids = await pidRuns(join(input.repo, ".claude", "runs"));
+  const pids = await pidRuns(join(input.repo, ".claude", "runs"), input.ids ?? PROC);
   return { kind: "ok", value: [...new Set([...listed.value, ...pids])].filter((r) => RUN.test(r)) };
 }
 
@@ -65,6 +57,7 @@ export async function holdRun(input: {
   readonly number: number;
   readonly sessions: Sessions;
   readonly maxRuns: number;
+  readonly ids?: Ids;
 }): Promise<Result<Held>> {
   const live = await liveRuns(input);
   if (live.kind === "failed") {
@@ -77,7 +70,7 @@ export async function holdRun(input: {
     return { kind: "failed", reason: refused };
   }
   const file = join(dir, `reviewer-${input.number}.pid`);
-  const mine = String(process.pid);
+  const mine = await tokenOf(input.ids ?? PROC);
   const written = await attempt(async () => {
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await rm(file, { force: true });

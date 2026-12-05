@@ -739,7 +739,7 @@ describe("live runs", () => {
     };
     const out = await reviewRound(setup(forge(fresh()), m, { maxRuns: 2 }));
     expect(out).toMatchObject({ kind: "ok", value: { kind: "posted" } });
-    expect(held).toEqual([String(process.pid)]);
+    expect(held.map((token) => token.split(":")[0])).toEqual([String(process.pid)]);
     expect(existsSync(join(runs, "reviewer-12.pid"))).toBe(false);
     expect(await reviewRound(setup(forge(fresh()), model([], []), { maxRuns: 1 }))).toMatchObject({
       kind: "failed",
