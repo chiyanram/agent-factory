@@ -80,7 +80,8 @@ jobs:
       - run: npm ci --no-audit --no-fund --ignore-scripts
       - run: node scripts/install-test.ts
 
-  # Whether test-macos runs: always but on a pull request that is a draft or touches docs only (scripts/macos-needed.ts).
+  # Whether test-macos runs: not on a push to main, a draft pull request or one that touches docs only; on every other
+  # event (scripts/macos-needed.ts).
   macos-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 5

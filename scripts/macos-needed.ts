@@ -3,10 +3,12 @@
 // that its `if` skips counts as passing, and the skip comes only from what the PR touches or its draft state.
 //
 //   run=false   a draft pull request (the factory opens its PRs as drafts; marking it ready runs macOS), or one whose
-//               every changed file is docs only (DOCS below)
-//   run=true    every other event: a push to main, the release's workflow_call, a merge group; any pull request
-//               that touches code, tests, scripts, prompts, plugins, evals, the package files or the workflows; and
-//               whenever it cannot tell (no event, no base, a failed diff), so it fails toward running
+//               every changed file is docs only (DOCS below); and a push to main, because ruleset main merges only
+//               a pull request whose test-macos passed on a branch up to date with main, so main's tree is the tree
+//               macOS already tested, and a second run only waits for a scarce runner
+//   run=true    every other event: the release's workflow_call, a merge group; any pull request that touches code,
+//               tests, scripts, prompts, plugins, evals, the package files or the workflows; and whenever it cannot
+//               tell (no event, no base, a failed diff), so it fails toward running
 //
 //   node scripts/macos-needed.ts     (ci.yml's macos-gate job; writes run=… to $GITHUB_OUTPUT when set)
 //
@@ -35,7 +37,9 @@ export type Decision = { readonly run: boolean; readonly why: string };
 
 export function decide(c: Change): Decision {
   if (c.kind === "other") {
-    return { run: true, why: `event ${c.event || "unknown"} always runs macOS` };
+    return c.event === "push"
+      ? { run: false, why: "a push to main; its pull request ran macOS on this tree" }
+      : { run: true, why: `event ${c.event || "unknown"} always runs macOS` };
   }
   if (c.draft) {
     return { run: false, why: "a draft pull request; marking it ready runs macOS" };

@@ -28,10 +28,14 @@ describe("isDocs", () => {
 });
 
 describe("decide", () => {
-  it("runs macOS on every event but a pull request: a push to main, a release, a merge group", () => {
-    for (const e of ["push", "workflow_dispatch", "merge_group", ""]) {
+  it("runs macOS on a release, a merge group and an unknown event", () => {
+    for (const e of ["workflow_dispatch", "merge_group", ""]) {
       expect(decide({ kind: "other", event: e }).run).toBe(true);
     }
+  });
+
+  it("skips a push to main, whose pull request already ran macOS on the same tree", () => {
+    expect(decide({ kind: "other", event: "push" })).toEqual({ run: false, why: expect.stringContaining("main") });
   });
 
   it("skips a draft, even one that touches code", () => {
