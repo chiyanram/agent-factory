@@ -89,7 +89,7 @@ function forge(now: () => Changes | "down"): Forge {
     mark: "#",
     me: async () => ({ kind: "ok", value: "ram" }),
     change: notUsed,
-    landed: notUsed,
+    landed: async () => ({ kind: "ok", value: { at: "2026-11-07T10:00:00Z", sha: "a".repeat(40), by: "ram" } }),
     defaultBranch: notUsed,
     branchExists: async () => ({ kind: "ok", value: false }),
     branchState: async () => ({ kind: "ok", value: "none" }),
