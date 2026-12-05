@@ -25,7 +25,7 @@ and a fresh reviewer per ticket. Workers do one job and go away. Workers never t
 ## Why
 
 - One point of contact for the human (firstmate, openclaw, Pocock chief-of-staff, Factory).
-- A fresh worker avoids drift and context rot; never resume one (pstack, Factory, Cognition 2026, HumanLayer).
+- A fresh worker avoids drift and context rot; never resume one (pstack, Factory, Cognition 2026, HumanLayer). **Today:** the HumanLayer cite does not hold: its daemon resumes and forks sessions (`resume`, `forkSession` in humanlayer/humanlayer `apps/riptide-daemon`). #970 changes this rule.
 - Workers cannot ask questions, so human contact belongs to the coordinator (pstack, Claude Code subagents, firstmate).
 - No source puts the human-facing planner in a separate agent (docs/archive/research/38 §4).
 - The human agrees the design before any build (HumanLayer RPI; Factory Missions; docs/archive/research/38, 2026-10-23 section).

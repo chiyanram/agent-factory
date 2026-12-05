@@ -1414,6 +1414,7 @@ describe("the writer's words and settings", () => {
       "-p",
       "--setting-sources",
       "user",
+      "--strict-mcp-config",
       "--dangerously-skip-permissions",
       "--plugin-dir",
       ".factory/plugins/1",
@@ -1424,7 +1425,7 @@ describe("the writer's words and settings", () => {
       "--verbose",
     ]);
     expect(claudeArgv({ maxUsd: "", model: "" }, { kind: "none" }, 0, ["Read"], "vm")).not.toContain("--plugin-dir");
-    expect(claudeArgv({ maxUsd: "", model: "" }, { kind: "none" }, 2, ["Read"], "vm").slice(5, 9)).toEqual([
+    expect(claudeArgv({ maxUsd: "", model: "" }, { kind: "none" }, 2, ["Read"], "vm").slice(6, 10)).toEqual([
       "--plugin-dir",
       ".factory/plugins/1",
       "--plugin-dir",

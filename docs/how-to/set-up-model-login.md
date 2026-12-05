@@ -19,8 +19,8 @@ The vm runner takes each value through the docker CLI's environment (`docker exe
 ## Copilot
 
 A Copilot run gets one fine-grained GitHub token with only the "Copilot requests" permission, as
-`COPILOT_GITHUB_TOKEN`, and nothing else (#690). **Today:** no run uses it yet: a project file that names `copilot` for
-a role is refused until a real run is checked on a machine with a Copilot subscription (#697); implementer, test-first and cleanup runs are not built (#698).
+`COPILOT_GITHUB_TOKEN`, and nothing else (#690). **Today:** no Copilot run is built, so no run uses it yet: a project
+file that names `copilot` for a role is refused until the read-only run is built and checked on a machine with a Copilot subscription (#697); implementer, test-first and cleanup runs are not built (#698).
 
 | # | who | step | why |
 |---|---|---|---|
@@ -30,4 +30,5 @@ a role is refused until a real run is checked on a machine with a Copilot subscr
 | 4 | developer | When `status` warns (7 days before expiry), make a new token and repeat step 2. | The token lasts until the date you picked. |
 
 A Copilot run gets a fresh, empty `HOME` and `COPILOT_HOME` of its own, removed after it, so the CLI never falls back to
-your own Copilot or `gh` login, and never `GH_TOKEN` or `GITHUB_TOKEN` (ADR-0012 S6).
+your own Copilot or `gh` login, and never `GH_TOKEN` or `GITHUB_TOKEN` (ADR-0012 S6). **Today:** that run is not built
+(#697).

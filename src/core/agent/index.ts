@@ -1,22 +1,18 @@
 // agent — the agent CLI seam (ADR-0022): every model run the factory starts goes through one adapter, as every git
 // host call goes through the Forge seam. The adapter owns the trust boundary: the argv, the environment the CLI gets,
-// and the run's time limit. Claude Code is the adapter every run uses; Copilot's read-only kind is built beside it
-// (copilot.ts, #690) and off (switch.ts).
+// and the run's time limit. Claude Code is the adapter every run uses; switch.ts keeps a project file from naming
+// Copilot for a role.
 //
 //   FACTORY_CLAUDE   the claude CLI (default: claude); a writer run in a vm starts the image's own, which it pins
-//   FACTORY_COPILOT  the copilot CLI (default: copilot)
 //
-// **Today:** the coordinator still builds its own argv (#691). No call site opens Copilot: #697 picks the CLI per role
-// from the project file, and Copilot writer runs are #698.
+// **Today:** the coordinator still builds its own argv (#691). No Copilot adapter is built: #697 builds the read-only
+// kind and checks a real run, and #698 the writer kind.
 
-import { tmpdir } from "node:os";
 import type { Sessions } from "../review/live.js";
 import type { Model } from "../review/model.js";
 import { claudeEnv, claudeModel, claudeSessions } from "./claude.js";
 import { claudeWriter, type ClaudeWriter } from "./claude-writer.js";
 import { claudeLogin, type Login } from "./login.js";
-import { copilotModel, type CopilotModel } from "./copilot.js";
-import type { BoxToken } from "../token/index.js";
 import { runInFolder, type FolderRunner } from "./folder.js";
 
 export type AgentCli = {
@@ -49,31 +45,5 @@ export function openAgentCli(input: {
     sessions: claudeSessions(setup),
     writer: claudeWriter(setup.bin),
     login: claudeLogin({ bin: setup.bin, env: setup.env, run: setup.run, ms: input.loginMs }),
-  };
-}
-
-export type CopilotCli = {
-  readonly name: "copilot";
-  readonly readOnly: CopilotModel;
-};
-
-export function openCopilotCli(input: {
-  readonly env: NodeJS.ProcessEnv;
-  readonly login: () => Promise<BoxToken>;
-  readonly aiCredits: string;
-  readonly run?: FolderRunner;
-  readonly minuteMs?: number;
-}): CopilotCli {
-  return {
-    name: "copilot",
-    readOnly: copilotModel({
-      bin: input.env.FACTORY_COPILOT ?? "copilot",
-      env: input.env,
-      run: input.run ?? runInFolder,
-      minuteMs: input.minuteMs ?? 60_000,
-      login: input.login,
-      aiCredits: input.aiCredits,
-      tempRoot: tmpdir(),
-    }),
   };
 }
