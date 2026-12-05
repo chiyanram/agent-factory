@@ -2,7 +2,8 @@
 //
 // A state the git host sends that is not in a table is "unknown", never "none". An issue method given a pull or merge
 // request number fails, so nothing is written to it. removeLabel succeeds when the label is gone afterwards, even if a
-// person removed it first. Every post goes through the posting template, so no free text is posted.
+// person removed it first. Every post goes through the posting template, so no free text is posted. changes lists the
+// open changes from the factory's own branches (branch.ts), and the merged ones that still carry the claim.
 
 import type { BodyPost, Post } from "../post.js";
 import type { Note } from "../notes.js";

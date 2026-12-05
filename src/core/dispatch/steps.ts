@@ -15,7 +15,7 @@ import type { Task } from "./records.js";
 import type { FailedSpent, RoundSpend, Spend } from "./spend.js";
 import type { ChangeView } from "./table.js";
 
-export const BRANCH_PREFIX = "factory/";
+export { BRANCH_PREFIX } from "../branch.js";
 
 export type Unavailable = { readonly kind: "unavailable"; readonly reason: string; readonly held?: boolean };
 export type Step<I, O, F = never, X = unknown> =

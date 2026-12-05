@@ -6,11 +6,14 @@
 // connection could need, divides by 100 and rounds.
 // https://docs.github.com/en/graphql/overview/rate-limits-and-node-limits-for-the-graphql-api
 //
+// GitHub filters pull requests by a head branch's exact name only, so poll reads the open ones and keeps those from the
+// factory's branches before it reads any older comments.
+//
 // A GitHub App's login is always given in its [bot] form, so the factory's own notes match its login whichever API
 // read them. A label DELETE that fails counts only when the label is still on the pull request, because a person may
 // have removed it first.
 
-import { plainBranch } from "../branch.js";
+import { BRANCH_PREFIX, plainBranch } from "../branch.js";
 import type { Note } from "../notes.js";
 import { graphql, rest, restText, type Client, type Done, type Result } from "./api.js";
 import { reader } from "./read.js";
@@ -360,7 +363,8 @@ export function github(client: Client, project: GithubProject): Forge {
     if (raws.kind === "failed") {
       return raws;
     }
-    return completeAll(raws.value, "#", ({ number, before }) =>
+    const ours = raws.value.filter((raw) => raw.change.branch.startsWith(BRANCH_PREFIX));
+    return completeAll(ours, "#", ({ number, before }) =>
       query(EARLIER, { number: { kind: "int", value: number }, ...after(before, "before") }, (data, r) => ({
         notes: r.list(data, "repository.pullRequest.comments.nodes").map((n) => comment(r, n)),
         more: r.bool(data, "repository.pullRequest.comments.pageInfo.hasPreviousPage"),

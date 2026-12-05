@@ -46,8 +46,22 @@ const mr = (iid: number, o: MrOptions = {}) => ({
   headPipeline: o.pipeline === undefined ? null : o.pipeline,
   notes: { pageInfo: { hasPreviousPage: o.older !== undefined, startCursor: o.older ?? null }, nodes: o.notes ?? [] },
 });
-const open = (nodes: readonly unknown[], more = false) =>
-  ok({ data: { project: { mergeRequests: { pageInfo: page(more, "m1"), nodes } } } });
+const listing = (branches: readonly [number, string][], more = false) =>
+  ok({
+    data: {
+      project: {
+        mergeRequests: {
+          pageInfo: page(more, "m1"),
+          nodes: branches.map(([iid, sourceBranch]) => ({ iid: String(iid), sourceBranch })),
+        },
+      },
+    },
+  });
+const one = (node: unknown) => ok({ data: { project: { mergeRequest: node } } });
+const open = (nodes: readonly ReturnType<typeof mr>[]) => [
+  listing(nodes.map((n): [number, string] => [Number(n.iid), n.sourceBranch])),
+  ...nodes.map(one),
+];
 
 describe("mergeable (#103)", () => {
   it("reads conflicts first; CAN_BE_MERGED is clean; a status GitLab has not checked yet is unknown", () => {
@@ -62,12 +76,12 @@ describe("mergeable (#103)", () => {
   it("asks for it with the open merge requests", async () => {
     const f = fake("gitlab", [
       members([]),
-      open([mr(4, { conflicts: true, mergeStatus: "CANNOT_BE_MERGED" })]),
+      ...open([mr(4, { conflicts: true, mergeStatus: "CANNOT_BE_MERGED" })]),
       ok([]),
     ]);
     const result = await gitlab(f.client, project).changes({ label: "agent::claimed" });
     expect(result).toMatchObject({ kind: "ok", value: { open: [{ number: 4, mergeable: "conflict" }] } });
-    expect(f.calls[1]?.args.join(" ")).toContain("conflicts mergeStatusEnum");
+    expect(f.calls[2]?.args.join(" ")).toContain("conflicts mergeStatusEnum");
   });
 });
 
@@ -109,7 +123,7 @@ describe("changes", () => {
         [null, 40],
         ["project_1_bot", 40, true],
       ]),
-      open([
+      ...open([
         mr(4, {
           pipeline: { status: "RUNNING" },
           labels: ["agent::claimed"],
@@ -145,11 +159,11 @@ describe("changes", () => {
       },
     });
     expect(field(f.calls[0], "project")).toBe(project);
-    expect(f.calls[0]!.args.join(" ")).toContain(
+    expect(f.calls[0]?.args.join(" ")).toContain(
       "relations: [DIRECT, INHERITED, INVITED_GROUPS, SHARED_INTO_ANCESTORS]",
     );
-    expect(f.calls[1]!.args.join(" ")).toContain("filter: ONLY_COMMENTS");
-    expect(f.calls[2]!.args[2]).toBe(
+    expect(f.calls[2]?.args.join(" ")).toContain("filter: ONLY_COMMENTS");
+    expect(f.calls[3]?.args[2]).toBe(
       `${base}/merge_requests?state=merged&labels=agent%3A%3Aclaimed&per_page=100&page=1`,
     );
   });
@@ -170,22 +184,60 @@ describe("changes", () => {
     const f = fake("gitlab", [
       members([["ann", 40]], true),
       members([["late", 30]]),
-      open([mr(1)], true),
-      open([mr(2, { notes: [note("hi", "2026-11-02T00:00:00Z")], older: "s1" })]),
+      listing([[1, "factory/T-1"]], true),
+      listing([[2, "factory/T-2"]]),
+      one(mr(1)),
+      one(mr(2, { notes: [note("hi", "2026-11-02T00:00:00Z")], older: "s1" })),
       ok(older),
       ok([]),
     ]);
     const result = await gitlab(f.client, project).changes({ label: "agent::claimed" });
-    expect(result.kind).toBe("ok");
-    if (result.kind === "ok") {
-      expect(result.value.team.map((p) => p.name)).toEqual(["ann", "late"]);
-      expect(result.value.open.map((c) => c.number)).toEqual([1, 2]);
-      expect(result.value.open[1]!.comments.map((c) => c.body)).toEqual(["[coordinator] OPEN: ok?", "hi"]);
-    }
+    const value = result.kind === "ok" ? result.value : { team: [], open: [] };
+    expect(value.team.map((p) => p.name)).toEqual(["ann", "late"]);
+    expect(value.open.map((c) => c.number)).toEqual([1, 2]);
+    expect(value.open[1]?.comments.map((c) => c.body)).toEqual(["[coordinator] OPEN: ok?", "hi"]);
     expect(field(f.calls[1], "after")).toBe("c1");
     expect(field(f.calls[3], "after")).toBe("m1");
-    expect(field(f.calls[4], "iid")).toBe("2");
-    expect(field(f.calls[4], "before")).toBe("s1");
+    expect(field(f.calls[6], "iid")).toBe("2");
+    expect(field(f.calls[6], "before")).toBe("s1");
+  });
+
+  it("reads in full only the open merge requests from factory/ branches, so another branch costs no note read", async () => {
+    const f = fake("gitlab", [
+      members([]),
+      listing([
+        [3, "feature/login"],
+        [4, "factory/T-4"],
+        [5, "factory-old/T-5"],
+        [6, "fix/factory/T-6"],
+      ]),
+      one(mr(4)),
+      ok([]),
+    ]);
+    const result = await gitlab(f.client, project).changes({ label: "agent::claimed" });
+    expect(result.kind === "ok" ? result.value.open.map((c) => c.number) : result).toEqual([4]);
+    expect(f.calls).toHaveLength(4);
+    expect(f.calls[1]?.args.join(" ")).not.toContain("notes(");
+    expect(field(f.calls[2], "iid")).toBe("4");
+  });
+
+  it("on a project with 250 open merge requests, two of them the factory's, a poll makes 7 calls", async () => {
+    const human = Array.from({ length: 250 }, (_, i): [number, string] => [i + 1, `feature/F-${i + 1}`]);
+    human[99] = [100, "factory/T-100"];
+    human[200] = [201, "factory/T-201"];
+    const f = fake("gitlab", [
+      members([]),
+      listing(human.slice(0, 100), true),
+      listing(human.slice(100, 200), true),
+      listing(human.slice(200)),
+      one(mr(100)),
+      one(mr(201)),
+      ok([]),
+    ]);
+    const result = await gitlab(f.client, project).changes({ label: "agent::claimed" });
+    expect(result.kind === "ok" ? result.value.open.map((c) => c.number) : result).toEqual([100, 201]);
+    expect(f.calls).toHaveLength(7);
+    expect(f.calls.filter((c) => c.args.join(" ").includes("notes("))).toHaveLength(2);
   });
 
   it("fails on a missing project and on a GraphQL error", async () => {
@@ -244,7 +296,7 @@ describe("single calls", () => {
       reason: expect.stringContaining("did not keep"),
     });
     expect(await forge.addLabel({ number: 12, label: "agent::claimed" })).toEqual({ kind: "ok" });
-    expect(JSON.parse(f.calls[1]!.stdin)).toEqual({ add_labels: "agent::claimed" });
+    expect(JSON.parse(f.calls[1]?.stdin ?? "")).toEqual({ add_labels: "agent::claimed" });
     expect(await forge.removeLabel({ number: 12, label: "agent::claimed" })).toMatchObject({
       kind: "failed",
       reason: expect.stringContaining("did not remove"),
@@ -276,7 +328,7 @@ describe("single calls", () => {
     ]);
     const notes = await gitlab(f.client, project).notes({ number: 12 });
     expect(notes.kind === "ok" ? notes.value.length : 0).toBe(99);
-    expect(f.calls[1]!.args[2]).toBe(
+    expect(f.calls[1]?.args[2]).toBe(
       `${base}/merge_requests/12/notes?sort=asc&order_by=created_at&per_page=100&page=2`,
     );
   });
@@ -299,7 +351,7 @@ describe("single calls", () => {
     expect(
       await gitlab(f.client, project).lineFinding({ change, at: { file: "src/A.java", line: 400 }, post }),
     ).toEqual({ kind: "ok" });
-    expect(JSON.parse(f.calls[0]!.stdin)).toEqual({
+    expect(JSON.parse(f.calls[0]?.stdin ?? "")).toEqual({
       body: "[reviewer] Act on F1",
       position: {
         position_type: "text",
@@ -310,7 +362,7 @@ describe("single calls", () => {
         new_line: 400,
       },
     });
-    expect(JSON.parse(f.calls[1]!.stdin)).toEqual({ body: "[reviewer] Act on F1\n\n- at: src/A.java:400" });
+    expect(JSON.parse(f.calls[1]?.stdin ?? "")).toEqual({ body: "[reviewer] Act on F1\n\n- at: src/A.java:400" });
   });
 
   it("note and lineFinding post no secret, anchored or not (#678)", async () => {
@@ -425,14 +477,13 @@ describe("openChange (#164)", () => {
   });
 });
 
+const headOf = (diffHeadSha: string, id: number | null) =>
+  one({ diffHeadSha, headPipeline: id === null ? null : { id: `gid://gitlab/Ci::Pipeline/${id}` } });
+
 describe("failedJobs (#171)", () => {
-  it("reads the merge request's head pipeline, its failed jobs, and the end of each trace, plain", async () => {
+  it("reads the head pipeline GitLab gives for the merge request's head, its failed jobs, and the end of each trace, plain", async () => {
     const trace = `${Array.from({ length: 250 }, (_, i) => `line ${i + 1}`).join("\n")}\n\u001b[31;1mERROR: Job failed\u001b[0m\n`;
-    const f = fake("gitlab", [
-      ok({ iid: 7, head_pipeline: { id: 900 } }),
-      ok([{ id: 51, name: "test" }]),
-      { status: 200, body: trace },
-    ]);
+    const f = fake("gitlab", [headOf("aaaa1111", 900), ok([{ id: 51, name: "test" }]), { status: 200, body: trace }]);
     const out = await gitlab(f.client, project).failedJobs({ number: 7, head: "aaaa1111" });
     expect(out).toEqual({
       kind: "ok",
@@ -444,16 +495,27 @@ describe("failedJobs (#171)", () => {
       ],
     });
     expect(JSON.stringify(out).split("\\n")).toHaveLength(200);
-    expect(f.calls.map((c) => c.args[2])).toEqual([
-      `${base}/merge_requests/7`,
+    expect(f.calls[0]?.args.join(" ")).toContain("diffHeadSha headPipeline { id }");
+    expect(field(f.calls[0], "iid")).toBe("7");
+    expect(f.calls.slice(1).map((c) => c.args[2])).toEqual([
       `${base}/pipelines/900/jobs?scope[]=failed&per_page=100`,
       `${base}/jobs/51/trace`,
     ]);
   });
 
+  it("answers no pipeline yet, and reads no jobs, when the merge request's head is not the head asked for", async () => {
+    const f = fake("gitlab", [headOf("bbbb2222", 900), ok([{ id: 51, name: "test" }])]);
+    expect(await gitlab(f.client, project).failedJobs({ number: 7, head: "aaaa1111" })).toEqual({
+      kind: "ok",
+      value: [],
+    });
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]?.args.join(" ")).toContain("diffHeadSha headPipeline { id }");
+  });
+
   it("reads at most 3 traces, and names every failed job", async () => {
     const jobs = [1, 2, 3, 4].map((id) => ({ id, name: `job-${id}` }));
-    const f = fake("gitlab", [ok({ head_pipeline: { id: 9 } }), ok(jobs), ok("a"), ok("b"), ok("c")]);
+    const f = fake("gitlab", [headOf("aaaa1111", 9), ok(jobs), ok("a"), ok("b"), ok("c")]);
     const out = await gitlab(f.client, project).failedJobs({ number: 7, head: "aaaa1111" });
     expect(out).toMatchObject({
       kind: "ok",
@@ -467,18 +529,28 @@ describe("failedJobs (#171)", () => {
     expect(f.calls).toHaveLength(5);
   });
 
-  it("gives no jobs when the merge request has no pipeline, and a trace it cannot read as no log with the reason", async () => {
-    const none = fake("gitlab", [ok({ head_pipeline: null })]);
+  it("gives no jobs when the head has no pipeline, and a trace it cannot read as no log with the reason", async () => {
+    const none = fake("gitlab", [headOf("a", null)]);
     expect(await gitlab(none.client, project).failedJobs({ number: 7, head: "a" })).toEqual({ kind: "ok", value: [] });
-    const gone = fake("gitlab", [
-      ok({ head_pipeline: { id: 9 } }),
-      ok([{ id: 5, name: "lint" }]),
-      { status: 404, body: "" },
-    ]);
+    const gone = fake("gitlab", [headOf("a", 9), ok([{ id: 5, name: "lint" }]), { status: 404, body: "" }]);
     expect(await gitlab(gone.client, project).failedJobs({ number: 7, head: "a" })).toMatchObject({
       kind: "ok",
       value: [{ name: "lint", log: { kind: "none", why: expect.stringContaining("HTTP 404") } }],
     });
+  });
+
+  it("fails on a merge request GitLab does not have, and on an id that is not a pipeline's", async () => {
+    const missing = fake("gitlab", [one(null)]);
+    expect(await gitlab(missing.client, project).failedJobs({ number: 7, head: "a" })).toMatchObject({
+      kind: "failed",
+      reason: expect.stringContaining("!7"),
+    });
+    const odd = fake("gitlab", [one({ diffHeadSha: "a", headPipeline: { id: "gid://gitlab/Ci::Build/900" } })]);
+    expect(await gitlab(odd.client, project).failedJobs({ number: 7, head: "a" })).toEqual({
+      kind: "failed",
+      reason: 'gitlab: not a pipeline id: "gid://gitlab/Ci::Build/900"',
+    });
+    expect(odd.calls).toHaveLength(1);
   });
 });
 
