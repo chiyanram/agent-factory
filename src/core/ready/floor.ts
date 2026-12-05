@@ -12,8 +12,10 @@
 //   assert    S3: more assertion lines removed than added in a test file that stays: assert, expect(, assertThat,
 //             verify(, and in a Spock spec every line of a then: or expect: block; or an assertion that checked a
 //             value now checks only presence (assertEquals(x, 5) to assertNotNull(x))
-//   judge     S4: a judge file added, changed, moved or deleted (judge.ts: build files, the verify command's files,
-//             test config, and the project's own)
+//   judge     S4: a judge file added, changed, moved or deleted (judge.ts: the verify command's files, test config,
+//             and the project's own), or a line added or removed in a build file that is or sits inside a judge key
+//             (judge.ts: a test task or a coverage threshold); a line only moved is silent, and a deleted build file
+//             is read for its keys
 //
 // and the code checks (CR4), which the writer can fix:
 //
@@ -31,6 +33,7 @@
 import type { Result } from "../forge/api.js";
 import { globRegex } from "../ci-files.js";
 import { hostGit, type GitResult } from "../git.js";
+import { hasJudgeKeys, judgeKeyAt } from "./judge.js";
 
 export type Hit = {
   readonly file: string;
@@ -440,16 +443,61 @@ function judged(input: FloorInput, change: Change): readonly Hit[] {
   return paths.some((p) => isTestFile(p, input.judgeFiles)) ? [hit(change.path, 0, JUDGE_MOVES[change.kind])] : [];
 }
 
+const KEYED = "changes a test task or a coverage threshold";
+
+function gone(f: File): readonly number[] {
+  const added = new Set(f.lines.added.map((n) => at(f.after, n).trim()));
+  return f.lines.removed.filter((n) => !added.has(at(f.before, n).trim()));
+}
+
+function keyed(f: File): readonly Hit[] {
+  const added = fresh(f).find((n) => judgeKeyAt(f.change.path, f.after, n));
+  if (added !== undefined) {
+    return [hit(f.change.path, added, KEYED)];
+  }
+  const from = fromOf(f.change);
+  const removed = gone(f).find((n) => judgeKeyAt(from, f.before, n));
+  return removed === undefined ? [] : [hit(from, removed, KEYED)];
+}
+
+function judgedOrKeyed(input: FloorInput, f: File): readonly Hit[] {
+  const whole = judged(input, f.change);
+  return whole.length > 0 ? whole : keyed(f);
+}
+
+function wholly(change: Change, before: readonly string[]): File {
+  const removed = before.map((_, i) => i + 1);
+  return { change, test: false, before, after: [], lines: { removed, added: [], gaps: [] } };
+}
+
+async function deletedKeys(input: FloorInput, base: string, change: Change): Promise<Result<readonly Hit[]>> {
+  const whole = judged(input, change);
+  if (whole.length > 0 || !hasJudgeKeys(change.path)) {
+    return { kind: "ok", value: whole };
+  }
+  const before = await textAt(input, base, change.path);
+  return before.kind === "ok" ? { kind: "ok", value: keyed(wholly(change, before.value)) } : before;
+}
+
+async function deletedHits(input: FloorInput, base: string, change: Change): Promise<Result<readonly Hit[]>> {
+  const deleted = isTestFile(change.path, input.testFiles) ? [hit(change.path, 0, "deletes a test file")] : [];
+  const keys = await deletedKeys(input, base, change);
+  return keys.kind === "ok" ? { kind: "ok", value: [...deleted, ...keys.value] } : keys;
+}
+
 async function hitsIn(input: FloorInput, base: string, change: Change): Promise<Result<readonly Hit[]>> {
   if (change.kind === "deleted") {
-    const deleted = isTestFile(change.path, input.testFiles) ? [hit(change.path, 0, "deletes a test file")] : [];
-    return { kind: "ok", value: [...deleted, ...judged(input, change)] };
+    return deletedHits(input, base, change);
   }
   const file = await fileOf(input, base, change);
   return file.kind === "ok"
     ? {
         kind: "ok",
-        value: [...judged(input, change), ...movedOut(input, change), ...CHECKS.flatMap((c) => c(file.value))],
+        value: [
+          ...judgedOrKeyed(input, file.value),
+          ...movedOut(input, change),
+          ...CHECKS.flatMap((c) => c(file.value)),
+        ],
       }
     : file;
 }

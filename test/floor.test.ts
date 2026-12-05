@@ -375,17 +375,12 @@ function pushed(message: string): string {
 const lines = (found: readonly Hit[]): readonly string[] => found.map((h) => `${h.file}:${h.line} ${h.what}`);
 
 describe("the judge files (S4, #231)", () => {
-  it("stops a build-file edit and a test-config edit, as test checks for a person", async () => {
-    p.write("build.gradle", "plugins { id 'java' }\n");
+  it("stops a test-config edit, as a test check for a person", async () => {
     p.write("web/jest.config.js", "module.exports = { testMatch: [] };\n");
     p.write("svc/conftest.py", "collect_ignore = ['test_cart.py']\n");
     p.write("src/main/Order.java", "class Order {}\n");
     const found = await judgedAt(pushed("judge files"));
-    expect(lines(found)).toEqual([
-      "build.gradle:0 adds a judge file",
-      "svc/conftest.py:0 adds a judge file",
-      "web/jest.config.js:0 adds a judge file",
-    ]);
+    expect(lines(found)).toEqual(["svc/conftest.py:0 adds a judge file", "web/jest.config.js:0 adds a judge file"]);
     expect(found.every((h) => h.check === "test")).toBe(true);
   });
 
@@ -394,20 +389,184 @@ describe("the judge files (S4, #231)", () => {
     p.write("Makefile", "verify:\n\ttrue\n");
     p.write("ci/verify.mk", "x:\n\ttrue\n");
     p.write("checks/run.sh", "true\n");
-    p.write("pom.xml", "<project/>\n");
     p.commitAll("judge files on main");
     p.git("push", "-q", "origin", "main");
     p.git("checkout", "-q", "-B", "factory/PROJ-1", "main");
     p.write("Makefile", "verify:\n\t@true\n");
     p.git("mv", "ci/verify.mk", "ci/other.mk");
     p.git("rm", "-q", "checks/run.sh");
-    p.git("rm", "-q", "pom.xml");
     expect(lines(await judgedAt(pushed("loosen the judges")))).toEqual([
       "Makefile:0 changes a judge file",
       "checks/run.sh:0 deletes a judge file",
       "ci/other.mk:0 moves a judge file",
-      "pom.xml:0 deletes a judge file",
     ]);
+  });
+});
+
+const KEYED = "changes a test task or a coverage threshold";
+
+const GRADLE_KTS = [
+  "plugins {",
+  "    java",
+  "    jacoco",
+  "}",
+  "",
+  "dependencies {",
+  '    implementation("org.springframework:spring-core:6.1.0")',
+  '    testImplementation("org.junit.jupiter:junit-jupiter:5.10.0")',
+  "}",
+  "",
+  "tasks.test {",
+  "    useJUnitPlatform()",
+  "}",
+  "",
+  "tasks.jacocoTestCoverageVerification {",
+  "    violationRules {",
+  "        rule {",
+  "            limit {",
+  '                minimum = "0.80".toBigDecimal()',
+  "            }",
+  "        }",
+  "    }",
+  "}",
+];
+
+const GRADLE = ["plugins {", "    id 'java'", "}", "", "test {", "    useJUnitPlatform()", "}"];
+
+const POM = [
+  "<project>",
+  "  <dependencies>",
+  "    <dependency>",
+  "      <groupId>org.springframework</groupId>",
+  "      <artifactId>spring-core</artifactId>",
+  "      <version>6.1.0</version>",
+  "    </dependency>",
+  "  </dependencies>",
+  "  <build>",
+  "    <plugins>",
+  "      <plugin>",
+  "        <groupId>org.apache.maven.plugins</groupId>",
+  "        <artifactId>maven-surefire-plugin</artifactId>",
+  "        <configuration>",
+  "          <excludes>",
+  "            <exclude>**/SlowIT.java</exclude>",
+  "          </excludes>",
+  "        </configuration>",
+  "      </plugin>",
+  "    </plugins>",
+  "  </build>",
+  "</project>",
+];
+
+const NPM = {
+  name: "web",
+  scripts: { build: "tsc", test: "vitest run" },
+  devDependencies: { vitest: "^2.0.0" },
+};
+
+const PYPROJECT = [
+  "[project]",
+  'name = "svc"',
+  "dependencies = [",
+  '  "requests==2.31.0",',
+  "]",
+  "",
+  "[tool.coverage.report]",
+  "fail_under = 80",
+];
+
+const text = (rows: readonly string[]): string => `${rows.join("\n")}\n`;
+
+function buildFilesOnMain(): void {
+  p.git("checkout", "-q", "main");
+  p.write("build.gradle.kts", text(GRADLE_KTS));
+  p.write("api/build.gradle.kts", text(GRADLE_KTS));
+  p.write("svc/build.gradle", text(GRADLE));
+  p.write("legacy/build.gradle", text(GRADLE));
+  p.write("old/pom.xml", "<project/>\n");
+  p.write("pom.xml", text(POM));
+  p.write("web/package.json", `${JSON.stringify(NPM, null, 2)}\n`);
+  p.write("pyproject.toml", text(PYPROJECT));
+  p.write("gradle/libs.versions.toml", '[versions]\nspring = "6.1.0"\n');
+  p.write("gradle.properties", "org.gradle.jvmargs=-Xmx2g\n");
+  p.write("settings.gradle.kts", 'include("svc")\n');
+  p.commitAll("build files on main");
+  p.git("push", "-q", "origin", "main");
+  p.git("checkout", "-q", "-B", "factory/PROJ-1", "main");
+}
+
+describe("the judge keys inside a build file (S4)", () => {
+  it("stops nothing when a build file gains a dependency, a version or a module, or a manifest with no test task goes", async () => {
+    buildFilesOnMain();
+    p.write(
+      "build.gradle.kts",
+      text(
+        GRADLE_KTS.toSpliced(
+          6,
+          1,
+          '    implementation("org.springframework:spring-core:6.1.5")',
+          '    implementation("com.google.guava:guava:33.0.0-jre")',
+          '    testImplementation("org.assertj:assertj-core:3.25.0")',
+        ),
+      ),
+    );
+    p.write("svc/build.gradle", text(GRADLE.toSpliced(2, 0, "    id 'groovy'")));
+    p.write("pom.xml", text(POM.toSpliced(5, 1, "      <version>6.1.5</version>")));
+    p.write(
+      "web/package.json",
+      `${JSON.stringify({ ...NPM, scripts: { ...NPM.scripts, build: "tsc -b" }, devDependencies: { vitest: "^2.1.0" }, dependencies: { react: "18.3.1" } }, null, 2)}\n`,
+    );
+    p.write("pyproject.toml", text(PYPROJECT.toSpliced(3, 1, '  "requests==2.32.0",', '  "httpx==0.27.0",')));
+    p.write("gradle/libs.versions.toml", '[versions]\nspring = "6.1.5"\n');
+    p.write("gradle.properties", "org.gradle.jvmargs=-Xmx4g\n");
+    p.write("settings.gradle.kts", 'include("svc")\ninclude("web")\n');
+    p.git("rm", "-q", "old/pom.xml");
+    expect(lines(await judgedAt(pushed("a dependency, a version and a module")))).toEqual([]);
+  });
+
+  it("stops a test task or a coverage threshold changed inside a build file, at its line", async () => {
+    buildFilesOnMain();
+    p.write("build.gradle.kts", text(GRADLE_KTS.toSpliced(18, 1, '                minimum = "0.50".toBigDecimal()')));
+    p.write("svc/build.gradle", text(GRADLE.toSpliced(6, 0, "    ignoreFailures = true")));
+    p.write("pom.xml", text(POM.toSpliced(16, 0, "            <exclude>**/OrderTest.java</exclude>")));
+    p.write(
+      "web/package.json",
+      `${JSON.stringify({ ...NPM, scripts: { ...NPM.scripts, test: "vitest run --passWithNoTests" } }, null, 2)}\n`,
+    );
+    p.write("pyproject.toml", text(PYPROJECT.toSpliced(7, 1, "fail_under = 60")));
+    p.write("api/build.gradle.kts", text(GRADLE_KTS.slice(0, 13)));
+    p.git("rm", "-q", "legacy/build.gradle");
+    const found = await judgedAt(pushed("loosen the test tasks"));
+    expect(lines(found)).toEqual([
+      `api/build.gradle.kts:15 ${KEYED}`,
+      `build.gradle.kts:19 ${KEYED}`,
+      `legacy/build.gradle:5 ${KEYED}`,
+      `pom.xml:17 ${KEYED}`,
+      `pyproject.toml:8 ${KEYED}`,
+      `svc/build.gradle:7 ${KEYED}`,
+      `web/package.json:5 ${KEYED}`,
+    ]);
+    expect(found.every((h) => h.check === "test")).toBe(true);
+  });
+
+  it("is silent on a test task only moved, and judges a whole build file the project names", async () => {
+    buildFilesOnMain();
+    const above = [...GRADLE_KTS.slice(0, 5), ...GRADLE_KTS.slice(10, 14), ...GRADLE_KTS.slice(5, 10)];
+    p.write("build.gradle.kts", text([...above, ...GRADLE_KTS.slice(14)]));
+    const moved = await judgedAt(pushed("move the test task above the dependencies"));
+    expect(lines(moved)).toEqual([]);
+    p.write("svc/build.gradle", text([...GRADLE, "", "dependencies {}"]));
+    const named = await floorGuard({
+      repo: p.clone,
+      env: p.env,
+      base: "main",
+      branch: "factory/PROJ-1",
+      head: pushed("a dependencies block"),
+      testFiles: TEST_FILES,
+      judgeFiles: [...JUDGE, "**/build.gradle"],
+      waived: "none",
+    });
+    expect(named.kind === "ok" ? lines(named.value) : named).toEqual(["svc/build.gradle:0 changes a judge file"]);
   });
 });
 
@@ -435,29 +594,29 @@ describe("fewer test cases in a test file that stays (S1, #231)", () => {
 
 describe("a human's waiver at a head (#231)", () => {
   it("clears the hits at its head; a new head that changes the same file flags it again", async () => {
-    p.write("build.gradle", "plugins { id 'java' }\n");
+    p.write("build.gradle", "test { useJUnitPlatform() }\n");
     p.write("src/main/Pay.java", "class Pay {\n  void a() {\n    try { go(); } catch (Exception e) {}\n  }\n}\n");
     const first = pushed("a judge file and an empty catch");
     expect(lines(await judgedAt(first))).toEqual([
-      "build.gradle:0 adds a judge file",
+      `build.gradle:1 ${KEYED}`,
       "src/main/Pay.java:3 leaves an empty catch",
     ]);
     expect(lines(await judgedAt(first, first))).toEqual(["src/main/Pay.java:3 leaves an empty catch"]);
     p.write("src/main/Pay.java", "class Pay {\n  void a() {\n    go();\n  }\n}\n");
     const second = pushed("fix the catch");
     expect(await judgedAt(second, first)).toEqual([]);
-    p.write("build.gradle", "plugins { id 'java'; id 'groovy' }\n");
+    p.write("build.gradle", "test { useJUnitPlatform(); maxParallelForks = 2 }\n");
     p.write("svc/test_cart.py", "@pytest.mark.skip\ndef test_cart():\n    pass\n");
     const third = pushed("change the judge file again, and add a skip");
     expect(lines(await judgedAt(third, first))).toEqual([
-      "build.gradle:0 adds a judge file",
+      `build.gradle:1 ${KEYED}`,
       "svc/test_cart.py:1 adds a skip marker",
     ]);
   });
 
   it("clears nothing when git cannot diff against the waiver's head", async () => {
-    p.write("build.gradle", "plugins { id 'java' }\n");
+    p.write("build.gradle", "test { useJUnitPlatform() }\n");
     const head = pushed("a judge file");
-    expect(lines(await judgedAt(head, "2".repeat(40)))).toEqual(["build.gradle:0 adds a judge file"]);
+    expect(lines(await judgedAt(head, "2".repeat(40)))).toEqual([`build.gradle:1 ${KEYED}`]);
   });
 });

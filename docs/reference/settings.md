@@ -98,7 +98,8 @@ there.
   role or CLI is refused. **Today:** a file that names `copilot` for any role is refused on every read, so no run starts
   on it: Copilot read-only runs are off until a real run is checked (#697), and implementer, test-first and cleanup runs are not built (#698).
 - `ready.judgeFiles`: more globs for the judge files (#231), added to the built-in ones, never in their place: the
-  build files, the verify command's files and the test config (`src/core/ready/judge.ts`).
+  verify command's files and the test config (`src/core/ready/judge.ts`). A build file is judged only by the test task
+  and coverage keys inside it; name it here to have the whole file judged.
 - `egress.allow`: the hosts this project's runners may reach, by name: `api.anthropic.com` (the implementer needs it), or
   `.npmjs.org` for a
   domain and every subdomain; no wildcard, IP, scheme, port or path. A git host is refused, with its subdomains:

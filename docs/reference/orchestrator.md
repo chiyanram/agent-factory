@@ -324,9 +324,14 @@ from its merge base with the default branch, on the host and with git only, and 
 - more assertion lines removed than added in a test file (`assert…`, `expect(`, `assertThat`, `verify(`, Go's
   `t.Error` and `t.Fatal`), every statement of a Spock `then:` or `expect:` block counting, or a value check turned
   into a presence check (`assertEquals(x, 5)` to `assertNotNull(x)`, `toEqual(5)` to `toBeDefined()`);
-- a judge file added, changed, moved or deleted: a build file or dependency manifest, a file the project's `verify`
-  command names or its program reads (`Makefile` for `make`, `package.json` for `npm`), jest, vitest or playwright
-  config, `junit-platform.properties`, `pytest.ini`, `conftest.py`, and the project's `ready.judgeFiles`.
+- a judge file added, changed, moved or deleted: a file the project's `verify` command names or its program reads
+  (`Makefile` for `make`, `package.json` for `npm`), jest, vitest or playwright config, `junit-platform.properties`,
+  `pytest.ini`, `conftest.py`, and the project's `ready.judgeFiles`;
+- a test task or a coverage threshold changed inside a build file, a line added or removed that names one or sits
+  inside one: Gradle's `test`, `check` or `testing` block, a task of type `Test`, JaCoCo or Kover; Maven's surefire,
+  failsafe or JaCoCo plugin, `skipTests`, `skipITs` or `maven.test.*`; an npm `test` or `coverage` script, or jest, c8
+  or nyc config; pyproject's `[tool.pytest…]` or `[tool.coverage…]` table. The rest of a build file or dependency
+  manifest, a new dependency or a version bump, is only listed in the review's status list.
 
 and the code checks:
 - a suppression added with no reason comment on the line above (`@SuppressWarnings`, `eslint-disable`,

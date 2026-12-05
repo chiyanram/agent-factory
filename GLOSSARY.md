@@ -157,7 +157,8 @@ to the head (`agent-factory waive`, a `test-change` record); a later head is che
 since. In code: the floor guard (`src/core/ready/floor.ts`), which also stops bare suppressions and empty catches for
 the writer, and `src/core/waiver.ts` (#231).
 
-**Judge files**: tests, test config, the gate command and what it runs.
+**Judge files**: tests, test config, the gate command and what it runs, and the test task and coverage threshold
+inside a build file (the rest of a build file is only listed for review).
 _Avoid_: test setup, harness
 
 **Gate**: the full test run before the human is pinged: git host CI, aruvii's Verifier queue, or a local run on a

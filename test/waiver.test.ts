@@ -84,12 +84,22 @@ describe("the verify command's files (#231)", () => {
   it("is a deny-list: the project's globs add to the built-in ones and never take any away", () => {
     const ready = { programs: ["make"], timeoutSeconds: 60, testFiles: TEST_FILES };
     const none = judgeFiles({ gate: { kind: "forge-ci" }, ready: { ...ready, judgeFiles: [] }, egress: { allow: [] } });
-    expect(none).toEqual([...BUILD_FILES, ...TEST_CONFIG]);
+    expect(none).toEqual(TEST_CONFIG);
     const more = judgeFiles({
       gate: { kind: "local", verify: ["make", "verify"] },
       ready: { ...ready, judgeFiles: ["ci/**"] },
       egress: { allow: [] },
     });
     expect(more).toEqual(expect.arrayContaining([...none, "Makefile", "ci/**"]));
+  });
+
+  it("holds test config, the gate's own files and the project's globs, and no build manifest", () => {
+    const gradle = judgeFiles({
+      gate: { kind: "local", verify: ["./gradlew", "check"] },
+      ready: { programs: ["./gradlew"], timeoutSeconds: 60, testFiles: TEST_FILES, judgeFiles: ["ci/**"] },
+      egress: { allow: [] },
+    });
+    expect(gradle).toEqual([...TEST_CONFIG, "gradlew", "gradle/wrapper/**", "ci/**"]);
+    expect(BUILD_FILES.filter((glob) => gradle.includes(glob))).toEqual([]);
   });
 });
