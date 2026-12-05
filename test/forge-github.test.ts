@@ -166,6 +166,17 @@ describe("changes", () => {
     expect(field(f.calls[3], "after")).toBe("p1");
   });
 
+  it("lists only the open pull requests from factory/ branches, and reads no older comments for another", async () => {
+    const f = fake("github", [
+      collaborators([]),
+      open([{ ...pr(3, { older: "s3" }), headRefName: "feature/login" }, pr(4)]),
+      merged([]),
+    ]);
+    const result = await github(f.client, project).changes({ label: "agent::claimed" });
+    expect(result.kind === "ok" ? result.value.open.map((c) => c.number) : result).toEqual([4]);
+    expect(f.calls).toHaveLength(3);
+  });
+
   it("reads the comments before the newest 100, oldest first, so an old ask still counts (#71)", async () => {
     const newest = [comment("thanks", "2026-11-03T10:00:00Z")];
     const older = {

@@ -247,7 +247,8 @@ running, so when no loop runs `agent-factory waiting <project>` sends the same r
 ([`waiting-pass.ts`](../../src/core/dispatch/waiting-pass.ts)) under the pass lock, deciding each ticket as a pass does
 and acting on none. The coordinator runs it when a ticket session tells it it waits; `board` shows the wait at once. Each pass reads the label once more: one more call on GitHub,
 and on GitLab one more plus one per labelled issue. `board` never pings. It never opens a ticket: the ticket list is the START and approval records and the
-`factory/<ticket>` changes. Each pass keeps its
+`factory/<ticket>` changes, less each ticket whose merge is recorded and that the git host lists no change for
+([`reconciled.ts`](../../src/core/dispatch/reconciled.ts)); a newer START or approval brings it back. Each pass keeps its
 records in `$FACTORY_HOME/runs/<project>/<ticket>.jsonl`, so a restart loses nothing: a run that started and never
 ended goes to a person. An implementer run's folder, `$FACTORY_HOME/box-runs/writer-XXXXXX`, is made before its
 `started` line, which names it as `folder`. The run's step removes the folder once the run has an end. A step that
