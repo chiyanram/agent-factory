@@ -267,8 +267,10 @@ taken the work, delete the folder by hand. A first run with no PR yet pushes not
 the folder. An older `started` line with no `folder` still says "check what it pushed". START and approval are each one file a new one replaces, so a pass records each one once as a
 `begun` or `approved` line, at the record's own time, keeping it for the ticket's touches (`usage`, #487). When a
 pass reconciles a merged change, it first records the merge once as a `merged` line: the git host's merged-at, the
-commit it landed as and who merged it (`Forge.landed`). A merge the git host cannot answer for is logged, and the claim
-still comes off.
+commit it landed as and who merged it (`Forge.landed`). The claim comes off only once the `merged` and `timeline`
+lines are kept: the git host lists a merged change only while it carries the claim, so a claim taken off first would
+lose the merge, and the next pass would hand the ticket to a person as a run that ended with no change. A merge the
+git host cannot answer for is logged, and the claim stays for the next pass to try again.
 
 After the `merged` line, the pass writes the merge's `timeline` line once, from the ticket's own lines and with no
 model (`src/core/dispatch/timeline.ts`, #488): the review rounds that ran, every finding per rule ID and bucket,

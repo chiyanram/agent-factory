@@ -1511,7 +1511,12 @@ describe("tick", () => {
     };
     const log: string[] = [];
     const pings: Ping[] = [];
-    await tick(setup(changes, log, { notify: pinger(pings) }));
+    const landed = { at: "2026-11-07T09:30:00Z", sha: "a".repeat(40), by: "mo" };
+    const host = (into: string[]): Forge => ({
+      ...forge(changes, into),
+      landed: async () => ({ kind: "ok", value: landed }),
+    });
+    await tick(setup(changes, log, { forge: host(log), notify: pinger(pings) }));
     expect(log).toContain("label -agent::claimed #12");
     expect(log).toContain("label -agent::claimed #9");
     expect(log.filter((l) => l.startsWith("note #14"))).toEqual([
@@ -1529,7 +1534,7 @@ describe("tick", () => {
       { kind: "ready", ticket: "PROJ-3", change: 14, head: H },
     ]);
     const again: string[] = [];
-    await tick(setup(changes, again, { notify: pinger(pings) }));
+    await tick(setup(changes, again, { forge: host(again), notify: pinger(pings) }));
     expect(again.filter((l) => l.startsWith("note #14"))).toEqual([]);
     expect(pings).toHaveLength(2);
   });
@@ -1623,12 +1628,51 @@ describe("tick", () => {
     ]);
   });
 
-  it("a merge the git host cannot answer for is logged, and the claim still comes off (#487)", async () => {
+  it("a merge the git host cannot answer for keeps its claim, so the next pass asks again (#1001)", async () => {
     const changes = { team, open: [], merged: [{ number: 9, branch: "factory/PROJ-9", fork: false }] };
     const log: string[] = [];
     await tick(setup(changes, log));
-    expect(log).toContain("label -agent::claimed #9");
-    expect(log).toContain("log PROJ-9: the merge was not recorded: not used in these tests");
+    expect(log).not.toContain("label -agent::claimed #9");
+    expect(log).toContain(
+      "log PROJ-9: failed: the merge was not recorded, so the claim stays: not used in these tests",
+    );
+  });
+
+  it("a merged ticket pings nobody when the git host drops the change once its claim is off (#1001)", async () => {
+    await approved("PROJ-9");
+    const where = { home, project: "ledger", ticket: "PROJ-9" };
+    const ended = { kind: "writer-ended", mode: "cleanup", head: H, outcome: "done", reason: "done" } as const;
+    await record({ where, event: { at: "2026-11-07T09:00:00Z", ...ended, patch: "p", evidence: [], hung: false } });
+    const value = { at: "2026-11-07T09:30:00Z", sha: "a".repeat(40), by: "mo" };
+    const log: string[] = [];
+    const pings: Ping[] = [];
+    let claimed = true;
+    const host = (landed: Forge["landed"]): Forge => {
+      const base = forge({ team, open: [], merged: [] }, log);
+      const merged = (): Changes["merged"] => (claimed ? [{ number: 9, branch: "factory/PROJ-9", fork: false }] : []);
+      return {
+        ...base,
+        landed,
+        changes: async () => ({ kind: "ok", value: { team, open: [], merged: merged() } }),
+        removeLabel: async (input) => {
+          claimed = false;
+          return base.removeLabel(input);
+        },
+      };
+    };
+    const pass = (landed: Forge["landed"]): Promise<unknown> =>
+      tick(setup({ team, open: [], merged: [] }, log, { forge: host(landed), notify: pinger(pings) }));
+    await pass(async () => ({ kind: "failed", reason: "HTTP 502" }));
+    expect(claimed).toBe(true);
+    await pass(async () => ({ kind: "ok", value }));
+    expect(claimed).toBe(false);
+    await pass(notUsed);
+    expect(pings).toEqual([]);
+    expect(log.filter((l) => l.startsWith("note"))).toEqual([]);
+    const read = await readRecords(where);
+    const kinds =
+      read.kind === "ok" ? read.value.map((e) => e.kind).filter((k) => k === "merged" || k === "timeline") : read;
+    expect(kinds).toEqual(["merged", "timeline"]);
   });
 
   it("a ticket whose merge is recorded leaves the pass once the git host lists no change for it", async () => {
@@ -1957,9 +2001,10 @@ describe("tick", () => {
       { flag: "a" },
     );
     const log: string[] = [];
-    const passed = await tick(
-      setup({ team, open: [], merged: [{ number: 9, branch: "factory/PROJ-2", fork: false }] }, log),
-    );
+    const changes = { team, open: [], merged: [{ number: 9, branch: "factory/PROJ-2", fork: false }] };
+    const landed = { at: "2026-11-07T09:30:00Z", sha: "a".repeat(40), by: "mo" };
+    const host: Forge = { ...forge(changes, log), landed: async () => ({ kind: "ok", value: landed }) };
+    const passed = await tick(setup(changes, log, { forge: host }));
     expect(log).toContain(
       "log PROJ-1: broken: " +
         join(home, "runs", "ledger", "PROJ-1.jsonl") +

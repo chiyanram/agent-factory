@@ -3,7 +3,9 @@
 // table, then acts:
 //   - the shared copy of each approval, once, on the ticket's open PR
 //   - forge-only actions (needs-human, release, ping, a design note, a hold, an unread blocker, reconcile) for every
-//     ticket that has one
+//     ticket that has one. Reconcile takes the claim off only once the merge and its timeline are recorded: the git
+//     host lists a merged change only while it carries the claim, so a claim taken off first would lose the merge, and
+//     the next pass would hand the ticket to a person as a run that ended with no change
 //   - up to runs at once runs (writer, ready check, reviewer, local verifier or a design review's run), one after
 //     another (caps.ts)
 //   - when a design review's verify pass ends, what it kept goes to the front doors: a note on the ticket's PR
@@ -147,24 +149,25 @@ async function reconcile(setup: TickSetup, state: TicketState): Promise<Done> {
   if (n === "none") {
     return { kind: "ok" };
   }
-  await mergedLine(setup, state, n);
-  return setup.forge.removeLabel({ number: n, label: setup.label });
+  const kept = await mergedLine(setup, state, n);
+  return kept.kind === "ok"
+    ? setup.forge.removeLabel({ number: n, label: setup.label })
+    : { kind: "failed", reason: `the merge was not recorded, so the claim stays: ${kept.reason}` };
 }
 
-async function mergedLine(setup: TickSetup, state: TicketState, n: number): Promise<void> {
+async function mergedLine(setup: TickSetup, state: TicketState, n: number): Promise<Done> {
   const place = where(setup, state);
   const events = await readRecords(place, { warn: () => undefined });
   if (events.kind === "failed") {
-    return;
+    return events;
   }
   const merged = await mergeOf(setup, place, events.value, n);
-  const kept =
-    merged.kind === "ok" && !events.value.some((e) => e.kind === "timeline" && e.number === n)
-      ? await record({ where: place, event: timelineOf(events.value, merged.value) })
-      : merged;
-  if (kept.kind === "failed") {
-    setup.log(`${state.ticket}: the merge was not recorded: ${kept.reason}`);
+  if (merged.kind === "failed") {
+    return merged;
   }
+  return events.value.some((e) => e.kind === "timeline" && e.number === n)
+    ? { kind: "ok" }
+    : record({ where: place, event: timelineOf(events.value, merged.value) });
 }
 
 async function mergeOf(
