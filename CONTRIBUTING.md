@@ -53,7 +53,8 @@ Retargeting a pull request to another base runs nothing: push to it, or re-run i
 | marked ready for review | yes | yes, unless docs only | no | yes | no |
 | title or description edited | no | no | yes | yes | no |
 | label added or removed | no | no | no | no | yes |
-| push to `main`, a release | yes | yes | no | no | no |
+| push to `main` | yes | no: the pull request ran it on the same tree | no | no | no |
+| a release | yes | yes | no | no | no |
 
 - `ci.yml` runs `lint-and-test`, `install-test` and `test-macos`; `pr-title.yml`, `pr-body.yml` and
   `eval-approval.yml` run one job each.
@@ -61,6 +62,11 @@ Retargeting a pull request to another base runs nothing: push to it, or re-run i
   file is docs only: `docs/`, a root `*.md`, the pull request and issue templates. It runs for anything else, and
   whenever it cannot tell. GitHub counts a job skipped by its `if` as passing a required check, so a macOS bug still
   blocks the merge of any change that touches code.
+- A push to `main` skips `test-macos`, because ruleset `main` also requires a branch to be up to date with `main`
+  before it merges, so the squash commit's tree is the tree the pull request's `test-macos` passed. A second run would
+  only wait for a macOS runner, and when GitHub has none it cancels the job and turns `main` red on green code.
+- A `test-macos` job that GitHub cancels with no runner ("not acquired by Runner of type hosted") is not a test
+  failure: a person re-runs it once on the pull request, as ADR-0024 R5 allows.
 - `eval-approval` reads the `eval-baseline-approved` label from the event (`check-eval-proof.ts --approval`), so adding
   the label re-runs that one job.
 
