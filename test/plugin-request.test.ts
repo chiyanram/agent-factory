@@ -11,6 +11,7 @@ import { readProjectFile } from "../src/core/project.js";
 import { specHash } from "../src/core/spec.js";
 import { REQUEST_COMMANDS } from "../src/request-cli.js";
 import { tempDir } from "./temp.js";
+import { laneSections } from "./spec-facts.js";
 
 const SPEC = [
   "# PROJ-1: renewals refuse a reserved loan",
@@ -27,10 +28,7 @@ const SPEC = [
   "",
   "none",
   "",
-  "## Lane",
-  "",
-  "bug",
-  "",
+  laneSections("bug"),
 ].join("\n");
 
 let root = "";

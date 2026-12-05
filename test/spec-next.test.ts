@@ -8,8 +8,10 @@ import { specNext } from "../src/core/dispatch/spec-next.js";
 import { checkSpec, type Spec } from "../src/core/spec.js";
 import { start } from "../src/core/start.js";
 import { tempDir } from "./temp.js";
+import { laneSections } from "./spec-facts.js";
+import type { Lane } from "../src/core/lane-order.js";
 
-const text = (lane: string): string =>
+const text = (lane: Lane): string =>
   [
     "# PROJ-1: renewals refuse a reserved loan",
     "",
@@ -25,13 +27,10 @@ const text = (lane: string): string =>
     "",
     "One check in the service.",
     "",
-    "## Lane",
-    "",
-    lane,
-    "",
+    laneSections(lane),
   ].join("\n");
 
-function specOf(lane: string): Spec {
+function specOf(lane: Lane): Spec {
   const checked = checkSpec(text(lane));
   if (checked.kind !== "ok") {
     throw new Error(`the fixture spec is not ready: ${JSON.stringify(checked)}`);

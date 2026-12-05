@@ -17,6 +17,7 @@ import type { RoundPart } from "../src/core/dispatch/spend.js";
 import type { RunInput } from "../src/core/dispatch/steps.js";
 import { approveSpec, changeAt, project, RULEBOOK, specText, writeSpec, type Project } from "./review-repo.js";
 import { fakeToken } from "./planted.js";
+import { laneSections } from "./spec-facts.js";
 
 let p: Project;
 beforeEach(() => {
@@ -1368,7 +1369,7 @@ describe("one finder per lens (#237)", () => {
     expect(doorFinders.every((r) => r.model === "opus")).toBe(true);
 
     lenses();
-    approveSpec(home(), specText().replace("\nfeature\n", "\ntiny\n"));
+    approveSpec(home(), specText().replace(laneSections("feature"), laneSections("tiny")));
     const tiny: Ran[] = [];
     await reviewRound(setup(forge(fresh()), byLens({}, tiny)));
     expect(tiny.filter((r) => r.lens !== "verify").map((r) => [r.lens, r.model])).toEqual([["errors", "sonnet"]]);

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { specHash } from "../src/core/spec.js";
 import { readReviewAgain, reviewAgain, reviewAgainPath, type ReviewAgainRequest } from "../src/core/review-again.js";
 import { tempDir } from "./temp.js";
+import { laneSections } from "./spec-facts.js";
 
 const SPEC = [
   "# PROJ-1: x",
@@ -20,10 +21,7 @@ const SPEC = [
   "",
   "One table.",
   "",
-  "## Lane",
-  "",
-  "feature",
-  "",
+  laneSections("feature"),
 ].join("\n");
 
 let home = "";
