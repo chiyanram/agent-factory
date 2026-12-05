@@ -434,7 +434,7 @@ export function github(client: Client, project: GithubProject): Forge {
       request,
       find: () => openFrom(request.branch),
       create: async (words) => {
-        const value = { title: words.title, body: words.body, head: request.branch, base: request.base, draft: true };
+        const value = { title: words.title, body: words.body, head: request.branch, base: request.base };
         const answer = await rest(client, { path: `${repo}/pulls`, method: "POST", body: { kind: "json", value } });
         if (answer.kind === "failed") {
           return answer;

@@ -2,7 +2,7 @@
 //   1 the ticket's approved spec, the start (the change's branch at its head, or the default branch on a first run),
 //     and the box's model login
 //   2 the writer's clone (clone.ts), the run in a fresh box (run.ts), the outcome from its report
-//   3 the host pushes and posts (finish.ts): on a first run it pushes, opens the draft change (#164) and claims it
+//   3 the host pushes and posts (finish.ts): on a first run it pushes, opens the change ready and claims it
 //   4 the run folder goes, however the run ended
 // It runs test-first, fix, rework and CI (#171), and merge (#103). A rework or CI run gets its task in .factory/task.md
 // (task.ts): the failed evidence row, the factory's own Act on findings, or the failed CI jobs and their logs' ends. A

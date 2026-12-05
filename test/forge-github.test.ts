@@ -437,7 +437,7 @@ describe("openChange (#164)", () => {
     body: { seat: "coordinator", title: "T-7", fields: [{ label: "ticket", value: "T-7" }], items: [] },
   } as const;
 
-  it("opens a draft pull request from the branch when none is open, with cleaned words", async () => {
+  it("opens a ready pull request from the branch when none is open, with cleaned words", async () => {
     const f = fake("github", [ok([]), { status: 201, body: { number: 42 } }]);
     expect(await github(f.client, project).openChange(request)).toEqual({ kind: "ok", value: 42 });
     expect(f.calls[0]?.args[2]).toBe(
@@ -449,7 +449,6 @@ describe("openChange (#164)", () => {
       body: "[coordinator] T-7\n\n- ticket: T-7",
       head: "factory/T-7",
       base: "main",
-      draft: true,
     });
   });
 

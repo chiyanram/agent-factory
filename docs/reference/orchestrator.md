@@ -402,7 +402,7 @@ runs none of these steps (its settings deny `dispatch`, `review` and `setup`).
 | an open Act on thread, or the gate is red, with `needs_human=no` | the orchestrator loop starts a rework run; after 3 rounds, label `needs-human`; a red job is never re-run by the factory |
 | the evidence fails at the head | the orchestrator loop starts a rework run; after 3 failures, label `needs-human` |
 | the project's gate is `local` and the verifier has not run at this head | the local verifier runs `verify` on a runner and posts `agent-factory/verify` at the head; it failing sends the implementer back, as red CI does |
-| the gate is green and no Act on is open | assign a maintainer, `status "ready"`, ping the human; **never undraft**: only a human undrafts, and zero findings is not a pass ([Q5b](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6681168344)) |
+| the gate is green and no Act on is open | assign a maintainer, `status "ready"`, ping the human; **never merge**: only a human merges, and zero findings is not a pass ([Q5b](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6681168344)) |
 | the PR is merged | reconcile the claim; a retro runs only when a person starts it (#488) |
 | the project is at its day cap or its window share | the pass starts no run and sends one notice; the ticket keeps its records and goes on when the cap allows |
 | a run ends `blocked` (a cap, a timeout, a failed runner), or started and never ended | the ticket goes to a person: `needs-human`, one note naming why, and its work kept on top of the branch ([How a run ends](#how-a-run-ends)) |

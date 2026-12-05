@@ -56,7 +56,7 @@
 //   local gate, the verifier failed, or a forge check is red   writer again        2 CI rounds → needs-human
 //   local gate, the verifier passed                            ping the human once
 //   CI running, none yet, or a manual job                      wait
-//   gate green                                                 ping the human once; never undraft
+//   gate green                                                 ping the human once; never merge
 //
 // A writer run that retries a failed check (the ready check, a review's Act on findings, the local verifier) waits
 // until the nextTry that check recorded (records.ts): 10 s after its first failure, doubling, at most 5 minutes.

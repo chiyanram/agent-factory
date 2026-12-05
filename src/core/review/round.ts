@@ -16,7 +16,7 @@
 //   5 Before anything is posted, the head must still be the reviewed one; else MOVED, and nothing is posted.
 //   6 One thread per Act on and Consider finding at its file:line; then the status box (status.ts) labels needs-human for
 //     a protected file not listed before; then one summary note, last, since it marks the round done: a round that
-//     failed halfway runs again. No verdict ever approves or undrafts, and zero findings is not a pass (#118).
+//     failed halfway runs again. No verdict ever approves or merges, and zero findings is not a pass.
 //
 // Every rubric and the pack are read before any run, so a missing one spends nothing.
 

@@ -493,7 +493,7 @@ describe("openProjectForge: the forge plugin, opted in per project (#134 PR C)",
     ).toMatchObject({ kind: "failed", reason: "a dry run opens no change" });
     expect(logged).toEqual([
       "DRY RUN: add the label agent::claimed to #2",
-      "DRY RUN: open a draft change from factory/P-1 into main",
+      "DRY RUN: open a change from factory/P-1 into main",
     ]);
     expect(await opened.value.forge.me()).toMatchObject({
       kind: "failed",

@@ -2,8 +2,8 @@
 // pull request asks for one only when the change can behave differently on a Mac. It stays a required check: a job
 // that its `if` skips counts as passing, and the skip comes only from what the PR touches or its draft state.
 //
-//   run=false   a draft pull request (the factory opens its PRs as drafts; marking it ready runs macOS), or one whose
-//               every changed file is docs only (DOCS below); and a push to main, because ruleset main merges only
+//   run=false   a draft pull request (marking it ready runs macOS), or one whose every changed file is docs only
+//               (DOCS below); and a push to main, because ruleset main merges only
 //               a pull request whose test-macos passed on a branch up to date with main, so main's tree is the tree
 //               macOS already tested, and a second run only waits for a scarce runner
 //   run=true    every other event: the release's workflow_call, a merge group; any pull request that touches code,

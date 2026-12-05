@@ -8,7 +8,7 @@ coordinator's view of it is in [the orchestrator reference](../reference/orchest
 
 ```text
  START (+ approval) ──▶ orchestrator loop ──▶ test-first (bug lane*) ──▶ implementer
-                        a human's command starts it;                     │ first push: the host opens the draft PR
+                        a human's command starts it;                     │ first push: the host opens the PR, ready
                         it ends when nothing is in flight                ▼
                                             ready check ──▶ automated review ──▶ gate ──▶ ping ──▶ human merges
                                             fails, or Act on, or red gate: a rework run, at most 3 rounds, then a human
