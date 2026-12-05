@@ -88,6 +88,7 @@ export type TickSetup = {
   readonly pollMinutes: number;
   readonly repo: string;
   readonly dryRun: boolean;
+  readonly service?: boolean;
   readonly log: (line: string) => void;
   readonly notify: Notify;
   readonly plugins?: readonly PluginHash[];

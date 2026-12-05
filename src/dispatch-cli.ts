@@ -39,6 +39,7 @@ import { issuesFrom, specStoreOf } from "./core/spec-store.js";
 import { runHoursEnd } from "./core/dispatch/schedule.js";
 import { tick, type TickSetup } from "./core/dispatch/tick.js";
 import { orchestratorLoop } from "./core/dispatch/orchestrator-loop.js";
+import { sleeper } from "./core/dispatch/wake.js";
 import { DEFAULT_POLL_MINUTES } from "./core/dispatch/last-poll.js";
 import { capsOf, type Caps } from "./core/dispatch/caps.js";
 import { dryNotify, NO_NOTIFY, notifyPluginOf, pluginNotify, webhookSecrets, type Notify } from "./core/notify.js";
@@ -294,36 +295,57 @@ type DispatchArgs = {
   readonly positionals: readonly string[];
   readonly once: boolean;
   readonly dryRun: boolean;
+  readonly service: boolean;
   readonly io: Io;
 };
 
-export async function dispatchCommand({ positionals, once, dryRun, io }: DispatchArgs): Promise<number> {
-  const [project] = positionals;
-  if (project === undefined || positionals.length !== 1) {
-    io.err("usage: agent-factory dispatch <project> [--once] [--dry-run]\n");
-    return 64;
-  }
-  return resolvedRun("dispatch", project, io, (resolved) =>
-    dispatchResolved(project, once || dryRun, dryRun, resolved),
-  );
+type How = "loop" | "service" | "once" | "dry-run";
+
+const HOWS: Readonly<Record<string, How>> = {
+  "": "loop",
+  once: "once",
+  "dry-run": "dry-run",
+  "once dry-run": "dry-run",
+  service: "service",
+};
+
+function howOf(args: Pick<DispatchArgs, "once" | "dryRun" | "service">): How | undefined {
+  const flags = [args.service ? "service" : "", args.once ? "once" : "", args.dryRun ? "dry-run" : ""];
+  return HOWS[flags.filter((f) => f !== "").join(" ")];
 }
 
-async function dispatchResolved(project: string, once: boolean, dryRun: boolean, io: Io): Promise<number> {
+export async function dispatchCommand(args: DispatchArgs): Promise<number> {
+  const { positionals, io } = args;
+  const [project] = positionals;
+  const how = howOf(args);
+  if (project === undefined || positionals.length !== 1 || how === undefined) {
+    io.err("usage: agent-factory dispatch <project> [--once] [--dry-run] | dispatch <project> --service\n");
+    return 64;
+  }
+  return resolvedRun("dispatch", project, io, (resolved) => dispatchResolved(project, how, resolved));
+}
+
+async function dispatchResolved(project: string, how: How, io: Io): Promise<number> {
   const settings = await dispatchReady(io);
   if ("kind" in settings) {
     io.err(`agent-factory dispatch: ${settings.reason}\n`);
     return 1;
   }
-  return once ? onePass(project, dryRun, io, settings) : loopPasses(project, io, settings);
+  return how === "once" || how === "dry-run"
+    ? onePass(project, how === "dry-run", io, settings)
+    : loopPasses(project, how === "service", io, settings);
 }
 
-async function loopPasses(project: string, io: Io, settings: PassSettings): Promise<number> {
+const timer = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+async function loopPasses(project: string, service: boolean, io: Io, settings: PassSettings): Promise<number> {
+  const where = { home: settings.home, project };
   const ended = await orchestratorLoop({
-    home: settings.home,
-    project,
+    ...where,
     pollMinutes: settings.poll,
+    service,
     setup: () => checkedSetup(io.env, () => setupNow(project, false, io, settings)),
-    sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+    sleep: sleeper({ ...where, service, timer }),
     log: (line) => io.out(`${line}\n`),
     now: Date.now,
   });

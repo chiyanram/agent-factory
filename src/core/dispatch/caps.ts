@@ -330,8 +330,12 @@ function hhmm(at: number): string {
   return `${new Date(at).toISOString().slice(11, 16)} UTC`;
 }
 
-export function heldWords(stop: Extract<Stop, { kind: "stop" }>, project: string): string {
-  const again = `run \`agent-factory dispatch ${project}\` again`;
+export function againWords(project: string, service = false): string {
+  return service ? "the service tries again" : `run \`agent-factory dispatch ${project}\` again`;
+}
+
+export function heldWords(stop: Extract<Stop, { kind: "stop" }>, project: string, service = false): string {
+  const again = againWords(project, service);
   return stop.period === "day"
     ? `the project-day cap is reached: ${stop.why}; ${again} tomorrow`
     : `the window is full until ${hhmm(stop.until)}: ${stop.why}; ${again} then`;

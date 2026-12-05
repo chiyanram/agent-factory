@@ -17,6 +17,7 @@ import {
 } from "../src/core/dispatch/orchestrator-loop.js";
 import { STEPS_TODAY, type Steps } from "../src/core/dispatch/steps.js";
 import { lock } from "../src/core/dispatch/pass-lock.js";
+import { sleeper, wake, wakeFile, WAKE_STEP_MS, type Rest } from "../src/core/dispatch/wake.js";
 import type { TickSetup } from "../src/core/dispatch/tick.js";
 import { NO_SPEND } from "../src/core/dispatch/spend.js";
 import type { Call, Runner } from "../src/core/forge/api.js";
@@ -135,17 +136,11 @@ function writer(outcome: "done" | "asked", runs: string[]): Steps {
 }
 
 type Loop = { readonly slept: number[]; readonly lines: string[] };
+type Made = Loop & { readonly run: () => ReturnType<typeof orchestratorLoop> };
+type OnSleep = () => void | Promise<void>;
 
-function loopWith(
-  changes: () => Changes | "down",
-  steps: Steps = STEPS_TODAY,
-  over: Partial<TickSetup> = {},
-  gitHost: Forge = forge(changes),
-  onSleep: () => void = () => undefined,
-): Loop & { readonly run: () => ReturnType<typeof orchestratorLoop> } {
-  const slept: number[] = [];
-  const lines: string[] = [];
-  const setup: TickSetup = {
+function tickSetup(gitHost: Forge, steps: Steps, lines: string[], over: Partial<TickSetup>): TickSetup {
+  return {
     home,
     project: "ledger",
     gate: "forge-ci",
@@ -163,20 +158,68 @@ function loopWith(
     lanes: DEFAULT_LANES.map((l) => ({ name: l.name, approval: l.approval, lenses: l.lenses, designReview: false })),
     ...over,
   };
+}
+
+type Rests = (timer: (ms: number) => Promise<void>) => Rest;
+const PLAIN: Rests = (timer) => timer;
+const AS_THE_CLI: Rests = (timer) => sleeper({ home, project: "ledger", service: true, timer });
+
+function looping(
+  service: boolean,
+  onSleep: OnSleep,
+  setupOf: (lines: string[]) => () => TickSetup,
+  rests: Rests = PLAIN,
+): Made {
+  const slept: number[] = [];
+  const lines: string[] = [];
+  const setup = setupOf(lines);
+  const timer = async (ms: number): Promise<void> => {
+    slept.push(ms);
+    await onSleep();
+  };
   const run = () =>
     orchestratorLoop({
       home,
       project: "ledger",
       pollMinutes: 7,
-      setup: async () => ({ kind: "ok", value: setup }),
-      sleep: async (ms) => {
-        slept.push(ms);
-        onSleep();
-      },
+      service,
+      setup: async () => ({ kind: "ok", value: setup() }),
+      sleep: rests(timer),
       log: (l) => lines.push(l),
       now: () => Date.parse("2026-11-07T10:00:00Z"),
     });
   return { slept, lines, run };
+}
+
+function loopWith(
+  changes: () => Changes | "down",
+  steps: Steps = STEPS_TODAY,
+  over: Partial<TickSetup> = {},
+  gitHost: Forge = forge(changes),
+  onSleep: () => void = () => undefined,
+): Made {
+  return looping(false, onSleep, (lines) => {
+    const setup = tickSetup(gitHost, steps, lines, over);
+    return () => setup;
+  });
+}
+
+function serviceLoop(input: {
+  readonly gitHost: Forge;
+  readonly steps: Steps;
+  readonly onSleep: OnSleep;
+  readonly live: () => Partial<TickSetup>;
+  readonly rests?: Rests;
+}): Made {
+  return looping(
+    true,
+    input.onSleep,
+    (lines) => {
+      const setup = tickSetup(input.gitHost, input.steps, lines, {});
+      return () => ({ ...setup, ...input.live() });
+    },
+    input.rests,
+  );
 }
 
 describe("the orchestrator loop (#305)", () => {
@@ -360,6 +403,156 @@ describe("the orchestrator loop (#305)", () => {
     expect(await statusLine()).toBe(
       "no orchestrator loop running; a person runs `agent-factory dispatch ledger`; posted #12",
     );
+  });
+});
+
+const POLL = 7 * 60_000;
+const NOTHING_LIVE = (): Partial<TickSetup> => ({});
+const ENDED = `${MAX_FAILED_PASSES} passes in a row failed; the orchestrator loop ends`;
+
+const AGAIN_BY_HAND = "run `agent-factory dispatch ledger` again";
+const beforeFailures = (lines: readonly string[]): readonly string[] => lines.filter((l) => !l.startsWith("pass "));
+
+describe("the orchestrator loop as a service (#999)", () => {
+  it("with no ticket in flight it waits and runs a pass again, prints each line once, and starts and writes nothing (P8)", async () => {
+    let sleeps = 0;
+    let writes = 0;
+    const wrote = async (): Promise<{ readonly kind: "ok" }> => {
+      writes += 1;
+      return { kind: "ok" };
+    };
+    const changes = (): Changes | "down" => (sleeps >= 3 ? "down" : { team, open: [open()], merged: [] });
+    const runs: string[] = [];
+    let status = "";
+    const loop = serviceLoop({
+      gitHost: { ...forge(changes), addLabel: wrote, removeLabel: wrote, note: wrote },
+      steps: writer("done", runs),
+      onSleep: async () => {
+        sleeps += 1;
+        status = sleeps === 1 ? await statusLine() : status;
+      },
+      live: NOTHING_LIVE,
+    });
+    expect(await loop.run()).toEqual({ kind: "failed", reason: ENDED });
+    expect(loop.slept.slice(0, 3)).toEqual([POLL, POLL, POLL]);
+    expect(beforeFailures(loop.lines)).toEqual([
+      "PROJ-1: wait: the ticket has no START and no approval",
+      "no ticket is in flight; next pass in 7 min",
+    ]);
+    expect(runs).toEqual([]);
+    expect(writes).toBe(0);
+    expect(status).toContain("orchestrator last ran 5 min ago");
+    expect(status).not.toContain("LATE");
+  });
+
+  it("a ticket waiting on a person's answer moves on the pass after the answer appears, with no command typed", async () => {
+    await approved();
+    const runs: string[] = [];
+    let sleeps = 0;
+    const asked = { body: "[writer] OPEN: which port?", author: { name: "ram" }, at: "2026-11-07T09:30:00Z" };
+    const answer = { body: "8080", author: { name: "ram" }, at: "2026-11-07T09:50:00Z" };
+    const steps: Steps = {
+      ...STEPS_TODAY,
+      writer: {
+        kind: "available",
+        folder: noRunFolder,
+        run: async (input) => {
+          runs.push(input.ticket);
+          const outcome = runs.length === 1 ? ASKED : DONE;
+          return { kind: "ok", value: { head: H, ...outcome, patch: "p1", evidence: [], hung: false } };
+        },
+      },
+    };
+    const comments = (): OpenChange["comments"] => (runs.length === 0 ? [] : sleeps === 0 ? [asked] : [asked, answer]);
+    const changes = (): Changes | "down" =>
+      sleeps >= 2 ? "down" : { team, open: [open({ comments: comments() })], merged: [] };
+    const loop = serviceLoop({ gitHost: forge(changes), steps, onSleep: () => void (sleeps += 1), live: NOTHING_LIVE });
+    expect(await loop.run()).toEqual({ kind: "failed", reason: ENDED });
+    expect(runs).toEqual(["PROJ-1", "PROJ-1"]);
+    expect(loop.slept[0]).toBe(POLL);
+  });
+
+  it("a pass the project-day cap holds does not end it: the run starts on the first pass the cap allows", async () => {
+    await approved();
+    await spent("2026-11-07T09:00:00Z", 2, 10);
+    const runs: string[] = [];
+    let sleeps = 0;
+    const capped = { ...NO_CAPS, day: { usd: 1, tokens: "none" as const } };
+    const changes = (): Changes | "down" => (sleeps >= 3 ? "down" : { team, open: [open()], merged: [] });
+    const loop = serviceLoop({
+      gitHost: forge(changes),
+      steps: writer("done", runs),
+      onSleep: () => void (sleeps += 1),
+      live: () => ({ caps: sleeps >= 2 ? NO_CAPS : capped }),
+    });
+    expect(await loop.run()).toEqual({ kind: "failed", reason: ENDED });
+    expect(loop.slept.slice(0, 2)).toEqual([POLL, POLL]);
+    expect(runs).toEqual(["PROJ-1"]);
+    const held = loop.lines.filter((l) => l.includes("the project-day cap is reached"));
+    expect(held.map((l) => l.slice(0, l.indexOf(":")))).toEqual(["no new runs", "no run could start"]);
+    expect(held.every((l) => l.endsWith("; the service tries again tomorrow"))).toBe(true);
+    expect(loop.lines.some((l) => l.includes(AGAIN_BY_HAND))).toBe(false);
+    expect(loop.lines.filter((l) => l.startsWith("PROJ-1: writer"))).toHaveLength(1);
+  });
+
+  it("a pass outside the run hours does not end it: the run starts on the first pass inside them", async () => {
+    await approved();
+    const runs: string[] = [];
+    let sleeps = 0;
+    const night = { ...NO_CAPS, runHours: { from: 22, to: 6, text: "22-06" } };
+    const changes = (): Changes | "down" => (sleeps >= 3 ? "down" : { team, open: [open()], merged: [] });
+    const loop = serviceLoop({
+      gitHost: forge(changes),
+      steps: writer("done", runs),
+      onSleep: () => void (sleeps += 1),
+      live: () => ({ caps: sleeps >= 2 ? NO_CAPS : night }),
+    });
+    expect(await loop.run()).toEqual({ kind: "failed", reason: ENDED });
+    expect(loop.slept.slice(0, 2)).toEqual([POLL, POLL]);
+    expect(runs).toEqual(["PROJ-1"]);
+    const said = "no run could start: run hours are 22-06 UTC; the service tries again then";
+    expect(loop.lines.filter((l) => l === said)).toEqual([said]);
+    expect(loop.lines.some((l) => l.includes(AGAIN_BY_HAND))).toBe(false);
+  });
+
+  it("a step that is not set up does not end it, and a door's wake ends the wait at the next short step", async () => {
+    await approved();
+    let sleeps = 0;
+    const changes = (): Changes | "down" => (sleeps >= 1 ? "down" : { team, open: [open()], merged: [] });
+    const loop = serviceLoop({
+      gitHost: forge(changes),
+      steps: STEPS_TODAY,
+      onSleep: async () => {
+        sleeps += 1;
+        await wake({ home, project: "ledger" });
+      },
+      live: NOTHING_LIVE,
+      rests: AS_THE_CLI,
+    });
+    expect(await loop.run()).toEqual({ kind: "failed", reason: ENDED });
+    expect(loop.slept).toEqual([WAKE_STEP_MS, POLL, POLL]);
+    expect(
+      loop.lines.some((l) =>
+        /^no run could start: .* is not set up: .*; set it up, then the service tries again$/.test(l),
+      ),
+    ).toBe(true);
+    expect(existsSync(wakeFile(home, "ledger"))).toBe(false);
+  });
+
+  it("without the service a loop never reads the wake file, and removes one written during its last pass", async () => {
+    const none = (): Changes => ({ team, open: [], merged: [] });
+    const gitHost: Forge = {
+      ...forge(none),
+      changes: async () => {
+        await wake({ home, project: "ledger" });
+        return { kind: "ok", value: none() };
+      },
+    };
+    const loop = loopWith(none, STEPS_TODAY, {}, gitHost);
+    expect(await loop.run()).toMatchObject({ kind: "ok", value: { passes: 1 } });
+    expect(loop.slept).toEqual([]);
+    expect(loop.lines).toContain("no ticket is in flight; the orchestrator loop ends");
+    expect(existsSync(wakeFile(home, "ledger"))).toBe(false);
   });
 });
 

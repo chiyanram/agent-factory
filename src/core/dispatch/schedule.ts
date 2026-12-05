@@ -1,12 +1,13 @@
 // schedule — the brakes on new runs in a pass. No run starts while the project is at its day cap or its window share
 // (caps.ts): the pass holds every run, says why once in the log, and pings once per notice. No run starts outside the
-// project's run hours (hours.ts): the pass holds every run, and runHoursEnd tells the person when to run it again.
+// project's run hours (hours.ts): the pass holds every run, and runHoursEnd tells the person when to run it again. Under a
+// loop run as a service nobody runs it again: the words say the service tries again (againWords in caps.ts).
 
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { number } from "./pass-ticket.js";
 import { informed } from "./pings.js";
-import { heldWords, projectStop, type Stop } from "./caps.js";
+import { againWords, heldWords, projectStop, type Stop } from "./caps.js";
 import { openAt } from "./hours.js";
 import { settingName } from "../settings/machine.js";
 import { readSpends } from "./usage.js";
@@ -40,7 +41,7 @@ export async function paused(setup: TickSetup, runs: readonly Later[], ran: Ran[
   if (stop.kind === "go" || first === undefined) {
     return false;
   }
-  const why = heldWords(stop, setup.project);
+  const why = heldWords(stop, setup.project, setup.service);
   setup.log(`no new runs: ${why}`);
   await noticed(setup, stop, first);
   for (const { state, action } of runs) {
@@ -51,11 +52,11 @@ export async function paused(setup: TickSetup, runs: readonly Later[], ran: Ran[
 
 const OUTSIDE_HOURS = "held: outside";
 
-export function runHoursEnd(setup: Pick<TickSetup, "project" | "caps">, ran: readonly Ran[]): string {
+export function runHoursEnd(setup: Pick<TickSetup, "project" | "caps" | "service">, ran: readonly Ran[]): string {
   const hours = setup.caps.runHours;
   const held = ran.some((r) => r.result.kind === "unavailable" && r.result.reason.startsWith(OUTSIDE_HOURS));
   return held && hours !== "any"
-    ? `run hours are ${hours.text} UTC; run \`agent-factory dispatch ${setup.project}\` again then`
+    ? `run hours are ${hours.text} UTC; ${againWords(setup.project, setup.service)} then`
     : "none";
 }
 

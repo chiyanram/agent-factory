@@ -1,5 +1,6 @@
 // orchestrator-loop — the orchestrator loop (#305): a human's command starts it, and it
-// ends by itself. No cron and no launchd job; nothing runs when nothing is in flight.
+// ends by itself; nothing runs when nothing is in flight. Run as a service (`dispatch <project> --service`) it does
+// not end there: see "As a service" below.
 //
 // `agent-factory dispatch <project>` (no --once) runs one locked pass (tick.ts), then decides every ticket again, from
 // the same records and the same table the pass uses, and asks the table whether any ticket is in flight (inFlight in
@@ -38,6 +39,17 @@
 // recorded a hold or a blocker read the git host did not answer also waits the poll interval. The log says what the loop waits on:
 // "in flight: 4 (waiting on CI); next pass in 5 min", or "in flight: 4; next pass now".
 //
+// As a service. On a machine that works tickets all day, a loop that ended would wait for a person to type `dispatch`
+// after every step only a person can take: an answer on the git host, a blocker merged, a cap or the run hours
+// opening again, none of which passes a door that would start the loop. With `service` set the loop waits the poll
+// interval where it would have ended (no ticket in flight, or every run held back) and runs a pass again, so the
+// ticket moves on the first pass after the person acted. It listens; it starts nothing (P8): each pass still acts only
+// on tickets a person STARTed, and a pass with none in flight runs no step and writes nothing to the git host. A pass
+// does not print a line the pass before it printed (said-once.ts), so a quiet wait adds nothing to the log.
+// MAX_FAILED_PASSES failures in a row still end it, so a broken setup never spins (P7); whatever runs the service
+// starts it again after a wait. A door ends a wait early (wake.ts), but never a firm one: the wait after a failed pass
+// and the wait for the git host's rate limit.
+//
 // A pass reads the git host's changes once to act and once more to look (decideAll after tick). When the pass did
 // nothing (no forge action and no run started: every ticket waits or is held), nothing it did can have moved a
 // ticket, so the look reuses the first read instead of asking the git host again; the factory's login is read once a
@@ -54,9 +66,12 @@ import { inFlight, PARK_WAIT, type WaitKind } from "./table.js";
 import { turnDue } from "./turn-ping.js";
 import { decideAll, type Decided } from "./state.js";
 import { runHoursEnd } from "./schedule.js";
+import { againWords } from "./caps.js";
 import { lock, type Guard } from "./pass-lock.js";
 import { RUN_KINDS, tick, type Ran, type TickSetup } from "./tick.js";
 import { holder } from "../lock.js";
+import { saidOnce } from "./said-once.js";
+import { clearWake, type Rest } from "./wake.js";
 
 export const LOOP_GUARD: Guard = { file: LOOP_PID_FILE, what: "orchestrator loop" };
 export const MAX_FAILED_PASSES = 3;
@@ -65,8 +80,9 @@ export type LoopSetup = {
   readonly home: string;
   readonly project: string;
   readonly pollMinutes: number;
+  readonly service: boolean;
   readonly setup: () => Promise<Result<TickSetup>>;
-  readonly sleep: (ms: number) => Promise<void>;
+  readonly sleep: Rest;
   readonly log: (line: string) => void;
   readonly now: () => number;
 };
@@ -84,17 +100,19 @@ const STEP_NAMES: Readonly<Record<string, string>> = {
   verify: "the local verifier",
 };
 
-export function heldBack(setup: Pick<TickSetup, "project" | "caps">, ran: readonly Ran[]): readonly string[] {
+export function heldBack(
+  setup: Pick<TickSetup, "project" | "caps" | "service">,
+  ran: readonly Ran[],
+): readonly string[] {
   const runs = ran.filter((r) => RUN_KINDS.has(r.action.kind));
   if (runs.length === 0 || runs.some((r) => r.result.kind !== "unavailable")) {
     return [];
   }
   const closed = runHoursEnd(setup, ran);
-  return closed === "none" ? heldWhy(runs, setup.project) : [closed];
+  return closed === "none" ? heldWhy(runs, againWords(setup.project, setup.service)) : [closed];
 }
 
-function heldWhy(runs: readonly Ran[], project: string): readonly string[] {
-  const again = `run \`agent-factory dispatch ${project}\` again`;
+function heldWhy(runs: readonly Ran[], again: string): readonly string[] {
   const why = runs.map((r) => {
     const reason = r.result.kind === "unavailable" ? r.result.reason : "";
     const step = STEP_NAMES[r.action.kind] ?? r.action.kind;
@@ -250,7 +268,7 @@ type Count = {
   failed: ReadonlySet<string>;
 };
 
-type After = "end" | "failed" | { readonly wait: number };
+type After = "end" | "failed" | { readonly wait: number; readonly firm?: true };
 
 function next(loop: LoopSetup, count: Count, step: Result<Step>): After {
   count.passes += 1;
@@ -261,7 +279,11 @@ function next(loop: LoopSetup, count: Count, step: Result<Step>): After {
   count.failedActions ||= step.value.ran.some((r) => r.result.kind === "failed");
   const before = count.failed;
   count.failed = new Set(step.value.ran.map(failureOf).filter((f) => f !== "none"));
-  return afterPass(loop, count, step.value) === "end" ? "end" : paced(loop, step.value, pace(step.value.ran, before));
+  const after = afterPass(loop, count, step.value);
+  if (after === "idle") {
+    return { wait: loop.pollMinutes * 60_000 };
+  }
+  return after === "end" ? "end" : paced(loop, step.value, pace(step.value.ran, before));
 }
 
 export function parkedUntil(step: Pick<Step, "flying" | "waits">): number | "none" {
@@ -282,7 +304,7 @@ function paced(loop: LoopSetup, step: Step, how: Pace): After {
     loop.log(
       `in flight: ${step.flying.join(", ")}; the git host's rate limit lasts until ${until}; next pass in ${Math.ceil(wait / 60_000)} min, when the rate limit is over`,
     );
-    return { wait };
+    return { wait, firm: true };
   }
   const reset = parkedUntil(step);
   if (reset !== "none") {
@@ -306,7 +328,7 @@ function failedPass(loop: LoopSetup, count: Count, reason: string): After {
   const poll = loop.pollMinutes * 60_000;
   if (until === "none") {
     loop.log(`pass ${count.passes} failed: ${reason}`);
-    return count.failedInRow >= MAX_FAILED_PASSES ? "failed" : { wait: poll };
+    return count.failedInRow >= MAX_FAILED_PASSES ? "failed" : { wait: poll, firm: true };
   }
   loop.log(
     `pass ${count.passes} failed: ${reason}; the git host's rate limit lasts until ${new Date(until).toISOString()}`,
@@ -316,26 +338,60 @@ function failedPass(loop: LoopSetup, count: Count, reason: string): After {
   }
   const wait = Math.max(poll, until - loop.now());
   loop.log(`next pass in ${Math.ceil(wait / 60_000)} min, when the rate limit is over`);
-  return { wait };
+  return { wait, firm: true };
 }
 
-function afterPass(loop: LoopSetup, count: Count, step: Step): "end" | "wait" {
+function nothingInFlight(loop: LoopSetup): "end" | "idle" {
+  if (loop.service) {
+    loop.log(`no ticket is in flight; next pass in ${loop.pollMinutes} min`);
+    return "idle";
+  }
+  loop.log("no ticket is in flight; the orchestrator loop ends");
+  return "end";
+}
+
+function nothingStarted(loop: LoopSetup, why: string): "end" | "wait" {
+  if (loop.service) {
+    loop.log(`no run could start: ${why}`);
+    return "wait";
+  }
+  loop.log(`no run could start; the orchestrator loop ends: ${why}`);
+  return "end";
+}
+
+function afterPass(loop: LoopSetup, count: Count, step: Step): "end" | "wait" | "idle" {
   if (step.flying.length === 0) {
-    loop.log("no ticket is in flight; the orchestrator loop ends");
-    return "end";
+    count.held = [];
+    return nothingInFlight(loop);
   }
   count.held = heldBack(step.setup, step.ran);
-  if (count.held.length > 0) {
-    loop.log(`no run could start; the orchestrator loop ends: ${count.held.join("; and ")}`);
-    return "end";
-  }
-  return "wait";
+  return count.held.length === 0 ? "wait" : nothingStarted(loop, count.held.join("; and "));
 }
 
-async function passes(loop: LoopSetup): Promise<Result<LoopEnd>> {
+function quiet(loop: LoopSetup, said: ReturnType<typeof saidOnce>): LoopSetup {
+  if (!loop.service) {
+    return loop;
+  }
+  return {
+    ...loop,
+    log: said.through(loop.log),
+    setup: async () => {
+      const made = await loop.setup();
+      return made.kind === "ok"
+        ? { kind: "ok", value: { ...made.value, service: true, log: said.through(made.value.log) } }
+        : made;
+    },
+  };
+}
+
+async function passes(given: LoopSetup): Promise<Result<LoopEnd>> {
+  const said = saidOnce();
+  const loop = quiet(given, said);
   const count: Count = { passes: 0, failedInRow: 0, failedActions: false, held: [], failed: new Set() };
   for (;;) {
+    await clearWake(loop);
     const after = next(loop, count, await passAndLook(loop));
+    said.settle();
     if (after === "failed") {
       return { kind: "failed", reason: `${MAX_FAILED_PASSES} passes in a row failed; the orchestrator loop ends` };
     }
@@ -343,7 +399,7 @@ async function passes(loop: LoopSetup): Promise<Result<LoopEnd>> {
       return { kind: "ok", value: { passes: count.passes, failedActions: count.failedActions, held: count.held } };
     }
     if (after.wait > 0) {
-      await loop.sleep(after.wait);
+      await loop.sleep(after.wait, after.firm === true);
     }
   }
 }
@@ -361,6 +417,7 @@ export async function orchestratorLoop(loop: LoopSetup): Promise<Result<LoopEnd>
     await endRecord(loop, ended);
     return ended;
   } finally {
+    await clearWake(loop);
     await held.release();
   }
 }
