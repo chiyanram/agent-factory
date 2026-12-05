@@ -30,6 +30,7 @@ import { openAgentCli, type AgentCli } from "./core/agent/index.js";
 import { installCoordinator } from "./coordinator-cli.js";
 import { setupDoorDiscord } from "./door-cli.js";
 import { factoryHome, type Io, packageDir, placesOf, resolvedRun, version } from "./cli-common.js";
+import { serviceCommand, serviceLines } from "./service-cli.js";
 
 type AppTokenArgs = {
   readonly positionals: readonly string[];
@@ -142,7 +143,12 @@ export async function setupStatus({ store, io }: { readonly store: TokenStore; r
   const token = tokenLine(await claudeTokenStatus({ store, now: new Date() }));
   const copilot = copilotLines(await tokenStatus({ store, runner: "copilot", now: new Date() }));
   const seat = await seatLine(io);
-  io.out([...boxLines, token.line, seat, ...copilot.lines, ...(await latestLines(io))].map((l) => `${l}\n`).join(""));
+  const services = await serviceLines(io, userHome(io));
+  io.out(
+    [...boxLines, token.line, seat, ...copilot.lines, ...services, ...(await latestLines(io))]
+      .map((l) => `${l}\n`)
+      .join(""),
+  );
   return [box.kind === "chosen", srt.ok, token.ok, copilot.ok].every(Boolean) ? 0 : 1;
 }
 
@@ -304,13 +310,20 @@ const SETUP: readonly SetupStep[] = [
   { name: "status", run: setupStatus },
 ];
 
-export async function setupCommand({ positionals, seat, io }: SetupArgs): Promise<number> {
+function ownStep(positionals: readonly string[], io: Io): (() => Promise<number>) | undefined {
   const own: Readonly<Record<string, () => Promise<number>>> = {
     coordinator: () => setupCoordinator({ io }),
     "door-discord": () => setupDoorDiscord(io),
   };
   const name = positionals[0] ?? "";
-  const run = positionals.length === 1 && Object.hasOwn(own, name) ? own[name] : undefined;
+  if (name === "service") {
+    return () => serviceCommand({ positionals, io, userHome: userHome(io) });
+  }
+  return positionals.length === 1 && Object.hasOwn(own, name) ? own[name] : undefined;
+}
+
+export async function setupCommand({ positionals, seat, io }: SetupArgs): Promise<number> {
+  const run = ownStep(positionals, io);
   return run === undefined ? setupStep({ positionals, seat, io }) : run();
 }
 
@@ -326,7 +339,7 @@ async function setupStep({
   const step = SETUP.find((s) => s.name === positionals[0] && seatFits(s.name, seat));
   if (step === undefined) {
     io.err(
-      "usage: agent-factory setup claude [--seat coordinator] | copilot [YYYY-MM-DD] | discord | door-discord | status | coordinator\n",
+      "usage: agent-factory setup claude [--seat coordinator] | copilot [YYYY-MM-DD] | discord | door-discord | status | coordinator | service <project> [remove]\n",
     );
     return 64;
   }

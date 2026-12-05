@@ -66,6 +66,9 @@ export const HELP_COMMANDS = `  poll                         one line of facts p
                                valid, and the coordinator seat's own token for this OS user
   setup coordinator            write the coordinator's settings (its wall, read-only) and instructions into
                                <home>/coordinator
+  setup service <project> [remove]
+                               install the project's orchestrator loop as a service of this user (systemd on
+                               Linux, launchd on macOS), so it is back after a reboot; remove stops and removes it
   coordinator [<project>] [copilot]
                                start the coordinator's session there, with only those settings (#106), for the
                                project named, else the one in <home>/projects: its commands act on it when they name
