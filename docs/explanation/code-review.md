@@ -11,7 +11,7 @@ command is `agent-factory review` ([CLI](../reference/cli.md#commands)); the rou
                  test checks S1–S4  defects; posts them                                 never "approve" from the AI
 ```
 
-The automated review is a filter in front of the human, not a replacement. It never approves, never undrafts, and zero
+The automated review is a filter in front of the human, not a replacement. It never approves, never merges, and zero
 findings is not a pass. A human reviews the design and the intent of each change and merges it.
 
 ## One round

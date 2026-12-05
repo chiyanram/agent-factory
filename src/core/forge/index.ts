@@ -106,7 +106,7 @@ function dryRun(forge: Forge, log: (line: string) => void): Forge {
     ),
     status: async (i) => (log(`DRY RUN: status ${i.context} ${i.state} at ${i.sha.slice(0, 8)}`), { kind: "ok" }),
     openChange: async (i) => (
-      log(`DRY RUN: open a draft change from ${i.branch} into ${i.base}`),
+      log(`DRY RUN: open a change from ${i.branch} into ${i.base}`),
       { kind: "failed", reason: "a dry run opens no change" }
     ),
     lineFinding: async (i) => (

@@ -1,6 +1,6 @@
 // host-post — the host's push and post once a writer run ends (ADR-0012 S3, S13). On an open change it pushes on top
 // (finish.ts) and shows the run's PR body, or a cleanup run's deferred items, on the change; on a first run it pushes,
-// opens the draft change, claims it and keeps the PR body under the change's records. A run that added no
+// opens the change ready, claims it and keeps the PR body under the change's records. A run that added no
 // commit pushes nothing. It also turns what the run ended with into what the step hands the dispatcher (outOf), and
 // hands a task the host cannot read to a person on the open change (handOver).
 

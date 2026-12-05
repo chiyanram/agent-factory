@@ -10,6 +10,8 @@ one door seam, which takes `by` and `via` only from a person the door's own chec
 S3's rows for red CI and a merge conflict are amended by [ADR-0024](0024-ci-red-and-merge-conflicts.md): the factory
 never re-runs a red check and keeps no flaky list, only a person quarantines a job, and a merge conflict is a merge
 run, never a rebase.
+S4 and S10 are amended by [ADR-0028](0028-the-factory-opens-its-change-ready.md): the factory opens its change ready,
+not as a draft, and only a human merges.
 
 Revised 2026-11-06 by the review of this ADR on map #30 ([issues 1–11](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6682341406), with the
 [factory comparison](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6682831580)). The rows below are the revised decisions; each names the review issue that changed it.

@@ -505,7 +505,7 @@ describe("decide: one row each", () => {
     });
   });
 
-  it("the gate green pings the human once, then waits: never undrafts", () => {
+  it("the gate green pings the human once, then waits: never merges", () => {
     expect(decide(state())).toEqual({ kind: "ping", head: H });
     expect(decide(state({ runs: wrote({ ...reviewed(0), pingedAt: H }) }))).toMatchObject({
       kind: "wait",

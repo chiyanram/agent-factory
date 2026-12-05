@@ -458,7 +458,7 @@ export function gitlab(client: Client, project: string): Forge {
         const value = {
           source_branch: request.branch,
           target_branch: request.base,
-          title: `Draft: ${words.title}`,
+          title: words.title,
           description: words.body,
         };
         const answer = await rest(client, {

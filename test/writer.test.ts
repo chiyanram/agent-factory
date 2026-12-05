@@ -363,7 +363,7 @@ function valueOf<T>(out: Result<T>): T {
 }
 
 describe("the writer step: a ticket's first run (#113)", () => {
-  it("runs the writer in a box on a clone of main, then pushes factory/PROJ-1, opens the draft change and claims it", async () => {
+  it("runs the writer in a box on a clone of main, then pushes factory/PROJ-1, opens the change and claims it", async () => {
     const fake = fakeBox({ runs: [{ kind: "exited", code: 0, stdout: "", stderr: "" }] });
     const told = forge();
     const pushes: { lease: string; branch: string }[] = [];

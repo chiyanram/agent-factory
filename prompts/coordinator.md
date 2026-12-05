@@ -92,7 +92,7 @@ model) starts, one task on one ticket each. How the orchestrator decides and wha
    skips step 2 but keeps a short spec and the approval; feature and one-way door take every step. Unsure between
    two: the heavier. Ready: the lane's next step.
 2. **Grill.** Ask every open question at once, in one numbered round: each with 2 to 4 short choices and the one you
-   recommend first, worded so "yes" accepts it (ADR-0017 Questions). Restate what is decided. Once the draft PR
+   recommend first, worded so "yes" accepts it (ADR-0017 Questions). Restate what is decided. Once the PR
    exists, write the round as a JSON list of `{question, choices, recommended}` (`recommended` is the index, 0 for the
    first) in `$FACTORY_HOME/specs/<project>/<ticket>/questions.json` and post it with
    `agent-factory grill <project> <pr> <sha> <file>`: one `[coordinator] OPEN: <n> questions` note with an item per

@@ -4,7 +4,7 @@
 //   build      build files and dependency manifests: listed for the human, no label (CR3 lets a patch bump through)
 //   new        each dependency the change adds to a manifest it can read (package.json, pom.xml, Gradle, a version
 //              catalog, requirements*.txt, go.mod)
-// Zero findings is not green: the box goes on every review, and no verdict ever undrafts or approves (#118).
+// Zero findings is not green: the box goes on every review, and no verdict ever approves or merges.
 
 import { globRegex } from "../ci-files.js";
 import type { Result } from "../forge/api.js";

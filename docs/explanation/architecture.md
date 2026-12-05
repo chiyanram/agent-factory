@@ -6,7 +6,7 @@ This page says what agent-factory is, how a ticket goes through it, and its part
 
 ## 1. What it is
 
-agent-factory is a software factory. Its engine takes a ticket a human started, and turns it into a draft PR, safely and
+agent-factory is a software factory. Its engine takes a ticket a human started, and turns it into a PR, safely and
 with no one watching. A human then merges it.
 
 - **It runs alone.** With no plugin installed, it uses its own small built-in process and review rules.
@@ -41,7 +41,7 @@ human START ──▶ coordinator: research, ask, spec (+ design)           the 
               human approval  ─────────────────────────────────────── (bug, feature, one-way door; tiny needs START only)
                    ▼
               test-first (bug lane) ──▶ implementer                    each a fresh run on a runner
-                   ▼                       │ first finish: the host pushes and opens the draft PR
+                   ▼                       │ first finish: the host pushes and opens the PR, ready
               ready check: every evidence row re-run · every AC has a row · test checks S1-S4 · lane from the real diff
                    ▼
               automated review: finder per lens ──▶ verify pass ──▶ act_on? back to the implementer (3 rounds max)

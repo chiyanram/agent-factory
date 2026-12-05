@@ -74,7 +74,7 @@ Two rules follow from this:
   A test-first run's settings also hold a hook that refuses an edit outside the project's test files, and the host
   blocks a run whose commits touch one. Claude Code keeps deny rules and hooks even with skip-all; the runner is the
   wall, the lists are the second line.
-- **Enforced: zero findings is never green.** Only a human undrafts. Every PR gets a script-made status list of
+- **Enforced: zero findings is never green.** Only a human merges. Every PR gets a script-made status list of
   protected files and new dependencies ([Q5b](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6681168344), #118).
 - **Code goes to an implementer, always.** The coordinator never edits code: its edit-scope hook refuses every Edit or
   Write outside the spec drafts, and its settings deny `WebFetch` and `WebSearch`, so outside context comes only

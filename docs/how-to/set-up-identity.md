@@ -73,7 +73,7 @@ so start the coordinator only with `agent-factory coordinator`. The key itself s
 
 - Every agent post starts with its role's prefix: `[coordinator]`, `[writer]` (the implementer) or `[reviewer]` (the
   automated review).
-- A ticket's first implementer run opens its change: after the first push of `factory/<ticket>`, the host opens a draft
+- A ticket's first implementer run opens its change: after the first push of `factory/<ticket>`, the host opens a ready
   change onto the default branch, as the project's identity. Its title is the spec's title and its body names the
   ticket; the spec's text stays local. A change already open from that branch is reused, never doubled; two are left
   to you ([#164](https://github.com/chiyanram/agent-factory/issues/164)). The implementer step (#113) does this on a first run that

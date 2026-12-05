@@ -383,14 +383,14 @@ describe("openChange (#164)", () => {
     target_project_id: target,
   });
 
-  it("opens a draft merge request when none is open from the branch", async () => {
+  it("opens a ready merge request when none is open from the branch", async () => {
     const f = fake("gitlab", [ok([]), { status: 201, body: { iid: 81 } }]);
     expect(await gitlab(f.client, project).openChange(request)).toEqual({ kind: "ok", value: 81 });
     expect(f.calls[0]?.args[2]).toBe(`${base}/merge_requests?state=opened&source_branch=factory%2FT-7&per_page=100`);
     expect(JSON.parse(f.calls[1]?.stdin ?? "")).toEqual({
       source_branch: "factory/T-7",
       target_branch: "main",
-      title: "Draft: \\/merge the ledger row",
+      title: "\\/merge the ledger row",
       description: "[coordinator] T-7",
     });
   });
