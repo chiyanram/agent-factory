@@ -19,6 +19,7 @@ import { issueStore, openOnce, specStoreKind, specStoreOf } from "../src/core/sp
 import type { Result } from "../src/core/forge/api.js";
 import { tempDir } from "./temp.js";
 import { fakeToken } from "./planted.js";
+import { laneSections } from "./spec-facts.js";
 
 const GOOD = [
   "# PROJ-123: renewals refuse a reserved loan",
@@ -36,10 +37,7 @@ const GOOD = [
   "",
   "none",
   "",
-  "## Lane",
-  "",
-  "bug",
-  "",
+  laneSections("bug"),
 ].join("\n");
 
 function spec(text: string): Spec {
@@ -48,6 +46,12 @@ function spec(text: string): Spec {
     throw new Error(`expected a valid spec: ${checked.problems.join("; ")}`);
   }
   return checked.spec;
+}
+
+function invalid(text: string): string {
+  const r = checkSpec(text);
+  expect(r.kind).toBe("invalid");
+  return r.kind === "invalid" ? r.problems.join("\n") : "";
 }
 
 describe("checkSpec", () => {
@@ -76,12 +80,36 @@ describe("checkSpec", () => {
     }
   });
 
-  it("refuses an unknown lane", () => {
-    expect(checkSpec(GOOD.replace("\nbug\n", "\nchore\n")).kind).toBe("invalid");
+  it("computes the lane from the facts, with the fact that set it (#945)", () => {
+    expect(spec(GOOD)).toMatchObject({
+      lane: "bug",
+      laneWhy: 'something is broken today ("yes" (the operator, round 1))',
+    });
   });
 
-  it("takes a one-way door lane and a design link", () => {
-    const s = spec(GOOD.replace("\nbug\n", "\none-way door\n").replace("\nnone\n", "\nhttps://example.test/adr/12\n"));
+  it("refuses a spec with no ## Facts, one with a ## Lane, and one with no Planned files (#945)", () => {
+    const noFacts = GOOD.replace(/## Facts[\s\S]*?(?=## Planned files)/, "");
+    expect(invalid(noFacts)).toContain("missing a '## Facts' section");
+    expect(invalid(`${GOOD}\n## Lane\n\nbug\n`)).toContain("the '## Lane' section is gone");
+    expect(invalid(GOOD.replace("## Planned files\n\n- src/a.ts\n", ""))).toContain("missing a '## Planned files'");
+  });
+
+  it("refuses a fact with no evidence and a code fact the Planned files contradict (#945)", () => {
+    expect(invalid(GOOD.replace(/- stored-data: no — .*/, "- stored-data: no"))).toContain(
+      "the fact stored-data has no evidence",
+    );
+    expect(invalid(GOOD.replace("- modules: 1", "- modules: 3"))).toContain(
+      "the fact modules says 3, but the Planned files have 1 distinct parent folder",
+    );
+  });
+
+  it("takes a one-way door fact and a design link", () => {
+    const s = spec(
+      GOOD.replace(/- stored-data: no — .*/, '- stored-data: yes — "old rows change" (the operator, round 1)').replace(
+        "\nnone\n",
+        "\nhttps://example.test/adr/12\n",
+      ),
+    );
     expect(s.lane).toBe("one-way door");
     expect(s.design).toBe("https://example.test/adr/12");
   });
@@ -122,12 +150,6 @@ describe("checkSpec: Blocked by (#494)", () => {
 });
 
 describe("checkSpec refuses what the human could not see or the template does not say", () => {
-  const invalid = (text: string): string => {
-    const r = checkSpec(text);
-    expect(r.kind).toBe("invalid");
-    return r.kind === "invalid" ? r.problems.join("\n") : "";
-  };
-
   it("refuses characters that do not show: tag characters, bidi overrides, zero-width, a byte-order mark", () => {
     const hide = (s: string): string => Array.from(s, (c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join("");
     for (const text of [
@@ -152,13 +174,13 @@ describe("checkSpec refuses what the human could not see or the template does no
     expect(invalid(commented)).toContain("Acceptance criteria");
   });
 
-  it("keeps the visible lane when a comment holds another", () => {
-    const s = spec(GOOD.replace("\nbug\n", "\none-way door\n<!--\n## Lane\ntiny\n-->\n"));
-    expect(s.lane).toBe("one-way door");
+  it("reads no fact hidden in an HTML comment", () => {
+    const s = spec(GOOD.replace("## Facts\n", "## Facts\n<!--\n- new-behaviour: yes — src/a.ts\n-->\n"));
+    expect(s.lane).toBe("bug");
   });
 
   it("refuses a section that appears twice", () => {
-    expect(invalid(`${GOOD}\n## Lane\n\ntiny\n`)).toContain("more than once");
+    expect(invalid(`${GOOD}\n## Intent\n\nagain\n`)).toContain("more than once");
   });
 
   it("takes the title from line 1 only, never from a heading in a code block", () => {

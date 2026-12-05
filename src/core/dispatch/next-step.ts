@@ -58,7 +58,7 @@ const WAIT_STEPS: { readonly [K in WaitKind]: NextStep } = {
     who: "person",
     does: "writes the spec with the coordinator, checks it with agent-factory spec <project> <ticket>, then starts its design review: agent-factory dispatch <project>",
   },
-  "lane-raised": { who: "person", does: "raises the spec's ## Lane with the coordinator, then approves it" },
+  "lane-raised": { who: "person", does: "corrects the spec's facts with the coordinator, then approves it" },
   "lane-check-failed": {
     who: "person",
     does: "reads why the lane check failed, fixes the spec's planned files or the lanes, then the design review runs",

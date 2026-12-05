@@ -17,5 +17,5 @@ export function heavier(a: Lane, b: Lane): Lane {
 }
 
 export function raisedWhy(raise: { readonly from: Lane; readonly to: Lane; readonly why: string }): string {
-  return `the lane is raised from ${raise.from} to ${raise.to} (${raise.why}): the coordinator raises the spec's lane, and a human approves it`;
+  return `the lane is raised from ${raise.from} to ${raise.to} (${raise.why}): the coordinator corrects the spec's facts, and a human approves it`;
 }

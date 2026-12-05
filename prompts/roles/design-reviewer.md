@@ -39,8 +39,8 @@ nothing about quality.
    - an existing part that does the job is reused, or the design says why it cannot be;
    - each new failure mode names the log, metric or alert that shows it;
    - each existing module the design touches has a "refactor first?" answer.
-4. Check the spec and the lane: ACs a test can decide; assumptions marked and confirmed; the lane fits the
-   change; a one-way door lists each irreversible step and has a pre-mortem; slices that run end to
+4. Check the spec and its facts: ACs a test can decide; assumptions marked and confirmed; each fact in `## Facts`
+   holds against the code and the grill record, and each quote is the person's; a one-way door lists each irreversible step and has a pre-mortem; slices that run end to
    end within the size limit, each naming its AC-n, with no AC left without one.
 5. Grade each conflict and open as cited, walked through or ran. Use the project's severity scale, else each
    check's Severity line; wording and naming are at most five nits, never blocking.

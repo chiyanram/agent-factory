@@ -1,6 +1,8 @@
 // spec — where a ticket's spec lives, what it must hold, and its hash (#127; ADR-0012 S1).
 //
-// The spec is the writer's contract: the intent, the acceptance criteria, the design link and the lane. Where it lives
+// The spec is the writer's contract: the intent, the acceptance criteria, the design, the change's facts and its
+// Planned files. The lane is never written: the engine computes it from the "## Facts" section (facts.ts), and a spec
+// that still has a "## Lane" section is refused. Where it lives
 // is set per project ([review 3 on map #30]):
 //   local  <home>/specs/<project>/<ticket>/spec.md, the default at work: nothing goes to git, Confluence or Jira
 //   issue  the GitHub or GitLab issue body, for personal projects; read through the forge seam (#102)
@@ -23,7 +25,8 @@
 import { createHash } from "node:crypto";
 import { access, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { LANES, type Lane } from "./lane-order.js";
+import { checkFacts, factsLane, type Facts } from "./facts.js";
+import type { Lane } from "./lane-order.js";
 import { cleanField } from "./post.js";
 import { scrubSecrets } from "./scrub.js";
 
@@ -35,6 +38,8 @@ export type Spec = {
   readonly criteria: readonly string[];
   readonly design: string;
   readonly lane: Lane;
+  readonly laneWhy: string;
+  readonly facts: Facts;
   readonly planned: readonly string[];
   readonly blockedBy: readonly string[];
   readonly text: string;
@@ -84,9 +89,17 @@ export function template(ticket: string): string {
     "",
     "<the design: its shape, parts, contracts and data; none only in the tiny and bug lanes>",
     "",
-    "## Lane",
+    "## Facts",
     "",
-    "feature",
+    "- door-path: <yes|no> — <the Planned file under lanes.oneWayDoor, or none>",
+    "- docs-only: <yes|no> — <the Planned files>",
+    "- modules: <the number of distinct parent folders of the Planned files> — <the folders>",
+    '- stored-data: <yes|no> — <"the person\'s answer" (who, round n)>',
+    '- public-contract: <yes|no> — <"the person\'s answer" (who, round n)>',
+    '- deploy-step: <yes|no> — <"the person\'s answer" (who, round n)>',
+    '- new-behaviour: <yes|no> — <"the person\'s answer" (who, round n)>',
+    '- defect: <yes|no> — <"the person\'s answer" (who, round n)>',
+    "- open-questions: <the number of questions in grill round 1> — grill round 1",
     "",
     "## Planned files",
     "",
@@ -199,7 +212,8 @@ type Fields = {
   readonly intent: string;
   readonly criteria: readonly string[];
   readonly design: string;
-  readonly lane: string;
+  readonly facts: string;
+  readonly lane: boolean;
   readonly planned: readonly string[];
   readonly blocked: readonly BlockedLine[];
 };
@@ -243,7 +257,8 @@ function fields(p: Parsed): Fields {
     intent: at("intent"),
     criteria: numbered(at("acceptance criteria")),
     design: at("design"),
-    lane: at("lane").toLowerCase(),
+    facts: at("facts"),
+    lane: p.sections.has("lane"),
     planned: plannedOf(at("planned files")),
     blocked: blockedOf(at("blocked by")),
   };
@@ -257,9 +272,8 @@ function templateProblems(f: Fields, duplicates: readonly string[]): readonly st
       ? []
       : ["missing an '## Acceptance criteria' section with at least one real numbered criterion"]),
     ...(real(f.design) ? [] : ["missing a '## Design' section: the design, or 'none' in the tiny and bug lanes"]),
-    ...((LANES as readonly string[]).includes(f.lane)
-      ? []
-      : [`missing a '## Lane' section: one of ${LANES.join(", ")}`]),
+    ...(f.lane ? ["the '## Lane' section is gone: the engine computes the lane from '## Facts'; delete it"] : []),
+    ...(f.planned.length > 0 ? [] : ["missing a '## Planned files' section with at least one path"]),
     ...duplicates.map((d) => `the '## ${d}' section appears more than once`),
     ...f.blocked.flatMap((b) =>
       b.kind === "bad"
@@ -313,12 +327,22 @@ export function postableSpec(text: string): readonly string[] {
   ];
 }
 
+function lanedBy(facts: Facts): { readonly lane: Lane; readonly laneWhy: string } {
+  const by = factsLane(facts);
+  return { lane: by.lane, laneWhy: by.why };
+}
+
 export function checkSpec(raw: string): SpecCheck {
   const text = normalise(raw);
   const parsed = parse(text);
   const f = fields(parsed);
-  const problems = [...hiddenProblems(text), ...templateProblems(f, parsed.duplicates)];
-  return problems.length > 0
+  const facts = checkFacts(f.facts, f.planned);
+  const problems = [
+    ...hiddenProblems(text),
+    ...templateProblems(f, parsed.duplicates),
+    ...(facts.kind === "invalid" ? facts.problems : []),
+  ];
+  return problems.length > 0 || facts.kind === "invalid"
     ? { kind: "invalid", problems }
     : {
         kind: "ok",
@@ -327,7 +351,8 @@ export function checkSpec(raw: string): SpecCheck {
           intent: f.intent,
           criteria: f.criteria,
           design: f.design,
-          lane: f.lane as Lane,
+          ...lanedBy(facts.facts),
+          facts: facts.facts,
           planned: f.planned,
           blockedBy: [...new Set(f.blocked.flatMap((b) => (b.kind === "ticket" ? [b.ticket] : [])))],
           text,

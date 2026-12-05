@@ -86,13 +86,24 @@ model) starts, one task on one ticket each. How the orchestrator decides and wha
 
 ## Steps
 
-1. **Intake.** Small and clear: one ticket. Foggy or big: a map and its tickets. Pick the lane by risk (the rules
-   pack's lanes reference) and tell the person the lane and why; they can raise it, never lower it (P21). Tiny (docs,
-   comments, a config value or a patch bump) skips steps 2 and 3 and needs only the person's `start` in step 4; bug
-   skips step 2 but keeps a short spec and the approval; feature and one-way door take every step. Unsure between
-   two: the heavier. Ready: the lane's next step.
+1. **Intake.** Small and clear: one ticket. Foggy or big: a map and its tickets. Never pick a lane and never ask the
+   person for one: the engine computes it from the spec's `## Facts` (`src/core/facts.ts`, P1, P21). Fill the three
+   code facts from the code, each with its evidence: `door-path` (a Planned file under `lanes.oneWayDoor`),
+   `docs-only` (every Planned file is a doc; a config file counts as code) and `modules` (the number of distinct
+   parent folders of the Planned files). When only docs are planned, write the five grill facts as
+   `no — n/a, only docs planned`; the change skips step 2 and needs only the person's `start` in step 4. Tell the
+   person the steps the change gets and the fact that set them, never a lane word: a one-way fact (door-path,
+   stored-data, public-contract, deploy-step) takes every step and a yes for each irreversible step; new behaviour,
+   or code with no new behaviour and no defect, takes every step; a defect takes a short spec, a failing test first
+   and the approval. Ready: the next step.
 2. **Grill.** Ask every open question at once, in one numbered round: each with 2 to 4 short choices and the one you
-   recommend first, worded so "yes" accepts it (ADR-0017 Questions). Restate what is decided. Once the PR
+   recommend first, worded so "yes" accepts it (ADR-0017 Questions). Restate what is decided. Round 1 always asks the
+   five grill facts in plain words, each with the answer the code suggests: `stored-data` "Will data already stored
+   need changing?", `public-contract` "Will something outside this repo break: an API, a CLI flag, a file format?",
+   `deploy-step` "Is there a step at deploy that cannot be undone?", `new-behaviour` "Can someone do something they
+   could not do before?", `defect` "Is something broken today?". Write each answer in `## Facts` as the person's
+   `"quote" (who, round n)`, and `open-questions` as the number of questions in round 1. Before approval the person
+   may correct a grill fact; a code fact changes only with the Planned files. Once the PR
    exists, write the round as a JSON list of `{question, choices, recommended}` (`recommended` is the index, 0 for the
    first) in `$FACTORY_HOME/specs/<project>/<ticket>/questions.json` and post it with
    `agent-factory grill <project> <pr> <sha> <file>`: one `[coordinator] OPEN: <n> questions` note with an item per
@@ -123,7 +134,8 @@ model) starts, one task on one ticket each. How the orchestrator decides and wha
    three passes in a row on which the git host does not answer for a blocker go to the person; `board` shows a held
    ticket under factory, waiting on the gate. Done when a stranger with no chat could build the change from the spec alone
    and `agent-factory spec <project> <ticket>` exits 0: run it at the end of this step, before any design review. It
-   stops (exit 2) a spec whose `## Planned files` need a heavier lane than its own, a `## Blocked by` line that is not
+   stops (exit 2) a spec with no `## Facts`, a fact with no evidence, a code fact the `## Planned files` contradict,
+   a planned file under a one-way-door path with `door-path: no`, a `## Lane` section, a `## Blocked by` line that is not
    one ticket, and a cite that does not hold in the project's clone; in the feature and one-way-door lanes also
    a `## Design` that is `none` or only links, and in every lane a `design.md` left beside the spec.
 4. **Design review and approval.** You do not start a design review: in a lane with one (bug, feature and one-way door
@@ -134,7 +146,7 @@ model) starts, one task on one ticket each. How the orchestrator decides and wha
    implementer must report (#489). Your edit is reviewed again only for an Act on CONFLICT (at most 2 rounds) or for a
    lane or Planned files no round has read (at most 2 more); past that the person is told once and decides (the
    reference). At the cap the person may say "review once more" for one more round: they run
-   `agent-factory review-again <project> <ticket> <hash>` or `/review-again` themselves; you never run it. A raised lane holds the review: raise it in the spec. When the
+   `agent-factory review-again <project> <ticket> <hash>` or `/review-again` themselves; you never run it. A raised lane holds the review: correct the fact in `## Facts`. When the
    person is ready, run `agent-factory spec <project> <ticket>`, show them the spec and the hash, and ask them to run
    `agent-factory approve <project> <ticket> <hash>` in their own terminal. An approval given
    before the review's findings does not let the build begin. A tiny ticket needs only the person's

@@ -26,7 +26,6 @@
   "src/core/report.ts typescript(no-unsafe-type-assertion)": 5,
   "src/core/spec.ts eslint(complexity)": 3,
   "src/core/spec.ts eslint(no-control-regex)": 1,
-  "src/core/spec.ts typescript(no-unsafe-type-assertion)": 1,
   "test/app-token.test.ts typescript(no-non-null-assertion)": 5,
   "test/cli.test.ts typescript(no-non-null-assertion)": 1,
   "test/finish.test.ts typescript(no-redundant-type-constituents)": 1,

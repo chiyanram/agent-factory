@@ -32,8 +32,10 @@ import { specHash } from "../src/core/spec.js";
 import { issueStore } from "../src/core/spec-store.js";
 import { tempDir } from "./temp.js";
 import { noRunFolder } from "./run-folder.js";
+import { laneSections } from "./spec-facts.js";
+import type { Lane } from "../src/core/lane-order.js";
 
-const SPEC = (lane: string) =>
+const SPEC = (lane: Lane, planned?: readonly string[]) =>
   [
     "# PROJ-1: renewals refuse a reserved loan",
     "",
@@ -49,10 +51,7 @@ const SPEC = (lane: string) =>
     "",
     "One check in the service; no new module.",
     "",
-    "## Lane",
-    "",
-    lane,
-    "",
+    laneSections(lane, planned),
   ].join("\n");
 
 const H = "1".repeat(40);
@@ -64,11 +63,11 @@ const NO_DESIGN_REVIEW = DEFAULT_LANES.map((l) => ({
   lenses: l.lenses,
   designReview: false,
 }));
-const COPY = (ticket: string, lane = "feature") =>
+const COPY = (ticket: string, lane: Lane = "feature") =>
   `[coordinator] approved by ram via terminal, the hash ${specHash(SPEC(lane).replace("PROJ-1", ticket))}`;
 let home = "";
 
-async function approved(ticket = "PROJ-1", lane = "feature"): Promise<void> {
+async function approved(ticket = "PROJ-1", lane: Lane = "feature"): Promise<void> {
   const started = await start({
     where: { home, project: "ledger", ticket },
     by: "ram",
@@ -2079,7 +2078,7 @@ describe("tick", () => {
 describe("START and approval (#227)", () => {
   const where = (ticket = "PROJ-1") => ({ home, project: "ledger", ticket });
 
-  function spec(lane: string, ticket = "PROJ-1"): string {
+  function spec(lane: Lane, ticket = "PROJ-1"): string {
     const text = SPEC(lane).replace("PROJ-1", ticket);
     mkdirSync(join(home, "specs", "ledger", ticket), { recursive: true });
     writeFileSync(join(home, "specs", "ledger", ticket, "spec.md"), text);
@@ -2333,10 +2332,10 @@ describe("START and approval (#227)", () => {
 
 describe("the lane set by code, raise only (#230)", () => {
   const where = () => ({ home, project: "ledger", ticket: "PROJ-1" });
-  const LONG = "the coordinator raises the spec's lane, and a human approves it";
+  const LONG = "the coordinator corrects the spec's facts, and a human approves it";
 
-  function specWith(lane: string, planned: readonly string[] = []): string {
-    const text = `${SPEC(lane)}\n## Planned files\n\n${planned.map((p) => `- ${p}`).join("\n")}\n`;
+  function specWith(lane: Lane, planned: readonly string[] = []): string {
+    const text = SPEC(lane, planned.length > 0 ? planned : undefined);
     mkdirSync(join(home, "specs", "ledger", "PROJ-1"), { recursive: true });
     writeFileSync(join(home, "specs", "ledger", "PROJ-1", "spec.md"), text);
     return text;
@@ -2366,17 +2365,17 @@ describe("the lane set by code, raise only (#230)", () => {
   };
 
   it("before the build: a planned file under a one-way-door path raises the lane, and the ticket waits for approval", async () => {
-    oneWayDoor(["db/migrations/**"]);
-    specWith("tiny", ["db/migrations/V7__loans.sql"]);
+    oneWayDoor(["docs/adr/**"]);
+    specWith("tiny", ["docs/adr/0007-loans.md"]);
     await startedTiny();
     expect(await dry()).toEqual([
-      `log PROJ-1: wait: the lane is raised from tiny to one-way door (db/migrations/V7__loans.sql is under a one-way-door path): ${LONG} (dry run)`,
+      `log PROJ-1: wait: the lane is raised from tiny to one-way door (docs/adr/0007-loans.md is under a one-way-door path): ${LONG} (dry run)`,
     ]);
     expect(await goAhead(where())).toMatchObject({
       kind: "held",
       why: expect.stringContaining("raised from tiny to one-way door"),
     });
-    const text = specWith("one-way door", ["db/migrations/V7__loans.sql"]);
+    const text = specWith("one-way door", ["docs/adr/0007-loans.md"]);
     const done = await approve({ where: where(), seenHash: specHash(text), by: "ram", at: "2026-11-07T09:00:00Z" });
     expect(done.kind).toBe("approved");
     expect(await dry()).toEqual(["log PROJ-1: writer (fix): approved; no run yet (dry run)"]);
@@ -2385,7 +2384,7 @@ describe("the lane set by code, raise only (#230)", () => {
   it("a lanes.oneWayDoor key that is not a list breaks the ticket rather than drop the check", async () => {
     mkdirSync(join(home, "projects"), { recursive: true });
     writeFileSync(join(home, "projects", "ledger.json"), JSON.stringify({ lanes: { oneWayDoor: "db/**" } }));
-    specWith("tiny", ["db/x.sql"]);
+    specWith("tiny", ["db/x.md"]);
     await startedTiny();
     expect((await dry()).join(" ")).toContain("broken");
   });
@@ -2825,7 +2824,7 @@ describe("the design review and the cleanup run (#236)", () => {
     fix: "reuse the loans table",
   } as const;
 
-  function spec(lane: string): string {
+  function spec(lane: Lane): string {
     const text = SPEC(lane);
     mkdirSync(join(home, "specs", "ledger", "PROJ-1"), { recursive: true });
     writeFileSync(join(home, "specs", "ledger", "PROJ-1", "spec.md"), text);
@@ -3034,7 +3033,7 @@ describe("the design review and the cleanup run (#236)", () => {
       round: 1,
       spec: specHash(text),
       lane: "feature",
-      planned: [],
+      planned: ["src/a.ts"],
       findings: [finding, { ...finding, id: "D2", verdict: "aligned" }],
       kept: [{ ...finding, bucket: "act_on", why: "it holds" }],
       dismissed: [],
@@ -3164,7 +3163,7 @@ describe("the design review and the cleanup run (#236)", () => {
   it("holds the design review while the Planned files need a heavier lane: told once, then it waits", async () => {
     mkdirSync(join(home, "projects"), { recursive: true });
     writeFileSync(join(home, "projects", "ledger.json"), JSON.stringify({ lanes: { oneWayDoor: ["db/**"] } }));
-    const text = spec("feature").replace("## Lane", "## Planned files\n\n- db/V2__renewals.sql\n\n## Lane");
+    const text = spec("feature").replace(laneSections("feature"), laneSections("feature", ["db/V2__renewals.sql"]));
     writeFileSync(join(home, "specs", "ledger", "PROJ-1", "spec.md"), text);
     await started();
     const seen: string[] = [];
@@ -3181,7 +3180,10 @@ describe("the design review and the cleanup run (#236)", () => {
     expect(pings).toHaveLength(1);
     writeFileSync(
       join(home, "specs", "ledger", "PROJ-1", "spec.md"),
-      text.replace("## Lane\n\nfeature", "## Lane\n\none-way door"),
+      text.replace(
+        "- door-path: no — no Planned file under lanes.oneWayDoor",
+        "- door-path: yes — db/V2__renewals.sql",
+      ),
     );
     const third = await pass(designSteps(seen), "2026-11-07T09:02:00Z", pings);
     expect(seen).toHaveLength(1);
