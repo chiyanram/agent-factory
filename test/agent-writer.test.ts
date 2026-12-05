@@ -65,6 +65,7 @@ describe("the writer behind the agent CLI seam (#688)", () => {
           "-p",
           "--setting-sources",
           "user",
+          "--strict-mcp-config",
           "--dangerously-skip-permissions",
           "--plugin-dir",
           ".factory/plugins/1",
@@ -77,6 +78,12 @@ describe("the writer behind the agent CLI seam (#688)", () => {
           ".factory/settings.json",
         ]);
       }
+    }
+  });
+
+  it("loads no MCP server in any place, so the user's own servers and their logins never reach a writer", () => {
+    for (const place of ["vm", "srt"] as const) {
+      expect(writerArgv("claude", call(["Read"]), place)).toContain("--strict-mcp-config");
     }
   });
 

@@ -64,6 +64,7 @@ export function writerArgv(bin: string, call: WriterCall, place: BoxPlace): Argv
     "-p",
     "--setting-sources",
     "user",
+    "--strict-mcp-config",
     ...skipAll(place),
     ...pluginPaths(call.plugins).flatMap((dir) => ["--plugin-dir", dir]),
     "--tools",

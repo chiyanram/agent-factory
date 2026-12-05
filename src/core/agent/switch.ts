@@ -3,7 +3,7 @@
 // protection nobody has tried. Each kind is turned on in code, through its ticket, never by a setting. A leaf, so the
 // project file's reader can import it.
 //
-// **Today:** the read-only kind is built and off until #697 checks a real run; the writer kind is not built (#698).
+// **Today:** neither kind is built: #697 builds the read-only kind and checks a real run, and #698 the writer kind.
 
 export const COPILOT_ON = { readOnly: false, writer: false } as const;
 
