@@ -2,6 +2,11 @@
 // requests and writes, GraphQL for poll's lists, every list paged to its end. The project path and the label go in as
 // GraphQL variables, never into the query text.
 //
+// GitLab filters merge requests by a source branch's exact name only, so poll lists the open ones' branches first
+// and reads in full, notes and all, only those from the factory's branches. A merge request's head pipeline is read
+// through GraphQL, where GitLab gives it only when it ran for the head (its sha, or the source sha of a merged-results
+// pipeline); the REST head_pipeline can still be the previous push's.
+//
 // GitLab lists its own activity ("added ~label", "changed the description") as notes too, authored by whoever acted.
 // Under the developer's login such a note would read as their reply and close an ask (#128), so the seam returns
 // comments only: system notes are left out everywhere.
@@ -9,7 +14,7 @@
 // GitLab records no reason for a close, so a closed issue counts as completed only when a merged merge request closes
 // it or mentions it. Else it is closed with no merge seen, and a person looks at it.
 
-import { plainBranch } from "../branch.js";
+import { BRANCH_PREFIX, plainBranch } from "../branch.js";
 import type { Note } from "../notes.js";
 import { graphql, rest, restText, type Client, type Done, type Result } from "./api.js";
 import { reader, type Reader } from "./read.js";
@@ -100,13 +105,18 @@ const MEMBERS = `query($project: ID!, $after: String) { project(fullPath: $proje
   projectMembers(relations: [DIRECT, INHERITED, INVITED_GROUPS, SHARED_INTO_ANCESTORS], first: 100, after: $after) {
     pageInfo { hasNextPage endCursor } nodes { user { username bot } accessLevel { integerValue } } } } }`;
 
-const OPEN = `query($project: ID!, $after: String) { project(fullPath: $project) {
-  mergeRequests(state: opened, first: 50, after: $after, sort: CREATED_ASC) {
-    pageInfo { hasNextPage endCursor }
-    nodes { iid draft diffHeadSha sourceBranch sourceProjectId targetProjectId conflicts mergeStatusEnum
-      labels(first: 100) { pageInfo { hasNextPage } nodes { title } }
-      headPipeline { status }
-      notes(filter: ONLY_COMMENTS, last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ${COMMENT} } } } } } }`;
+const BRANCHES = `query($project: ID!, $after: String) { project(fullPath: $project) {
+  mergeRequests(state: opened, first: 100, after: $after, sort: CREATED_ASC) {
+    pageInfo { hasNextPage endCursor } nodes { iid sourceBranch } } } }`;
+
+const OPEN = `query($project: ID!, $iid: String!) { project(fullPath: $project) {
+  mergeRequest(iid: $iid) { iid draft diffHeadSha sourceBranch sourceProjectId targetProjectId conflicts mergeStatusEnum
+    labels(first: 100) { pageInfo { hasNextPage } nodes { title } }
+    headPipeline { status }
+    notes(filter: ONLY_COMMENTS, last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ${COMMENT} } } } } }`;
+
+const HEAD = `query($project: ID!, $iid: String!) { project(fullPath: $project) {
+  mergeRequest(iid: $iid) { diffHeadSha headPipeline { id } } } }`;
 
 const EARLIER = `query($project: ID!, $iid: String!, $before: String) { project(fullPath: $project) {
   mergeRequest(iid: $iid) { notes(filter: ONLY_COMMENTS, last: 100, before: $before) {
@@ -123,6 +133,16 @@ function oneLabel(label: string): Done {
   return label.includes(",")
     ? { kind: "failed", reason: `gitlab: a label must not contain a comma, got ${JSON.stringify(label)}` }
     : { kind: "ok" };
+}
+
+function pipelineNumber(id: string): Result<number> {
+  if (id === "") {
+    return { kind: "ok", value: 0 };
+  }
+  const number = /^gid:\/\/gitlab\/Ci::Pipeline\/(\d+)$/.exec(id)?.[1];
+  return number === undefined
+    ? { kind: "failed", reason: `gitlab: not a pipeline id: ${JSON.stringify(id)}` }
+    : { kind: "ok", value: Number(number) };
 }
 
 export function ciConfigOf(setting: string): CiConfig {
@@ -305,17 +325,39 @@ export function gitlab(client: Client, project: string): Forge {
     };
   }
 
-  async function open(): Promise<Result<readonly OpenChange[]>> {
-    const raws = await pages((cursor) =>
+  function factoryIids(): Promise<Result<readonly string[]>> {
+    return pages((cursor) =>
       query(
-        OPEN,
+        BRANCHES,
         after(cursor),
-        (data, r): Page<RawOpen> => ({
-          items: r.list(data, "project.mergeRequests.nodes").map((n) => openNode(r, n)),
+        (data, r): Page<string> => ({
+          items: r
+            .list(data, "project.mergeRequests.nodes")
+            .filter((n) => r.text(n, "sourceBranch").startsWith(BRANCH_PREFIX))
+            .map((n) => String(r.int(n, "iid"))),
           next: nextCursor(r, data, "project.mergeRequests.pageInfo"),
         }),
       ),
     );
+  }
+
+  async function openRaws(iids: readonly string[]): Promise<Result<readonly RawOpen[]>> {
+    const raws: RawOpen[] = [];
+    for (const iid of iids) {
+      const one = await query(OPEN, { iid: text(iid) }, (data, r) =>
+        r.absent(data, "project.mergeRequest") ? [] : [openNode(r, r.at(data, "project.mergeRequest"))],
+      );
+      if (one.kind === "failed") {
+        return one;
+      }
+      raws.push(...one.value);
+    }
+    return { kind: "ok", value: raws };
+  }
+
+  async function open(): Promise<Result<readonly OpenChange[]>> {
+    const iids = await factoryIids();
+    const raws = iids.kind === "ok" ? await openRaws(iids.value) : iids;
     if (raws.kind === "failed") {
       return raws;
     }
@@ -487,14 +529,31 @@ export function gitlab(client: Client, project: string): Forge {
     return r.done(r.list(answer.value, "").map((j): Job => ({ id: r.int(j, "id"), name: r.text(j, "name") })));
   }
 
-  async function failedJobs(input: { readonly number: number }): Promise<Result<readonly FailedJob[]>> {
-    const headId = await get(`${base}/merge_requests/${input.number}`, "gitlab merge request", (v, r) =>
-      r.absent(v, "head_pipeline") ? 0 : r.int(v, "head_pipeline.id"),
-    );
+  async function headPipelineOf(input: { readonly number: number; readonly head: string }): Promise<Result<number>> {
+    const read = await query(HEAD, { iid: text(String(input.number)) }, (data, r) => {
+      if (r.absent(data, "project.mergeRequest")) {
+        return "gone";
+      }
+      const ours = r.text(data, "project.mergeRequest.diffHeadSha") === input.head;
+      return ours && !r.absent(data, "project.mergeRequest.headPipeline")
+        ? r.text(data, "project.mergeRequest.headPipeline.id")
+        : "";
+    });
+    if (read.kind === "failed" || read.value === "gone") {
+      return read.kind === "failed" ? read : { kind: "failed", reason: `gitlab: no merge request !${input.number}` };
+    }
+    return pipelineNumber(read.value);
+  }
+
+  async function failedJobs(input: {
+    readonly number: number;
+    readonly head: string;
+  }): Promise<Result<readonly FailedJob[]>> {
+    const headId = await headPipelineOf(input);
     if (headId.kind === "failed" || headId.value === 0) {
       return headId.kind === "failed" ? headId : { kind: "ok", value: [] };
     }
-    const jobs = await failedOf(Number(headId.value));
+    const jobs = await failedOf(headId.value);
     if (jobs.kind === "failed") {
       return jobs;
     }
@@ -581,20 +640,20 @@ export function gitlab(client: Client, project: string): Forge {
       );
     },
     async addLabel(input) {
-      const after = await labels(input, "add_labels");
-      if (after.kind === "failed") {
-        return after;
+      const kept = await labels(input, "add_labels");
+      if (kept.kind === "failed") {
+        return kept;
       }
-      return after.value.includes(input.label)
+      return kept.value.includes(input.label)
         ? { kind: "ok" }
         : { kind: "failed", reason: `gitlab: !${input.number}: GitLab did not keep the label ${input.label}` };
     },
     async removeLabel(input) {
-      const after = await labels(input, "remove_labels");
-      if (after.kind === "failed") {
-        return after;
+      const kept = await labels(input, "remove_labels");
+      if (kept.kind === "failed") {
+        return kept;
       }
-      return after.value.includes(input.label)
+      return kept.value.includes(input.label)
         ? { kind: "failed", reason: `gitlab: !${input.number}: GitLab did not remove the label ${input.label}` }
         : { kind: "ok" };
     },

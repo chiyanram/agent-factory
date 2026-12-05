@@ -27,11 +27,11 @@
 // by itself when no ticket is in flight. Each pass that polled writes its last-poll time (last-poll.ts), so `status`
 // shows a loop that stopped. Each pass first deletes the project's traces older than TRACE_DAYS (trace.ts).
 //
-// The ticket list is every ticket with a START record, an approval record, or a factory/<ticket> PR. What lets
-// the build begin is a human's word: a START and an approval, or in the tiny lane a START alone (table.ts). An
-// approval with no START waits. The newer of the two records is when the counts start afresh. The shared copy is a
-// note the project's own git host identity posts, `approved by <human> via <door>, the hash <hash>`, for people to
-// see. It never starts anything: the orchestrator decides only from the local records.
+// The ticket list is every ticket with a START record, an approval record, or a factory/<ticket> PR, less the merged
+// ones (state.ts). What lets the build begin is a human's word: a START and an approval, or in the tiny lane a START
+// alone (table.ts). An approval with no START waits. The newer of the two records is when the counts start afresh. The
+// shared copy is a note the project's own git host identity posts, `approved by <human> via <door>, the hash <hash>`,
+// for people to see. It never starts anything: the orchestrator decides only from the local records.
 
 import type { PluginHash } from "../process/use.js";
 import { quarantineItems, type Quarantined } from "../process/quarantine.js";

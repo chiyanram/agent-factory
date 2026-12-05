@@ -274,35 +274,43 @@ function fakeGlab(): string {
         },
       },
     },
-    open: {
+    branches: {
       data: {
         project: {
           mergeRequests: {
             pageInfo: { hasNextPage: false, endCursor: null },
             nodes: [
-              {
-                iid: "12",
-                draft: false,
-                diffHeadSha: "1a2b3c4d5e6f",
-                sourceBranch: "factory/PROJ-12",
-                sourceProjectId: 1,
-                targetProjectId: 1,
-                conflicts: false,
-                mergeStatusEnum: "CAN_BE_MERGED",
-                labels: { pageInfo: { hasNextPage: false }, nodes: [{ title: "agent::claimed" }] },
-                headPipeline: { status: "SUCCESS", sha: "1a2b3c4d5e6f" },
-                notes: {
-                  pageInfo: { hasPreviousPage: false, startCursor: null },
-                  nodes: [
-                    {
-                      body: "[writer] OPEN: which port?",
-                      createdAt: "2026-11-02T10:00:00Z",
-                      author: { username: "ram" },
-                    },
-                  ],
-                },
-              },
+              { iid: "11", sourceBranch: "feature/login" },
+              { iid: "12", sourceBranch: "factory/PROJ-12" },
             ],
+          },
+        },
+      },
+    },
+    open: {
+      data: {
+        project: {
+          mergeRequest: {
+            iid: "12",
+            draft: false,
+            diffHeadSha: "1a2b3c4d5e6f",
+            sourceBranch: "factory/PROJ-12",
+            sourceProjectId: 1,
+            targetProjectId: 1,
+            conflicts: false,
+            mergeStatusEnum: "CAN_BE_MERGED",
+            labels: { pageInfo: { hasNextPage: false }, nodes: [{ title: "agent::claimed" }] },
+            headPipeline: { status: "SUCCESS", sha: "1a2b3c4d5e6f" },
+            notes: {
+              pageInfo: { hasPreviousPage: false, startCursor: null },
+              nodes: [
+                {
+                  body: "[writer] OPEN: which port?",
+                  createdAt: "2026-11-02T10:00:00Z",
+                  author: { username: "ram" },
+                },
+              ],
+            },
           },
         },
       },
@@ -313,7 +321,8 @@ function fakeGlab(): string {
   const script = `#!/bin/sh
 case "$*" in
   *projectMembers*) ${reply(answers.members)} ;;
-  *mergeRequests*) ${reply(answers.open)} ;;
+  *mergeRequests*) ${reply(answers.branches)} ;;
+  *"mergeRequest(iid"*) ${reply(answers.open)} ;;
   *merge_requests\\?state=merged*) ${reply(answers.merged)} ;;
   *" user "*|*" user") ${reply(answers.user)} ;;
   *) echo "fake glab: unexpected $*" >&2; exit 3 ;;

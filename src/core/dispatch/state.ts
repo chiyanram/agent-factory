@@ -1,7 +1,8 @@
 // state — reads what one pass knows about each ticket and decides it (decideAll). The ticket list is every ticket with
-// a START record, an approval record, or a factory/<ticket> PR. For each one it reads the human's word (START,
-// approval, waiver, review-again), the run records, the PR and its quarantined checks, the design review's state and
-// the blockers, and hands that TicketState to the table (table.ts). A ticket it cannot read is "broken", never skipped.
+// a START record, an approval record, or a factory/<ticket> PR, less each one whose merge is recorded and that the git
+// host lists no change for (reconciled.ts). For each one it reads the human's word (START, approval, waiver,
+// review-again), the run records, the PR and its quarantined checks, the design review's state and the blockers, and
+// hands that TicketState to the table (table.ts). A ticket it cannot read is "broken", never skipped.
 
 import { heldBy, quarantineLine, type Held, type Quarantined } from "../process/quarantine.js";
 import { readdir } from "node:fs/promises";
@@ -27,6 +28,7 @@ import type { BranchState } from "../forge/types.js";
 import { designView, type DesignView } from "./design.js";
 import { needsDesignReview } from "../lane.js";
 import { approvalKey, legacyKey } from "./shared.js";
+import { reconciled } from "./reconciled.js";
 import { seenLines } from "./seen.js";
 import { BRANCH_PREFIX } from "./steps.js";
 import {
@@ -59,7 +61,22 @@ async function ticketNames(setup: TickSetup, lines: readonly (OpenLine | MergedL
   const onForge = lines
     .filter((l) => l.branch.startsWith(BRANCH_PREFIX) && !l.fork)
     .map((l) => l.branch.slice(BRANCH_PREFIX.length));
-  return [...new Set([...started, ...approved, ...onForge])].filter(plainName).toSorted();
+  const names = [...new Set([...started, ...approved, ...onForge])].filter(plainName).toSorted();
+  return inFlight(setup, names, new Set(onForge));
+}
+
+async function inFlight(
+  setup: TickSetup,
+  names: readonly string[],
+  onForge: ReadonlySet<string>,
+): Promise<readonly string[]> {
+  const kept: string[] = [];
+  for (const ticket of names) {
+    if (onForge.has(ticket) || !(await reconciled({ home: setup.home, project: setup.project, ticket }))) {
+      kept.push(ticket);
+    }
+  }
+  return kept;
 }
 
 type Said = {
