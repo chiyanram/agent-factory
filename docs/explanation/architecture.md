@@ -83,8 +83,10 @@ human START ──▶ coordinator: research, ask, spec (+ design)           the 
 - **Extra tasks** (full retro, weekly clean-up, triage) are off until a human starts one. A schedule can be switched on
   per task later.
 - **Lane:** tiny, bug, feature or one-way door.
-  - The coordinator proposes it. The engine checks the planned files before the build, and the real diff in the ready
-    check, and can only raise it.
+  - The engine computes it from the spec's `## Facts` (`src/core/facts.ts`): the coordinator fills the code facts
+    with evidence and asks the person only the facts the code cannot show. The person approves the facts, never a lane
+    word. The engine checks the planned files before the build, and the real diff in the ready check, and can only
+    raise it.
   - One-way-door paths are a project setting.
   - A raise that needs an approval the ticket lacks stops and asks.
   - The engine acts on a lane's properties, never on its name.
@@ -177,7 +179,7 @@ come from its role card's guardrails. **Today:** the coordinator still builds it
 
 | item | what it holds |
 |---|---|
-| spec | intent · lane · acceptance criteria (numbered `AC-n`, [Spec, design and project knowledge](spec-and-knowledge.md)) · design link · out of scope · planned files (optional) |
+| spec | intent · facts · acceptance criteria (numbered `AC-n`, [Spec, design and project knowledge](spec-and-knowledge.md)) · design link · out of scope · planned files |
 | report | `.factory/report.json`: `done` with evidence per AC (and an optional `deferred` list), `asked` with questions, or `blocked` |
 | PR body | the engine's own lines (spec hash, approval, deferred list), then `.factory/pr.md`, written by the implementer and posted by the host only through the cleaner, which also scrubs anything shaped like a secret (ADR-0012 S13; P4) |
 | approval record | ticket, spec hash, by, via, at (an older record's design hash reads through a mapping); also START and test-change records |

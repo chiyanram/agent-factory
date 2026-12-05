@@ -104,8 +104,8 @@ _Avoid_: interface, channel
 design and its review run where the lane needs them. Nothing runs without one. If a `factory/<ticket>` branch exists,
 START asks first.
 
-**Lane**: how much process a change gets: tiny, bug, feature or one-way door. The coordinator proposes it, and the
-engine checks it from the planned files and the real diff, and can only raise it.
+**Lane**: how much process a change gets: tiny, bug, feature or one-way door. The engine computes it from the spec's
+`## Facts`, checks it from the planned files and the real diff, and can only raise it. No person picks or approves it.
 _Avoid_: size, type, category
 
 **Lane condition**: a test on a changed file that asks for a lane, such as "only docs" for tiny or "under a one-way-door
@@ -113,8 +113,9 @@ path" for the one-way door. Each changed file gets the heaviest lane its conditi
 and the change gets the heaviest lane of its files.
 _Avoid_: condition (alone, which reads as an AC), rule, trigger
 
-**Spec**: the approved contract, one file with `## Intent`, `## Lane`, `## Acceptance criteria` (numbered), `## Design`
-(a link or `none`), what is out of scope, and optionally `## Planned files`, which the lane is checked against.
+**Spec**: the approved contract, one file with `## Intent`, `## Acceptance criteria` (numbered), `## Design`
+(a link or `none`), `## Facts` (the change's facts with evidence, which give the lane), what is out of scope, and
+`## Planned files`, which the facts and the lane are checked against.
 _Avoid_: requirements, story (for this file)
 
 **AC**: one acceptance criterion: a numbered line in the spec, referred to as AC-n, decidable by a test.
