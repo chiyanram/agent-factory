@@ -178,9 +178,10 @@ Refs #12
 Pull requests are squash-merged. The commit on `main` is the **PR title** (GitHub adds `(#pr)`) and the **PR
 description** as its body, so on `main` the body is the description in the shape of
 [the template](.github/pull_request_template.md): the `Why:` line first, then the breaking-change, rollback and
-where-to-look lines, the evidence, the change and the checklist, with the footers last. It is longer than a branch
-commit's 1–3 sentences on purpose: the next reader finds the reason, the proof and the way back in the commit itself.
-The branch commits are dropped, so they can be anything. `pr-title` checks the PR title, and `pr-body` checks the description.
+where-to-look lines, the change as a picture, the evidence and the checklist, with the footers last. It is longer than
+a branch commit's 1–3 sentences on purpose: the next reader finds the reason, the proof and the way back in the commit
+itself. The branch commits are dropped, so they can be anything. `pr-title` checks the PR title, and `pr-body` checks
+the description.
 
 A breaking change carries three marks that agree: `Breaking change: yes` in the description, `!` after the title's
 scope, and a `BREAKING CHANGE:` footer. semantic-release reads only the `!` and the footer, so a yes without them ships
