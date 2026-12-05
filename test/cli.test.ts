@@ -680,6 +680,7 @@ describe("start and approve start the orchestrator loop (#305)", () => {
       out: expect.stringContaining(`the orchestrator loop for ledger is already running (pid ${process.pid})`),
     });
     expect(backgrounded.length).toBe(1);
+    expect(existsSync(join(home, "runs", "ledger", "loop.wake"))).toBe(true);
     writeFileSync(join(home, "runs", "ledger", "loop.pid"), "999999999:x");
     expect((await cli(["approve", "ledger", "PROJ-1", specHash(SPEC)])).out).toContain("started the orchestrator loop");
     expect(backgrounded.length).toBe(2);
@@ -729,6 +730,9 @@ describe("agent-factory dispatch", () => {
     expect((await cli(["dispatch"])).code).toBe(64);
     expect((await cli(["dispatch", "--once"])).code).toBe(64);
     expect((await cli(["dispatch", "ledger", "extra", "--once"])).code).toBe(64);
+    const usage = expect.stringContaining("dispatch <project> --service");
+    expect(await cli(["dispatch", "ledger", "--service", "--once"])).toMatchObject({ code: 64, err: usage });
+    expect(await cli(["dispatch", "ledger", "--service", "--dry-run"])).toMatchObject({ code: 64, err: usage });
   });
 
   it("refuses a bad quiet time, and a project that is not a plain name", async () => {

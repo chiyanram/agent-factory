@@ -1,7 +1,8 @@
 // spec-cli — `agent-factory spec`: check a ticket's spec and print its hash and next step, print an empty spec, or
 // print the stored text; specsAt finds where a ticket's spec and approval live for the commands that read them.
 // `start` and `waive` record a person's START and waiver through the terminal door; withLoop starts the orchestrator
-// loop in the background after a START or an approval when none runs. `approve`, `review-again` and `approval` record
+// loop in the background after a START or an approval when none runs, and wakes one that runs as a service and
+// sleeps (wake.ts). `approve`, `review-again` and `approval` record
 // or read a person's word on a spec's hash; `poll` prints one line of facts per open change.
 //
 // `spec --show` escapes terminal control characters, so a spec cannot move the cursor or set a title.
@@ -27,6 +28,7 @@ import { openOnce, specStoreOf } from "./core/spec-store.js";
 import { inertText } from "./core/dispatch/trace.js";
 import { specNext } from "./core/dispatch/spec-next.js";
 import { loopFile, loopRunning } from "./core/dispatch/orchestrator-loop.js";
+import { wake } from "./core/dispatch/wake.js";
 import { approvalState, staleWhy } from "./core/approval.js";
 import { approveAtTerminal, reviewAgainAtTerminal, startAtTerminal, waiveAtTerminal } from "./core/door/terminal.js";
 import { ENGINE_PROCESS } from "./core/process/read.js";
@@ -271,6 +273,7 @@ export async function withLoop(name: string, io: Io, project: string): Promise<n
   }
   const running = await loopRunning({ home: home.path, project });
   if (running !== "none") {
+    await wake({ home: home.path, project });
     io.out(`the orchestrator loop for ${project} is already running (pid ${running})\n`);
     return 0;
   }

@@ -188,8 +188,8 @@ posts and labels as the project's identity, and starts at most `FACTORY_MAX_RUNS
 and none outside `FACTORY_RUN_HOURS`. A lock keeps two passes apart, and
 `--dry-run` prints the decisions and acts on none.
 
-No cron or launchd job runs the orchestrator: a human's command starts the **orchestrator loop**, and it ends by
-itself (#305). `agent-factory dispatch <project>` without `--once` runs one pass, then the next, while any ticket
+No cron job runs the orchestrator: a human's command starts the **orchestrator loop**, and it ends by
+itself, unless it runs as a service (below). `agent-factory dispatch <project>` without `--once` runs one pass, then the next, while any ticket
 with a START or an approval is in flight. After a pass that ran a step itself (an implementer, ready check, review, local
 verifier or design run) or wrote to the git host, the next pass starts at once ("next pass now"); it waits
 `FACTORY_POLL_MINUTES` (default 5) only when each ticket waits on something outside the factory (CI, a person, a hold), and names
@@ -209,6 +209,19 @@ the background when none runs (`--no-loop`: they do not), with its output in `$F
 While it runs it holds `$FACTORY_HOME/runs/<project>/loop.pid`, so a second loop for the project is refused. Caps, and
 the runs a pass may start, hold in each pass. A laptop that sleeps stops the loop; run `dispatch` again and it carries
 on from the records.
+
+**As a service.** On a machine that works tickets all day, `agent-factory dispatch <project> --service` does not end
+where the loop above ends. With no ticket in flight, or with every run held back (a step not set up, a cap, the run
+hours), it waits `FACTORY_POLL_MINUTES` and runs a pass again, so a ticket moves on the first pass after a person
+answered on the git host, a blocker merged, or a cap or the run hours opened again, with no command typed. Its hold
+lines say so: "the service tries again tomorrow", not "run `dispatch` again". A pass does not print a line the pass
+before it printed, so a quiet wait adds nothing to the log; `status` still shows when the last pass ran. It listens and
+starts nothing: a pass acts only on tickets a person STARTed, and a pass with none in flight runs no step and writes
+nothing to the git host (P8). Three failed passes in a row still end it, with exit 1, so a broken setup never spins;
+whatever runs the service (systemd, launchd) starts it again after a wait. A START or an approval at a door ends its
+wait early: the door writes `$FACTORY_HOME/runs/<project>/loop.wake`, and the sleeping loop removes the file within 2
+seconds and runs a pass at once. A door never ends the wait after a failed pass or the wait for the git host's rate
+limit. `--service` takes neither `--once` nor `--dry-run` (exit 64).
 
 **Pings.** One rule says when a person is pinged ([`turn-ping.ts`](../../src/core/dispatch/turn-ping.ts)). Each
 pass reads whose turn each ticket is from its decision (`whoseTurn`, as `board` groups it) and pings once when a ticket

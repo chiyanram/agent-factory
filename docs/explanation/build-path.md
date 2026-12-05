@@ -19,7 +19,7 @@ with `testFirst`; the engine reads that property, never the lane's name (#417).
 
 | step | what it does | checked by code |
 |---|---|---|
-| orchestrator loop | one pass of the decision table every `FACTORY_POLL_MINUTES`; no cron; caps hold before each run | yes |
+| orchestrator loop | one pass of the decision table every `FACTORY_POLL_MINUTES`; no cron; it ends when no ticket is in flight, or keeps listening with `dispatch --service`; caps hold before each run | yes |
 | lane | tiny, bug, feature or one-way door; checked on the spec's planned files before the build and on the real diff after; only ever raised | yes (`src/core/ready/lane.ts`) |
 | test-first | in a lane whose `test_first` is set (bug by default), one commit with a failing test before the fix | the commit exists; **Today:** not that the test fails on the base and passes after |
 | implementer | builds on a fresh runner; ends with `done` and evidence rows, `asked`, or `blocked`. It never edits the design: each change of a type, signature or file placement is a `deviations` entry, which the host posts as one `[writer] DEVIATION:` note (ADR-0018). It may add `approach`, why it built it this way, and `open`, what it did not fix and what was unclear; the host keeps both on the run record. **Today:** no run reads them yet (#810) | the report's shape (`src/core/report.ts`). **Today:** a deviation that changes what an AC observes must be an `asked`, but only the role card says so |

@@ -68,9 +68,10 @@ human START ──▶ coordinator: research, ask, spec (+ design)           the 
   - For team agreement, the developer opens a draft spec PR: the spec in its description, one empty commit. The PR's
     approval is the record (`via: "pr"`).
 - **The orchestrator** carries the ticket from approval to the PR. The human's command starts a loop that carries
-  their tickets and exits when none is in flight (`dispatch`, or `start` and `approve` in the background). No cron
-  and no launchd job: nothing runs when nothing is in flight, and a loop never waits on a cap or a step that is not
-  set up: it exits and says when to run it again. A sleeping laptop stops the loop; `dispatch` again
+  their tickets and exits when none is in flight (`dispatch`, or `start` and `approve` in the background). By
+  default nothing runs when nothing is in flight, and a loop never waits on a cap or a step that is not
+  set up: it exits and says when to run it again. On a machine that works tickets all day, `dispatch --service` keeps
+  the loop listening instead: it starts nothing by itself, and moves a ticket on the first pass after a person acted. A sleeping laptop stops the loop; `dispatch` again
   carries on from the records. `dispatch --once` is one pass by hand. Run one orchestrator loop per project:
   `dispatch` holds a lock per project and refuses to start a second loop for it.
 - **Listening is not acting** ([P8](../CONSTITUTION.md#p8-a-person-starts-everything)). The coordinator in a Discord

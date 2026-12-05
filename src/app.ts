@@ -111,7 +111,9 @@ export const HELP_COMMANDS = `  poll                         one line of facts p
                                a pass decides each with the table and acts, then waits FACTORY_POLL_MINUTES while a
                                ticket is in flight, and ends by itself when none is, or when a cap or a step not set
                                up holds every run back (it says why and when to run it again); --once: one pass
-                               (--dry-run: one pass that decides and acts on none). It refuses to start while the
+                               (--dry-run: one pass that decides and acts on none); --service: it does not end
+                               there but waits and runs a pass again, for a machine that works tickets all day, and
+                               a START or an approval at a door ends its wait at once. It refuses to start while the
                                coordinator's settings are looser than its wall, and while another loop runs for the
                                project
   app-token <owner/name>       run as the factory user only, through its one sudo rule: a GitHub App token for that
@@ -186,6 +188,7 @@ type Args = {
   readonly template: boolean;
   readonly show: boolean;
   readonly once: boolean;
+  readonly service: boolean;
   readonly dryRun: boolean;
   readonly yes: boolean;
   readonly noLoop: boolean;
@@ -757,6 +760,7 @@ async function mainCli(argv: readonly string[], io: Io): Promise<number> {
       json: { type: "boolean" },
       draft: { type: "boolean" },
       once: { type: "boolean" },
+      service: { type: "boolean" },
       "dry-run": { type: "boolean" },
       template: { type: "boolean" },
       show: { type: "boolean" },
@@ -783,6 +787,7 @@ async function mainCli(argv: readonly string[], io: Io): Promise<number> {
     template: values.template === true,
     show: values.show === true,
     once: values.once === true,
+    service: values.service === true,
     dryRun: values["dry-run"] === true,
     yes: values.yes === true,
     noLoop: values["no-loop"] === true,
