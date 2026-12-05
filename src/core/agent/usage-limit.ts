@@ -13,8 +13,9 @@
 //     9am (UTC)") only when it names UTC or an IANA zone, anchored to when the run ended, never to now, so reading the
 //     record again cannot move it; a clock time daylight saving skips or repeats is not guessed
 //   3 else "unknown", which goes to a person
-// **Today:** only the Claude writer reads a limit. Copilot has no writer kind yet (#698) and its refusal text is not
-// known (#689 item 5); the read-only runs read none until #708.
+// The Claude writer reads a limit (claude-writer.ts), and so does every read-only run that failed (claude.ts):
+// a review round's pass and a design run then park in place of failing.
+// **Today:** Copilot has no writer kind yet (#698) and its refusal text is not known (#689 item 5).
 
 import { atWall, wallAt, type Zone } from "../zone.js";
 import { prop } from "../field.js";
@@ -22,6 +23,8 @@ import { prop } from "../field.js";
 export type UsageLimit =
   | { readonly kind: "none" }
   | { readonly kind: "limited"; readonly until: string; readonly said: string };
+
+export type Limited = Extract<UsageLimit, { readonly kind: "limited" }>;
 
 export const NO_LIMIT: UsageLimit = { kind: "none" };
 

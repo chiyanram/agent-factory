@@ -10,7 +10,8 @@
 //                           stream is the run's trace, and the answer is the last result event, since a summary
 //                           event can follow it
 // Never resumed, never continued: every pass is a new session. The host keeps the run's time: past its limit the CLI
-// and everything it started are stopped, and the run answers failed with the reason (ADR-0012 S7).
+// and everything it started are stopped, and the run answers failed with the reason (ADR-0012 S7). A run the provider
+// refused at its usage limit answers failed with the limit and its reset (usage-limit.ts), so its caller parks it.
 //
 // The CLI gets only the environment it needs (CLAUDE_ENV): no git host token, no FACTORY_* (ADR-0012 S2, S6). Every
 // run it starts has DISABLE_AUTOUPDATER=1, so no run updates its CLI mid-run and the version its record names holds.
@@ -26,6 +27,7 @@ import { settingName } from "../settings/machine.js";
 import { timed, type FolderRunner } from "./folder.js";
 import { refusedLogin, SIGN_IN } from "./login.js";
 import { MODEL_RUN_MARK } from "./mark.js";
+import { claudeUsageLimit, type Limited } from "./usage-limit.js";
 import { prop } from "../field.js";
 
 const READ_ONLY = ["Read", "Grep", "Glob"];
@@ -64,18 +66,21 @@ function lastResult(stdout: string): unknown {
   return streamOf(NO_STREAM, `${stdout}\n`).result;
 }
 
-export function readAnswer(input: {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}): ModelResult {
+type Exit = { readonly code: number; readonly stdout: string; readonly stderr: string; readonly endedAt?: number };
+
+function limitOf(input: Exit): { readonly limit?: Limited } {
+  const limit = claudeUsageLimit(input.stdout, input.stderr, input.endedAt ?? Date.now());
+  return limit.kind === "limited" ? { limit } : {};
+}
+
+export function readAnswer(input: Exit): ModelResult {
   const answer = lastResult(input.stdout);
   const output = prop(answer, "structured_output");
   const stream = input.stdout;
   const ok = input.code === 0 && prop(answer, "is_error") === false && output !== undefined;
   if (!ok) {
     const end = answer === undefined ? "launch_failed" : "output_invalid";
-    return { kind: "failed", reason: failure(answer, input.stderr), answer, stream, end };
+    return { kind: "failed", reason: failure(answer, input.stderr), answer, stream, end, ...limitOf(input) };
   }
   const spent = spendOf(answer);
   return { kind: "ok", value: { output, answer, costUsd: spent.usd, tokens: spent.tokens, stream } };

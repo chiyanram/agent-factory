@@ -5,6 +5,7 @@
 import type { Acted, FoundByRule } from "../review/acted-on.js";
 import type { Named, RunNamed } from "../agent/ran.js";
 import type { FailedReason, WriterEnd } from "../end-reason.js";
+import type { Limited } from "../agent/usage-limit.js";
 import type { DesignFinding, Kept } from "../design/findings.js";
 import type { Result } from "../forge/api.js";
 import type { Evidence } from "../report.js";
@@ -41,7 +42,13 @@ export type DesignRan<T> = {
   readonly runs?: readonly RunNamed[];
 } & (
   | ({ readonly kind: "done" } & T)
-  | { readonly kind: "failed"; readonly why: string; readonly final?: true; readonly end?: FailedReason }
+  | {
+      readonly kind: "failed";
+      readonly why: string;
+      readonly final?: true;
+      readonly end?: FailedReason;
+      readonly limit?: Limited;
+    }
 );
 export type ReadyFacts = { readonly criteria: readonly string[]; readonly oneWayDoor: readonly string[] };
 export type WriterRan =

@@ -73,7 +73,9 @@ and day, and at the window share, the pass starts no run, records each held one 
 per day or window. A run already going is never stopped for a cap, so a cap can be passed by the run that reaches it.
 A review round that fails (a pass at its budget, say) writes a `spent` line with what every pass spent, the failed
 one's too: it ends its start as a failed try, which runs again after its backoff, and its spend counts toward the caps
-and `usage`.
+and `usage`. A round with a pass the provider refused at its usage limit writes a `parked` line in its place, with the
+same spend, and is no failed try ([The provider's usage limit](#the-providers-usage-limit)). Its passes' traces stay in
+the ticket's folder, where `agent-factory trace` lists them, though the `parked` line names none.
 Every implementer prompt also says to run subagents and commands in the foreground and wait for them (#192, `FOREGROUND`
 in `src/core/writer/prompt.ts`), so nothing is left in the background when the run ends.
 Every build run starts from its role card (#232): test-first, the implementer (fix, rework, CI and merge runs) or
@@ -146,7 +148,8 @@ Each line that ends a run names how it ended in `reason`, one value from a close
   never ended and goes to a person. A review, ready or verify run's line ends its start as a failed try: the step runs
   again after 10 s, doubling up to 5 minutes, and its third failure in a row at one head goes to a person. So does a
   review, ready or verify start with no end, and an implementer start whose claim label the git host refused, which a
-  `setup-refused` line ends.
+  `setup-refused` line ends. A review round or design run the provider refused at its usage limit writes `parked` in
+  place of its `spent` or failed `design-ended` line, which ends its start with no failure counted.
 - A step that cannot run writes `{"kind": "setup-refused", "phase", "why"}`, once per cause: not again while the
   ticket's newest refusal since its last `started` line names the same phase and why. A step held by a cap or the run
   hours writes none. The pass tries the step again as before.
@@ -470,8 +473,18 @@ reader's zone with UTC beside it. **After the reset,** the same task runs again 
 
 A `/stop`, `needs-human` and the ticket's cap still come first.
 
-**Today:** only implementer runs park: a review round or a design run hit by the limit still goes to a person (#708).
-Copilot's refusal text is not known yet (#689 item 5), so a Copilot run is never parked.
+**A review round or a design run parks too.** Its runs push nothing, so the park is only a wait:
+
+- its `parked` line, with what it spent, takes the place of the round's `spent` line or the design run's failed
+  `design-ended` line, and ends its start;
+- no failure is counted, toward neither a review's 3 failed tries in a row nor the design review's 3 failures;
+- before the reset that step's run waits, in flight, in the factory lane; after it the same step runs again, fresh;
+- an unknown reset, or a refusal again at a reset no later, goes to a person, as for an implementer run.
+
+The ready check and the local verifier run commands on a runner, not a model, so they never park
+([`src/core/dispatch/park.ts`](../../src/core/dispatch/park.ts)).
+
+**Today:** Copilot's refusal text is not known yet (#689 item 5), so a Copilot run is never parked.
 
 **Rollback:** after reverting, delete each `parked` line, and the `started` line before it, from
 `$FACTORY_HOME/runs/<project>/<ticket>.jsonl`, and `$FACTORY_HOME/runs/<project>/provider-notice.json`. Older code
