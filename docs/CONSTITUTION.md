@@ -75,8 +75,11 @@ when it departs from one.
 
 **Kind:** non-negotiable.
 **Why:** a restart, a crash or a second pass must find the ticket where it was, and never do its work twice.
-**How it's checked:** a restart after a killed run gives one PR and one push (`test/non-negotiables.test.ts`, P3): a
-run that started and never ended goes to a person, never runs again.
+**How it's checked:** a restart after a killed run gives one PR and one push (`test/non-negotiables.test.ts`, P3): an
+implementer run that started and never ended goes to a person, never runs again. A design, ready, review or verifier run
+pushes nothing, so one that failed or never ended runs again after a backoff, and its third failure in a row at one head
+goes to a person (`test/dispatch-retry.test.ts`). **Today:** a review round that fails after posting some of its
+threads posts them again on its retry (#1010).
 
 ## P4. No run holds a login
 

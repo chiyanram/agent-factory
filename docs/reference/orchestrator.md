@@ -72,8 +72,8 @@ the CLI's `--max-budget-usd`; per ticket, a ticket at its cap goes to `needs-hum
 and day, and at the window share, the pass starts no run, records each held one as unavailable, and sends one notice
 per day or window. A run already going is never stopped for a cap, so a cap can be passed by the run that reaches it.
 A review round that fails (a pass at its budget, say) writes a `spent` line with what every pass spent, the failed
-one's too: its start still reads as a run that never ended, so a person looks, and its spend counts toward the caps and
-`usage`.
+one's too: it ends its start as a failed try, which runs again after its backoff, and its spend counts toward the caps
+and `usage`.
 Every implementer prompt also says to run subagents and commands in the foreground and wait for them (#192, `FOREGROUND`
 in `src/core/writer/prompt.ts`), so nothing is left in the background when the run ends.
 Every build run starts from its role card (#232): test-first, the implementer (fix, rework, CI and merge runs) or
@@ -142,8 +142,11 @@ Each line that ends a run names how it ended in `reason`, one value from a close
   `usage_limit`. A review, ready or verify line takes `done`, `parked` takes `usage_limit`, and `spent` takes any
   reason.
 - An implementer, review, ready or verify run that fails always writes its `spent` line, with its `reason`, and with
-  `spend` only when the run was measured. The line ends nothing, so the ticket still reads as a run that never ended
-  and goes to a person.
+  `spend` only when the run was measured. An implementer's line ends nothing, so the ticket still reads as a run that
+  never ended and goes to a person. A review, ready or verify run's line ends its start as a failed try: the step runs
+  again after 10 s, doubling up to 5 minutes, and its third failure in a row at one head goes to a person. So does a
+  review, ready or verify start with no end, and an implementer start whose claim label the git host refused, which a
+  `setup-refused` line ends.
 - A step that cannot run writes `{"kind": "setup-refused", "phase", "why"}`, once per cause: not again while the
   ticket's newest refusal since its last `started` line names the same phase and why. A step held by a cap or the run
   hours writes none. The pass tries the step again as before.
@@ -425,7 +428,8 @@ runs none of these steps (its settings deny `dispatch`, `review` and `setup`).
 | the gate is green and no Act on is open | assign a maintainer, `status "ready"`, ping the human; **never merge**: only a human merges, and zero findings is not a pass ([Q5b](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6681168344)) |
 | the PR is merged | reconcile the claim; a retro runs only when a person starts it (#488) |
 | the project is at its day cap or its window share | the pass starts no run and sends one notice; the ticket keeps its records and goes on when the cap allows |
-| a run ends `blocked` (a cap, a timeout, a failed runner), or started and never ended | the ticket goes to a person: `needs-human`, one note naming why, and its work kept on top of the branch ([How a run ends](#how-a-run-ends)) |
+| an implementer run ends `blocked` (a cap, a timeout, a failed runner), or started and never ended | the ticket goes to a person: `needs-human`, one note naming why, and its work kept on top of the branch ([How a run ends](#how-a-run-ends)) |
+| a ready check, review or verifier run fails or never ends, or the claim label fails | the step runs again after its backoff (10 s, doubling up to 5 minutes); its third failure in a row at one head goes to a person |
 | you restart | the next pass reads the records, the git host and the run folders again; a claim this loop holds on a change that went quiet is released after `FACTORY_QUIET_MINUTES`. **Today:** a claim label this loop did not add holds its PR until a person removes the label on the git host (#497 item 7) |
 | `poll` shows `stop=<time>` newer than the ticket's approval (a maintainer's `/stop`), or a human pushes to the branch | stand off that PR; approving again lifts the stop |
 | a merge conflict (`conflict=yes`) | `dispatch` sends the implementer to merge the default branch in; if it still conflicts, `needs-human`. Never rebase or force-push |

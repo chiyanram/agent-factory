@@ -57,6 +57,21 @@ async function claim(setup: TickSetup, state: TicketState): Promise<Done> {
     : setup.forge.addLabel({ number: line.number, label: setup.label });
 }
 
+async function claimOrClose(setup: TickSetup, state: TicketState): Promise<Done> {
+  const claimed = await claim(setup, state);
+  if (claimed.kind === "ok") {
+    return claimed;
+  }
+  const kept = await record({
+    where: where(setup, state),
+    event: { at: at(setup), kind: "setup-refused", phase: "writer", why: `the claim label failed: ${claimed.reason}` },
+  });
+  if (kept.kind === "failed") {
+    setup.log(`${state.ticket}: the refused claim was not recorded: ${kept.reason}`);
+  }
+  return claimed;
+}
+
 function headOf(state: TicketState): string {
   return state.change.kind === "open" ? state.change.line.head : "";
 }
@@ -108,7 +123,7 @@ async function begin(
       ...namedField(step.named),
     },
   });
-  const claimed = started.kind === "ok" ? await claim(setup, state) : started;
+  const claimed = started.kind === "ok" ? await claimOrClose(setup, state) : started;
   if (claimed.kind === "failed") {
     await emptied(named.folder);
     return claimed;
