@@ -301,7 +301,7 @@ describe("records", () => {
     const read = await readRecords(where());
     expect(
       summarize({ events: read.kind === "ok" ? read.value : [], since: "2026-11-07T08:00:00Z" }).interrupted,
-    ).toEqual({ kind: "interrupted", phase: "review", at: "2026-11-07T09:00:00Z" });
+    ).toEqual({ kind: "interrupted", phase: "review", at: "2026-11-07T09:00:00Z", head: H });
     const ping = `${JSON.stringify({ at: "2026-11-07T09:05:00Z", kind: "pinged", head: H })}\n`;
     writeFileSync(join(home, "runs", "ledger", "PROJ-1.jsonl"), `{"kind":"started"}\n${ping}`, { flag: "a" });
     expect(await readRecords(where())).toMatchObject({ kind: "failed", reason: expect.stringContaining("line 2") });
@@ -340,7 +340,7 @@ describe("records: a torn last line (#483)", () => {
     expect(readFileSync(tornPath(file()), "utf8")).toBe(`${TORN}\n`);
     expect(
       summarize({ events: read.kind === "ok" ? read.value : [], since: "2026-11-07T08:00:00Z" }).interrupted,
-    ).toEqual({ kind: "interrupted", phase: "writer", at: "2026-11-07T09:00:00Z" });
+    ).toEqual({ kind: "interrupted", phase: "writer", at: "2026-11-07T09:00:00Z", head: H });
     await record({ where: where(), event: { at: "2026-11-07T09:20:00Z", kind: "pinged", head: H } });
     const again = await readRecords(where(), { warn: (l) => warned.push(l), setAside: await passLock() });
     expect(again).toMatchObject({ kind: "ok", value: [{ kind: "started" }, { kind: "pinged" }] });
@@ -488,6 +488,39 @@ describe("tick", () => {
       "writer-ended",
     ]);
     expect(read.kind === "ok" ? read.value.at(-1) : undefined).toMatchObject({ spend: { usd: 0.5, tokens: 900 } });
+  });
+
+  it("a claim the git host refuses closes the writer's start, and a later pass claims and runs it", async () => {
+    await approved("PROJ-1");
+    const log: string[] = [];
+    const runs: string[] = [];
+    const steps: Steps = {
+      ...STEPS_TODAY,
+      writer: {
+        kind: "available",
+        folder: noRunFolder,
+        run: async (input) => (
+          runs.push(input.ticket),
+          {
+            kind: "ok",
+            value: { head: H, outcome: "done", reason: "done", patch: "p1", evidence: [], hung: false },
+          }
+        ),
+      },
+    };
+    const changes = { team, open: [open({ labels: [] })], merged: [] };
+    const refusing: Forge = { ...forge(changes, log), addLabel: async () => ({ kind: "failed", reason: "HTTP 502" }) };
+    await tick(setup(changes, log, { steps, forge: refusing }));
+    expect(runs).toEqual([]);
+    const read = await readRecords({ home, project: "ledger", ticket: "PROJ-1" });
+    expect(read.kind === "ok" ? read.value.slice(-2).map((e) => e.kind) : []).toEqual(["started", "setup-refused"]);
+    expect(read.kind === "ok" ? read.value.at(-1) : read).toMatchObject({
+      phase: "writer",
+      why: expect.stringContaining("HTTP 502"),
+    });
+    const later = { steps, now: () => Date.parse("2026-11-07T10:01:00Z") };
+    expect(await tick(setup(changes, log, later))).toMatchObject({ kind: "ok" });
+    expect(runs).toEqual(["PROJ-1"]);
   });
 
   it("after an answered round, the next writer run gets Q1=A, Q2=B, recorded with the spec's hash, under the same approval", async () => {
@@ -1210,7 +1243,7 @@ describe("tick", () => {
   }[];
 
   it.each(failedRuns)(
-    "a $phase run that fails writes one spent line with its reason, and the ticket still reads as interrupted",
+    "a $phase run that fails writes one spent line with its reason, which ends its start as one failed try",
     async (c) => {
       await approved();
       const where = { home, project: "ledger", ticket: "PROJ-1" };
@@ -1233,7 +1266,15 @@ describe("tick", () => {
         expect.objectContaining({ kind: "started", phase: c.phase }),
         { at: expect.any(String), kind: "spent", phase: c.phase, head: H, reason: c.reason },
       ]);
-      expect(summarize({ events, since: "2026-11-07T08:00:00Z" }).interrupted).toMatchObject({ phase: c.phase });
+      const summary = summarize({ events, since: "2026-11-07T08:00:00Z" });
+      expect(summary.interrupted).toEqual({ kind: "none" });
+      expect(summary.failedRuns).toEqual({
+        kind: "failed",
+        phase: c.phase,
+        head: H,
+        at: [events.at(-1)?.at],
+        why: c.reason,
+      });
     },
   );
 
@@ -2539,7 +2580,7 @@ describe("caps per ticket, per project-day and the window share (#131)", () => {
     ]);
     const summary = summarize({ events, since: "2026-11-07T08:00:00Z" });
     expect(summary.spent).toEqual({ usd: 2.5, tokens: 300 });
-    expect(summary.interrupted).toMatchObject({ kind: "interrupted", phase: "review" });
+    expect(summary.failedRuns).toMatchObject({ kind: "failed", phase: "review", why: "unknown" });
     expect(ticketCapped(summary.spent, caps({ ticket: { usd: 2, tokens: "none" } }))).toContain(
       "spent $2.50 and 300 tokens",
     );
