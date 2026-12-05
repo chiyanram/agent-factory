@@ -7,9 +7,9 @@ import { doorDir } from "../src/core/door/discord/files.js";
 import { FakeDiscord, timersOf } from "./fake-discord.js";
 import { tempDir } from "./temp.js";
 import { fakeToken } from "./planted.js";
+import { laneSections } from "./spec-facts.js";
 
-const SPEC =
-  "# PROJ-1: a title\n\n## Intent\n\nDo the thing.\n\n## Acceptance criteria\n\n1. It works.\n\n## Design\n\nnone\n\n## Lane\n\ntiny\n";
+const SPEC = `# PROJ-1: a title\n\n## Intent\n\nDo the thing.\n\n## Acceptance criteria\n\n1. It works.\n\n## Design\n\nnone\n\n${laneSections("tiny")}`;
 const TOKEN = fakeToken("discord-bot");
 const GUILD = "100000000000000001";
 const CHANNEL = "200000000000000002";

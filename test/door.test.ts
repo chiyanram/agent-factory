@@ -6,6 +6,7 @@ import { isVouched, vouch, type Person } from "../src/core/door/person.js";
 import { terminalDoor } from "../src/core/door/terminal.js";
 import { acceptAs, approveAs, MODEL_RUN_MARKERS, reviewAgainAs, startAs, waiveAs } from "../src/core/door/write.js";
 import { tempDir } from "./temp.js";
+import { laneSections } from "./spec-facts.js";
 
 const SPEC = [
   "# PROJ-1: x",
@@ -22,10 +23,7 @@ const SPEC = [
   "",
   "none",
   "",
-  "## Lane",
-  "",
-  "bug",
-  "",
+  laneSections("bug"),
 ].join("\n");
 const HEAD = "a".repeat(40);
 const AT = "2026-11-17T08:00:00Z";
