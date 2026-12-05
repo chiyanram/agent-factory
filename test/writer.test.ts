@@ -50,6 +50,7 @@ import { GUARDRAIL_FLOOR } from "../src/core/process/guardrails.js";
 import { fakeBox, type FakeBox } from "./fake-box.js";
 import { project, type Project } from "./review-repo.js";
 import { fakeToken } from "./planted.js";
+import { laneSections } from "./spec-facts.js";
 
 const claudeArgv = (
   claude: Claude,
@@ -77,10 +78,7 @@ const SPEC = [
   "",
   "One check in the service; no new module.",
   "",
-  "## Lane",
-  "",
-  "feature",
-  "",
+  laneSections("feature"),
 ].join("\n");
 
 const EGRESS: EgressStarted = {

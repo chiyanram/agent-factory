@@ -8,6 +8,8 @@ import { approve } from "../src/core/approval.js";
 import { specHash } from "../src/core/spec.js";
 import { goAhead, readStart, start, startPath, type StartRequest } from "../src/core/start.js";
 import { tempDir } from "./temp.js";
+import { laneSections } from "./spec-facts.js";
+import type { Lane } from "../src/core/lane-order.js";
 
 let home = "";
 beforeEach(() => {
@@ -149,8 +151,8 @@ describe("the shared copy of an approval", () => {
 });
 
 describe("goAhead: what lets the build begin (#227)", () => {
-  const spec = (lane: string): string => {
-    const text = `# PROJ-1: t\n\n## Intent\n\nDo it.\n\n## Acceptance criteria\n\n1. It works.\n\n## Design\n\nOne check in the service; no new module.\n\n## Lane\n\n${lane}\n`;
+  const spec = (lane: Lane): string => {
+    const text = `# PROJ-1: t\n\n## Intent\n\nDo it.\n\n## Acceptance criteria\n\n1. It works.\n\n## Design\n\nOne check in the service; no new module.\n\n${laneSections(lane)}`;
     mkdirSync(join(home, "specs", "ledger", "PROJ-1"), { recursive: true });
     writeFileSync(join(home, "specs", "ledger", "PROJ-1", "spec.md"), text);
     return text;

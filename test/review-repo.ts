@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import type { Change } from "../src/core/forge/types.js";
 import { specHash } from "../src/core/spec.js";
 import { tempDir } from "./temp.js";
+import { laneSections } from "./spec-facts.js";
 
 export type Project = {
   readonly root: string;
@@ -43,10 +44,7 @@ export function specText(design = "docs/design/order.md"): string {
     "",
     design,
     "",
-    "## Lane",
-    "",
-    "feature",
-    "",
+    laneSections("feature"),
   ].join("\n");
 }
 

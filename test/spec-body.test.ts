@@ -7,6 +7,7 @@ import { issueStore } from "../src/core/spec-store.js";
 import { specHash } from "../src/core/spec.js";
 import { REQUEST_COMMANDS } from "../src/request-cli.js";
 import { tempDir } from "./temp.js";
+import { laneSections } from "./spec-facts.js";
 
 const OLD = [
   "# 6: renewals",
@@ -23,10 +24,7 @@ const OLD = [
   "",
   "none",
   "",
-  "## Lane",
-  "",
-  "bug",
-  "",
+  laneSections("bug"),
 ].join("\n");
 const NEW =
   "# 6: renewals\n\n## Intent\n\nA member's renewal of a reserved loan is refused; see #12 and `@types/node`.\n";
