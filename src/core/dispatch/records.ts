@@ -5,7 +5,8 @@
 // that let the build begin, so a new one starts afresh.
 //
 // A "started" line with no "ended" after it means the dispatcher died during that run: the summary says so, and the
-// table blocks the ticket for a person rather than guess whether the run pushed.
+// table blocks a writer's ticket for a person rather than guess whether the run pushed. A read-only run pushes
+// nothing, so its lost start is a failed try (retry.ts).
 //
 // A check that fails (a ready check, a review with Act on findings, the local verifier) records nextTry{step, at} on
 // its "ended" line: the writer's retry for it waits until then, at = now + min(10 s × 2^(n−1), 5 min) for the
@@ -13,8 +14,9 @@
 //
 // A writer or review "ended" line carries the run's spend{usd, tokens}, as the agent CLI reported it; a line
 // with none was not measured (an older line, or a run stopped before its result). A run that failed after it spent
-// writes a "spent" line instead: it ends nothing, so the start still reads as a run that never ended and goes to a
-// person, but its spend counts. `usage` and the caps sum them all. A review round's line, ended or spent, also carries
+// writes a "spent" line instead, and its spend counts. A writer's "spent" line ends nothing, so its start still reads as
+// a run that never ended and goes to a person; a ready check's, review's or verifier's ends its start as a failed try,
+// which retry.ts runs again after its backoff. `usage` and the caps sum them all. A review round's line, ended or spent, also carries
 // split{finders, verify}: each finder's spend by its lens and the verify pass's, which sum to its spend.
 //
 // A writer "ended" line names the run's trace, a plain file name in <ticket>/ (trace.ts); a "spent" line names
@@ -30,7 +32,8 @@
 // fields give, never its why, and a pair its outcome refuses fails the read. A failed writer, review, ready or verify
 // run always writes its "spent" line, with no spend when none was measured; such a line spends nothing and is no
 // activity. A step that cannot run writes a "setup-refused" line once per cause (refused.ts). It is no ended line,
-// because no run started: the table reads past it, and the pass tries the step again. It is no activity either. Older
+// because no run started: the table reads past it, and the pass tries the step again. A writer start whose claim the
+// git host refused gets one too, which ends that start as a failed try, since no run began. It is no activity either. Older
 // code refuses both of those lines, and reads past a reason. **Today:** no command prints a reason; only the tests
 // read closedReason.
 //
@@ -62,6 +65,7 @@ import type { HeldLock } from "../lock.js";
 import type { Phase, WriterMode, ParkedTask, NextTry, Event, EventMap, Kind } from "./event.js";
 import { BAD } from "./parse-fields.js";
 import { parseLine, eventOf, isEvent } from "./event-parse.js";
+import { endedRun, lostRun, NO_FAILED_RUNS, refusedRun, spentRun, type FailedRuns } from "./retry.js";
 export {
   type Phase,
   type DesignStep,
@@ -220,8 +224,10 @@ export type Summary = {
         readonly kind: "interrupted";
         readonly phase: Phase;
         readonly at: string;
+        readonly head?: string;
         readonly run?: RunFolder;
       };
+  readonly failedRuns: FailedRuns;
   readonly lastWriter: LastWriter;
   readonly previousPatch: string;
   readonly implementerPatch: string;
@@ -282,6 +288,7 @@ export type Parked =
 
 export const EMPTY: Summary = {
   interrupted: { kind: "none" },
+  failedRuns: NO_FAILED_RUNS,
   lastWriter: { kind: "none" },
   previousPatch: "",
   implementerPatch: "",
@@ -333,6 +340,7 @@ function writerEnded(s: Summary, e: Extract<Event, { kind: "writer-ended" }>): S
   return {
     ...s,
     interrupted: { kind: "none" },
+    failedRuns: endedRun(s, "writer"),
     parked: UNPARKED,
     ...patches(s, e),
     lastWriter: {
@@ -398,10 +406,12 @@ const STEPS: Steps = {
     ...seedTurn(s, "factory"),
     blockedRun: "",
     refused: "none",
+    failedRuns: lostRun(s),
     interrupted: {
       kind: "interrupted",
       phase: e.phase,
       at: e.at,
+      head: e.head,
       ...(e.folder === undefined ? {} : { run: { folder: e.folder, head: e.head } }),
     },
   }),
@@ -409,6 +419,7 @@ const STEPS: Steps = {
   "ready-ended": (s, e) => ({
     ...s,
     interrupted: { kind: "none" },
+    failedRuns: endedRun(s, "ready"),
     parked: UNPARKED,
     lastReady: {
       kind: "ended",
@@ -427,6 +438,7 @@ const STEPS: Steps = {
   "review-ended": (s, e) => ({
     ...s,
     interrupted: { kind: "none" },
+    failedRuns: endedRun(s, "review"),
     parked: UNPARKED,
     lastReview: { kind: "ended", head: e.head, actOn: e.actOn },
     reviewRounds: s.reviewRounds + 1,
@@ -437,13 +449,22 @@ const STEPS: Steps = {
   "verify-ended": (s, e) => ({
     ...s,
     interrupted: { kind: "none" },
+    failedRuns: endedRun(s, "verify"),
     parked: UNPARKED,
     lastVerify: { kind: "ended", head: e.head, passed: e.passed },
     verifyFailures: s.verifyFailures + Number(!e.passed),
     nextTry: nextTryView(e.nextTry),
   }),
-  spent: (s, e) => ({ ...s, spent: addSpend(s.spent, e.spend ?? NO_SPEND) }),
-  "setup-refused": (s, e) => ({ ...s, refused: { phase: e.phase, why: e.why } }),
+  spent: (s, e) => ({
+    ...s,
+    ...spentRun(s, { phase: e.phase, head: e.head, at: e.at, why: e.reason }),
+    spent: addSpend(s.spent, e.spend ?? NO_SPEND),
+  }),
+  "setup-refused": (s, e) => ({
+    ...s,
+    ...refusedRun(s, { phase: e.phase, at: e.at, why: e.why }),
+    refused: { phase: e.phase, why: e.why },
+  }),
   "design-ended": (s, e) => ({
     ...s,
     ...(e.step === "verify" && e.outcome === "done" ? seedTurn(s, "needs-you") : {}),

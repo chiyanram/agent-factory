@@ -16,7 +16,8 @@
 //   more than one change on factory/<ticket>                   needs-human (forks are never the ticket's change)
 //   needs-human on the change                                  wait: a person decides
 //   a run started and never ended (the dispatcher died)        needs-human: a writer's folder's work pushed and named;
-//                                                              else check what it pushed (a design run: tried again)
+//                                                              else check what it pushed (a design, ready, review or
+//                                                              verifier run: tried again)
 //   a design review due at the spec's and design's hashes      design-reviewer, then verify pass; a failed run is tried
 //                                                              again after its backoff, 3 failures → wait for a person
 //   approved before the design review's verify pass ended      wait: the human approves again, after the findings
@@ -60,7 +61,9 @@
 //
 // A writer run that retries a failed check (the ready check, a review's Act on findings, the local verifier) waits
 // until the nextTry that check recorded (records.ts): 10 s after its first failure, doubling, at most 5 minutes.
-// The caps above still hold: a step out of tries goes to a person, whatever its next try.
+// The caps above still hold: a step out of tries goes to a person, whatever its next try. A ready check, review or
+// verifier run that failed, or a writer start whose claim was refused, runs again after the same backoff, and its
+// third failure in a row at one head goes to a person (retry.ts).
 //
 // Two rules hold over every row. A wait on a claimed change that has been quiet (no record, no comment) for
 // FACTORY_QUIET_MINUTES releases the claim, so a stuck change goes back to the queue. A stop the dispatcher already
@@ -81,6 +84,7 @@ import type { OpenLine, MergedLine } from "../poll.js";
 import type { Retried, RunFolder, Summary, Task, WriterMode } from "./records.js";
 import type { Caps } from "./caps.js";
 import { ticketCapped } from "./ticket-cap.js";
+import { READ_ONLY, retried } from "./retry.js";
 import { waitingWhy, type BlockersView } from "./blockers.js";
 import type { DesignView } from "./design.js";
 import type { DesignStep } from "./records.js";
@@ -192,11 +196,11 @@ const needsHuman: Rule = (s) => {
   return line !== "none" && line.needsHuman ? { kind: "wait", wait: "needs-human", why: LABEL_WAIT } : "next";
 };
 
-const DESIGN_PHASES: ReadonlySet<string> = new Set(["design-review", "design-verify"]);
+const TRIED_AGAIN: ReadonlySet<string> = new Set(["design-review", "design-verify", ...READ_ONLY]);
 
 const interrupted: Rule = (s) => {
   const i = s.runs.interrupted;
-  if (i.kind !== "interrupted" || DESIGN_PHASES.has(i.phase)) {
+  if (i.kind !== "interrupted" || TRIED_AGAIN.has(i.phase)) {
     return "next";
   }
   const ended = `the ${i.phase} run started at ${i.at} never ended`;
@@ -770,7 +774,7 @@ function capped(state: TicketState, action: Action): Action {
 }
 
 export function decide(state: TicketState): Action {
-  return released(state, once(state, capped(state, backedOff(state, first(state)))));
+  return released(state, once(state, capped(state, backedOff(state, retried(state, first(state))))));
 }
 
 const CARRIED_WAITS: ReadonlySet<WaitKind> = new Set(["ci", "design-retry", "usage-limit"]);

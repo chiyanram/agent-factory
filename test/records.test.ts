@@ -335,14 +335,23 @@ describe("the closed reason on every line that ends a run", () => {
     expect(summarize({ events: [refused, started], since }).refused).toBe("none");
   });
 
-  it("sums a spent line with no spend as nothing, and reads it as it read an interrupted run", () => {
-    const started: Event = { at, kind: "started", phase: "verify", mode: "none", head };
-    const failed: Event = { at, kind: "spent", phase: "verify", head, reason: "unknown" };
+  it("sums a spent line with no spend as nothing; a writer's leaves its start open, a verifier's ends it", () => {
     const since = "2026-11-23T08:00:00Z";
-    const before = summarize({ events: [started], since });
-    const after = summarize({ events: [started, failed], since });
-    expect(after.spent).toEqual(before.spent);
-    expect(after.interrupted).toEqual(before.interrupted);
-    expect(after.lastAt).toBe(before.lastAt);
+    const run = (phase: "writer" | "verify") => {
+      const started: Event = { at, kind: "started", phase, mode: "none", head };
+      const failed: Event = { at, kind: "spent", phase, head, reason: "unknown" };
+      return {
+        before: summarize({ events: [started], since }),
+        after: summarize({ events: [started, failed], since }),
+      };
+    };
+    const writerRun = run("writer");
+    expect(writerRun.after.spent).toEqual(writerRun.before.spent);
+    expect(writerRun.after.interrupted).toEqual(writerRun.before.interrupted);
+    expect(writerRun.after.lastAt).toBe(writerRun.before.lastAt);
+    const verifyRun = run("verify");
+    expect(verifyRun.after.spent).toEqual(verifyRun.before.spent);
+    expect(verifyRun.after.interrupted).toEqual({ kind: "none" });
+    expect(verifyRun.after.failedRuns).toEqual({ kind: "failed", phase: "verify", head, at: [at], why: "unknown" });
   });
 });
