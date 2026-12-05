@@ -286,7 +286,7 @@ in the record (`design-noted`) and a ping, "no further design review (round cap)
 once more" (`agent-factory review-again <project> <ticket> <hash>`, or `/review-again` at the Discord door) runs one
 more round at that hash, and the record keeps a `review-again` line with who said it and the door; the next edit is
 at the cap again. A spec whose Planned
-files need a heavier lane runs no design review: the person is told once to raise the lane, and the ticket waits. After the implementer's
+files need a heavier lane runs no design review: the person is told once to correct the fact, and the ticket waits. After the implementer's
 done run, the ready check runs that run's evidence rows, and the host posts the implementer's own PR body,
 `.factory/pr.md`, cleaned after each implementer run that ended done. The orchestrator starts no cleanup run: a
 person runs cleanup by hand. A cleanup run in an older ledger still reads, and the same-patch check leaves it alone.
@@ -330,8 +330,8 @@ be tiny; any other change, a moved file among them, needs at least bug; a path u
 needs the one-way door. Each file gets the heaviest lane its conditions ask for, and the change the heaviest of its
 files. The lane is only ever raised: a diff that
 needs a heavier lane than the one a human approved, or STARTed in the tiny lane, goes to `needs-human`, and the way on
-is a raised `## Lane` in the spec and a human's approval of it. The same check runs before the build, on the spec's
-`## Planned files`: a planned file under a one-way-door path holds the ticket until the spec is raised and approved.
+is a corrected fact in the spec's `## Facts` and a human's approval of it. The same check runs before the build, on the spec's
+`## Planned files`: a planned file under a one-way-door path holds the ticket until the spec's `door-path` fact is corrected and approved.
 Every lane above tiny needs an approval (the approval floor), and the engine reads that by the lane's name, so no
 lanes value can drop it (`needsApproval`). **Today:** a config file's change counts as values when its changed lines keep the
 same keys, so a dependency's major bump in `package.json` still reads as tiny; the automated review's LN2 check is
