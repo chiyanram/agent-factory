@@ -8,10 +8,12 @@
 //
 // Both runs are read-only and push nothing, so a run that fails, or one whose start has no end because the pass died,
 // is tried again after the backoff (records.ts backoffMs), at most MAX_DESIGN_FAILURES times at the same spec hash;
-// then the ticket waits for a person. The design is the spec's ## Design section, so an edit to either is a new hash,
-// and the review's failures count afresh. An approval given before the verify pass ended at this hash does not let the
-// build begin: the human approves again, after the findings. A line written when a design file had its own hash is at
-// its spec hash only when that design was "none" (at), so a review that read a design file is never this hash's.
+// then the ticket waits for a person. A run the provider's usage limit parked is no failure: its parked line ends the
+// start, and the table holds the step until the reset (park.ts). The design is the spec's ## Design section, so an
+// edit to either is a new hash, and the review's failures count afresh. An approval given before the verify pass ended
+// at this hash does not let the build begin: the human approves again, after the findings. A line written when a
+// design file had its own hash is at its spec hash only when that design was "none" (at), so a review that read a
+// design file is never this hash's.
 //
 // The review converges (P15). Its findings feed one grill round: the coordinator asks the person every CONFLICT and
 // OPEN at once and writes the answers into the spec. The edit is a new hash, but a re-review runs only when the last
@@ -58,7 +60,7 @@ const PHASE_STEP: Readonly<Record<string, DesignStep>> = { "design-review": "rev
 type Open = { readonly step: DesignStep; readonly at: string } | "none";
 
 function openAfter(open: Open, e: Event): Open {
-  if (e.kind === "design-ended") {
+  if (e.kind === "design-ended" || e.kind === "parked") {
     return "none";
   }
   if (e.kind !== "started") {

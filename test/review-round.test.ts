@@ -1036,6 +1036,64 @@ describe("reviewStep", () => {
     });
   });
 
+  it("carries the usage limit of a pass the provider refused, so the round parks; another failure carries none (#708)", async () => {
+    const limit = { kind: "limited", until: "2026-11-17T14:00:00Z", said: "Usage limit reached" } as const;
+    const found = model([findAnswer([FINDING])], []);
+    const second = (failed: Extract<ModelResult, { kind: "failed" }>): Model => {
+      let calls = 0;
+      return async (run) => {
+        calls += 1;
+        return calls === 1 ? found(run) : failed;
+      };
+    };
+    const round = (m: Model) =>
+      reviewStep({
+        env: env(),
+        forge: forge(fresh()),
+        factory: "ram",
+        project: "ledger",
+        plugins,
+        model: m,
+        sessions: none,
+      });
+    const limited = round(second({ kind: "failed", reason: "Usage limit reached", answer: {}, limit }));
+    expect(limited.kind === "available" ? await limited.run(input(12)) : limited).toMatchObject({
+      kind: "failed",
+      limit,
+    });
+    const other = round(second({ kind: "failed", reason: "stopped", answer: undefined, end: "timed_out" }));
+    expect(other.kind === "available" ? await other.run(input(12)) : other).not.toHaveProperty("limit");
+  });
+
+  it("keeps the first limit a pass was refused with, though a later finder failed another way", async () => {
+    mkdirSync(join(home(), "projects"), { recursive: true });
+    const lens = (name: string) => ({ name, rubric: { plugin: "rulebook", skill: "code", reference: name } });
+    writeFileSync(
+      join(home(), "projects", "ledger.json"),
+      JSON.stringify({ review: { lenses: [lens("errors"), lens("smells")] } }),
+    );
+    const limit = { kind: "limited", until: "2026-11-17T14:00:00Z", said: "Usage limit reached" } as const;
+    let calls = 0;
+    const refusedThenStopped: Model = async () => {
+      calls += 1;
+      return calls === 1
+        ? { kind: "failed", reason: "Usage limit reached", answer: {}, limit }
+        : { kind: "failed", reason: "stopped", answer: undefined, end: "timed_out" };
+    };
+    const step = reviewStep({
+      env: env(),
+      forge: forge(fresh()),
+      factory: "ram",
+      project: "ledger",
+      plugins,
+      model: refusedThenStopped,
+      sessions: none,
+    });
+    const out = step.kind === "available" ? await step.run(input(12)) : step;
+    expect(calls).toBeGreaterThan(1);
+    expect(out).toMatchObject({ kind: "failed", limit });
+  });
+
   it("names a failed round's end by its first failed model run, and none when no model run failed", async () => {
     const found = model([findAnswer([FINDING])], []);
     let calls = 0;

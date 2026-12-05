@@ -109,6 +109,27 @@ describe("designView (#236)", () => {
     expect(view(many)).toMatchObject({ kind: "stopped", why: expect.stringContaining("failed 3 times") });
   });
 
+  it("a design run the provider's usage limit parked is no lost start: no failure is counted (#708)", () => {
+    const parked = (at: string, phase: "design-review" | "design-verify"): Event => ({
+      at,
+      kind: "parked",
+      phase,
+      head: "",
+      until: "2026-11-07T14:00:00Z",
+      said: "Usage limit reached",
+      reason: "usage_limit",
+    });
+    const review = [started("2026-11-07T09:59:55Z", "design-review"), parked("2026-11-07T09:59:58Z", "design-review")];
+    expect(view(review)).toEqual({ kind: "run", step: "review", spec: S });
+    const verify = [
+      started("2026-11-07T09:00:00Z", "design-review"),
+      ended("2026-11-07T09:01:00Z", "review", "done"),
+      started("2026-11-07T09:59:55Z", "design-verify"),
+      parked("2026-11-07T09:59:58Z", "design-verify"),
+    ];
+    expect(view(verify)).toEqual({ kind: "run", step: "verify", spec: S });
+  });
+
   it("a failure no retry fixes (a cite that does not hold) stops at once, with its reason (#489)", () => {
     const cite = {
       ...ended("2026-11-07T09:00:00Z", "review", "failed"),

@@ -3001,6 +3001,61 @@ describe("the design review and the cleanup run (#236)", () => {
     ]);
   });
 
+  it("a design run the provider refused writes a parked line, no failed design-ended line, and runs again after the reset (#708)", async () => {
+    const text = spec("feature");
+    await started();
+    const seen: string[] = [];
+    const base = designSteps(seen);
+    const review = base.designReview;
+    if (review.kind !== "available") throw new Error("unavailable");
+    const until = "2026-11-07T15:00:00Z";
+    const said = "You've hit your limit · resets 3pm (UTC)";
+    let runs = 0;
+    const steps: Steps = {
+      ...base,
+      designReview: {
+        kind: "available",
+        run: async (input) => {
+          runs += 1;
+          return runs === 1
+            ? {
+                kind: "ok",
+                value: {
+                  kind: "failed",
+                  card: CARD,
+                  why: `the model run failed: ${said}`,
+                  spend: { usd: 0.1, tokens: 5 },
+                  limit: { kind: "limited", until, said },
+                },
+              }
+            : review.run(input);
+        },
+      },
+    };
+    const pings: Ping[] = [];
+    const log = await pass(steps, "2026-11-07T09:00:00Z", pings);
+    const read = await readRecords(where());
+    const events = read.kind === "ok" ? read.value : [];
+    expect(events.filter((e) => e.kind === "design-ended")).toEqual([]);
+    expect(events.at(-1)).toEqual({
+      at: expect.any(String),
+      kind: "parked",
+      phase: "design-review",
+      head: "",
+      until,
+      said,
+      spend: { usd: 0.1, tokens: 5 },
+      reason: "usage_limit",
+    });
+    expect(log).toContain(`log PROJ-1: design-review parked: the provider's usage limit lasts until ${until}: ${said}`);
+    expect(pings.filter((p) => p.kind === "held")).toHaveLength(1);
+    await pass(steps, "2026-11-07T10:00:00Z");
+    expect(runs).toBe(1);
+    await pass(steps, "2026-11-07T15:01:00Z");
+    expect(runs).toBe(2);
+    expect(seen).toEqual([`review ${specHash(text).slice(0, 8)}`]);
+  });
+
   it("a feature-lane ticket: coordinator's spec → design review → verify pass → posted → waits for the approval → build", async () => {
     const text = spec("feature");
     await started();
@@ -3550,6 +3605,65 @@ describe("a provider's usage limit parks the ticket until its reset (#707)", () 
       `blocked: the provider's usage limit; its reset time is unknown: ${SAID}`,
     );
     expect(pings.filter((p) => p.kind === "held")).toEqual([]);
+  });
+
+  it("a review round the provider refused writes a parked line with its spend, not a spent line, then runs again after the reset (#708)", async () => {
+    await approved();
+    const where = { home, project: "ledger", ticket: "PROJ-1" };
+    const done = {
+      mode: "fix",
+      head: H,
+      outcome: "done",
+      reason: "done",
+      patch: "p",
+      evidence: [],
+      hung: false,
+    } as const;
+    await record({ where, event: { at: "2026-11-07T09:00:00Z", kind: "writer-ended", ...done } });
+    await record({
+      where,
+      event: { at: "2026-11-07T09:05:00Z", kind: "ready-ended", reason: "done", head: H, passed: true, why: "" },
+    });
+    let rounds = 0;
+    const spend = { usd: 0.3, tokens: 20 };
+    const steps: Steps = {
+      ...STEPS_TODAY,
+      review: {
+        kind: "available",
+        run: async () => {
+          rounds += 1;
+          return rounds === 1
+            ? { kind: "failed", reason: SAID, spend, limit: { kind: "limited", until: UNTIL, said: SAID } }
+            : { kind: "ok", value: { actOn: 0, spend: NO_SPEND } };
+        },
+      },
+    };
+    const pings: Ping[] = [];
+    const pass = (now: string, log: string[] = []) =>
+      tick(
+        setup({ team, open: [open()], merged: [] }, log, { steps, notify: pinger(pings), now: () => Date.parse(now) }),
+      );
+    const log: string[] = [];
+    await pass("2026-11-07T10:00:00Z", log);
+    const read = await readRecords(where);
+    const events = read.kind === "ok" ? read.value : [];
+    expect(events.at(-1)).toEqual({
+      at: expect.any(String),
+      kind: "parked",
+      phase: "review",
+      head: H,
+      until: UNTIL,
+      said: SAID,
+      spend,
+      reason: "usage_limit",
+    });
+    expect(events.filter((e) => e.kind === "spent")).toEqual([]);
+    expect(log).toContain(`log PROJ-1: review parked: the provider's usage limit lasts until ${UNTIL}: ${SAID}`);
+    await pass("2026-11-07T11:00:00Z");
+    expect(rounds).toBe(1);
+    expect(pings.filter((p) => p.kind === "held")).toHaveLength(1);
+    await pass("2026-11-07T15:01:00Z");
+    expect(rounds).toBe(2);
   });
 });
 

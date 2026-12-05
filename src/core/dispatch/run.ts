@@ -1,7 +1,9 @@
 // run — runs one action's step for a ticket: the writer, the ready check, the automated review, the local verifier and
 // a design review's run, each with its records. A "started" line is written before a run and an "ended" one after it,
-// with its reason; a run that fails writes a "spent" line. The start is recorded before the claim is taken. A step
-// that is not built yet is refused, and one "setup-refused" line is written per cause (refused.ts).
+// with its reason; a run that fails writes a "spent" line. A run the provider refused at its usage limit writes a
+// "parked" line instead (a writer run, a review round, a design run; park.ts), and the project is told once per reset.
+// The start is recorded before the claim is taken. A step that is not built yet is refused, and one "setup-refused"
+// line is written per cause (refused.ts).
 
 import type { PluginHash } from "../process/use.js";
 import { readFile, rmdir, writeFile } from "node:fs/promises";
@@ -38,7 +40,9 @@ import { overCaps, type Caps } from "./caps.js";
 import { periodsAt, readSpends, totalOf } from "./usage.js";
 import { namedField, runsField, type Named, type RunNamed } from "../agent/ran.js";
 import { type DesignRan, type ReadyFacts, type Steps, type Unavailable } from "./steps.js";
-import { PARK_WAIT, type Action, type TicketState } from "./table.js";
+import type { Action, TicketState } from "./table.js";
+import { DESIGN_PHASE, PARK_WAIT } from "./park.js";
+import type { Limited } from "../agent/usage-limit.js";
 import type { Logged, TickSetup } from "./tick.js";
 
 function writerSaid(state: TicketState, value: WriterValue): string {
@@ -168,8 +172,13 @@ function parkedEvent(when: string, task: Task, value: ParkedValue): Extract<Even
   };
 }
 
-async function writerParked(setup: TickSetup, state: TicketState, task: Task, value: ParkedValue): Promise<Logged> {
-  const event = parkedEvent(at(setup), task, value);
+function writerParked(setup: TickSetup, state: TicketState, task: Task, value: ParkedValue): Promise<Logged> {
+  return parkRecorded(setup, state, parkedEvent(at(setup), task, value));
+}
+
+type ParkedLine = Extract<Event, { kind: "parked" }>;
+
+async function parkRecorded(setup: TickSetup, state: TicketState, event: ParkedLine): Promise<Logged> {
   const kept = await record({ where: where(setup, state), event });
   if (kept.kind === "failed") {
     return kept;
@@ -177,7 +186,21 @@ async function writerParked(setup: TickSetup, state: TicketState, task: Task, va
   if (event.until !== "unknown") {
     await parkNoticed(setup, state, event.until, event.said);
   }
-  return { kind: "ok", said: `writer parked: ${PARK_WAIT} ${event.until}: ${event.said}` };
+  return { kind: "ok", said: `${event.phase} parked: ${PARK_WAIT} ${event.until}: ${event.said}` };
+}
+
+type ParkedRead = Pick<ParkedLine, "phase" | "head" | "spend" | "trace" | "runs"> & { readonly limit: Limited };
+
+function readOnlyParked(setup: TickSetup, state: TicketState, run: ParkedRead): Promise<Logged> {
+  const { limit, ...line } = run;
+  return parkRecorded(setup, state, {
+    at: at(setup),
+    kind: "parked",
+    ...line,
+    until: limit.until,
+    said: limit.said,
+    reason: "usage_limit",
+  });
 }
 
 async function parkNoticed(setup: TickSetup, state: TicketState, until: string, said: string): Promise<void> {
@@ -366,7 +389,7 @@ async function heldRound(setup: TickSetup, state: TicketState): Promise<Done | U
   return room.value === "" ? "go" : { kind: "unavailable", reason: `held: ${room.value}`, held: true };
 }
 
-export async function runReview(setup: TickSetup, state: TicketState, head: string): Promise<Done | Unavailable> {
+export async function runReview(setup: TickSetup, state: TicketState, head: string): Promise<Logged | Unavailable> {
   const step = setup.steps.review;
   if (step.kind === "unavailable") {
     return refused(setup, state, "review", step);
@@ -450,7 +473,16 @@ async function failedSpent(
   head: string,
   ran: FailedSpent,
   phase: "writer" | "review" | "ready" | "verify",
-): Promise<Done> {
+): Promise<Logged> {
+  if (ran.limit !== undefined) {
+    return readOnlyParked(setup, state, {
+      phase,
+      head,
+      limit: ran.limit,
+      ...measuredOf(ran.spend),
+      ...runsField(ran.runs),
+    });
+  }
   const kept = await record({
     where: where(setup, state),
     event: {
@@ -531,6 +563,9 @@ async function designFindings(
 }
 
 type DesignEnded = Extract<Event, { kind: "design-ended" }>;
+type DesignResult = Result<
+  DesignRan<{ readonly findings?: readonly DesignFinding[]; readonly kept?: readonly Kept[] }>
+>;
 
 function answerOf(v: {
   readonly findings?: readonly DesignFinding[];
@@ -554,12 +589,7 @@ function finalField(final: true | undefined): { readonly final?: true } {
   return final === true ? { final: true } : {};
 }
 
-function designEnded(
-  setup: TickSetup,
-  a: DesignAction,
-  ran: Result<DesignRan<{ readonly findings?: readonly DesignFinding[]; readonly kept?: readonly Kept[] }>>,
-  read: SpecRead | "none",
-): DesignEnded {
+function designEnded(setup: TickSetup, a: DesignAction, ran: DesignResult, read: SpecRead | "none"): DesignEnded {
   const base = {
     at: at(setup),
     kind: "design-ended",
@@ -582,11 +612,7 @@ function designEnded(
     : { ...base, outcome: "done", why: "", ...answerOf(v), ...extras, reason: "done" };
 }
 
-async function runDesignStep(
-  setup: TickSetup,
-  state: TicketState,
-  a: DesignAction,
-): Promise<Result<DesignRan<{ readonly findings?: readonly DesignFinding[]; readonly kept?: readonly Kept[] }>>> {
+async function runDesignStep(setup: TickSetup, state: TicketState, a: DesignAction): Promise<DesignResult> {
   const rounds = await earlierOf(setup, state, a);
   const input = { ticket: state.ticket, spec: a.spec, ...earlierField(rounds) };
   if (a.step === "review") {
@@ -603,9 +629,7 @@ async function runDesignStep(
   return findings.kind === "ok" ? step.run({ ...input, findings: toVerify(findings.value) }) : findings;
 }
 
-const DESIGN_PHASE = { review: "design-review", verify: "design-verify" } as const;
-
-export async function runDesign(setup: TickSetup, state: TicketState, a: DesignAction): Promise<Done | Unavailable> {
+export async function runDesign(setup: TickSetup, state: TicketState, a: DesignAction): Promise<Logged | Unavailable> {
   const step = a.step === "review" ? setup.steps.designReview : setup.steps.designVerify;
   if (step.kind === "unavailable") {
     return refused(setup, state, DESIGN_PHASE[a.step], step);
@@ -624,8 +648,27 @@ export async function runDesign(setup: TickSetup, state: TicketState, a: DesignA
   return started.kind === "ok" ? designRan(setup, state, a) : started;
 }
 
-async function designRan(setup: TickSetup, state: TicketState, a: DesignAction): Promise<Done> {
-  const ended = designEnded(setup, a, await runDesignStep(setup, state, a), await readAt(setup, state, a));
+function designParked(a: DesignAction, ran: DesignResult): ParkedRead | undefined {
+  const v = ran.kind === "ok" ? ran.value : undefined;
+  return v?.kind === "failed" && v.limit !== undefined
+    ? {
+        phase: DESIGN_PHASE[a.step],
+        head: "",
+        limit: v.limit,
+        ...spentAndTrace(v.spend, v.trace),
+        ...runsField(v.runs),
+      }
+    : undefined;
+}
+
+async function designRan(setup: TickSetup, state: TicketState, a: DesignAction): Promise<Logged> {
+  const ran = await runDesignStep(setup, state, a);
+  const parked = designParked(a, ran);
+  return parked === undefined ? designDone(setup, state, a, ran) : readOnlyParked(setup, state, parked);
+}
+
+async function designDone(setup: TickSetup, state: TicketState, a: DesignAction, ran: DesignResult): Promise<Done> {
+  const ended = designEnded(setup, a, ran, await readAt(setup, state, a));
   const kept = await record({ where: where(setup, state), event: ended });
   if (kept.kind === "failed") {
     return kept;

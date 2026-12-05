@@ -34,7 +34,8 @@
 //   the writer was blocked and a person removed needs-human    writer again
 //   the provider's usage limit parked the writer's run         wait until the reset, then the same task again; an
 //                                                              unknown reset, or a refusal again at a reset no later
-//                                                              → needs-human
+//                                                              → needs-human (a review round or design run parked:
+//                                                              the same, for that step's run; park.ts)
 //   the head is not the writer's (a person pushed)             wait: stand off
 //   the same patch twice, or a run that changed nothing        needs-human
 //     (but see a rework at the same head, below)
@@ -85,6 +86,7 @@ import type { Retried, RunFolder, Summary, Task, WriterMode } from "./records.js
 import type { Caps } from "./caps.js";
 import { ticketCapped } from "./ticket-cap.js";
 import { READ_ONLY, retried } from "./retry.js";
+import { parkHandedOver, parkHeld, PARK_WAIT, type ParkedRun } from "./park.js";
 import { waitingWhy, type BlockersView } from "./blockers.js";
 import type { DesignView } from "./design.js";
 import type { DesignStep } from "./records.js";
@@ -401,19 +403,6 @@ function holdAs(s: TicketState, why: string): Action {
 
 function begun(s: TicketState): boolean {
   return s.runs.lastWriter.kind !== "none" || s.change.kind !== "none";
-}
-
-export const PARK_WAIT = "the provider's usage limit lasts until";
-
-type ParkedRun = Extract<Summary["parked"], { kind: "parked" }>;
-
-function parkHandedOver(p: ParkedRun): Action | undefined {
-  if (p.until === "unknown") {
-    return { kind: "needs-human", why: `the provider's usage limit; its reset time is unknown: ${p.said}` };
-  }
-  return p.repeated
-    ? { kind: "needs-human", why: `the provider refused again after its usage limit reset at ${p.until}: ${p.said}` }
-    : undefined;
 }
 
 const parked: Rule = (s) => {
@@ -774,7 +763,7 @@ function capped(state: TicketState, action: Action): Action {
 }
 
 export function decide(state: TicketState): Action {
-  return released(state, once(state, capped(state, backedOff(state, retried(state, first(state))))));
+  return released(state, once(state, capped(state, backedOff(state, retried(state, parkHeld(state, first(state)))))));
 }
 
 const CARRIED_WAITS: ReadonlySet<WaitKind> = new Set(["ci", "design-retry", "usage-limit"]);

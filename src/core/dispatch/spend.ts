@@ -11,7 +11,7 @@
 //
 // RunKind and RUN_KINDS live here, a leaf, so the records parser can import them with no import cycle.
 
-import { NO_WINDOWS, windowsOf, type Windows } from "../agent/usage-limit.js";
+import { NO_WINDOWS, windowsOf, type Limited, type Windows } from "../agent/usage-limit.js";
 import { prop } from "../field.js";
 import { initIn, type Reported, type RunNamed } from "../agent/ran.js";
 import type { EndReason } from "../end-reason.js";
@@ -55,6 +55,7 @@ export type FailedSpent = {
   readonly traces?: readonly string[];
   readonly runs?: readonly RunNamed[];
   readonly end?: EndReason;
+  readonly limit?: Limited;
 };
 
 export function spentFailure(reason: string, spend: Spend | "unmeasured", end?: EndReason): FailedSpent {

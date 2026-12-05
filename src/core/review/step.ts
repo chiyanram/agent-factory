@@ -8,7 +8,8 @@
 //   moved                     a person pushed during the review: a failure, so the run's start is left and a person looks
 // Each pass's stream is kept as its trace beside the ticket's records (dispatch/trace.ts, #487), and the round's line
 // names them. A trace that cannot be kept loses the trace, never the pass.
-// A round that fails names how: the first of its model runs that failed, by that run's end, else unknown.
+// A round that fails names how: the first of its model runs that failed, by that run's end, else unknown. A round with
+// a pass the provider refused at its usage limit gives back that limit, so the dispatcher parks it.
 // Each model run is also named, by its part (a finder's lens or verify), the model it asked for and what its CLI's
 // init event reported (agent/ran.ts).
 
@@ -19,6 +20,7 @@ import type { Steps } from "../dispatch/steps.js";
 import type { Sessions } from "./live.js";
 import type { Model, ModelResult } from "./model.js";
 import type { EndReason } from "../end-reason.js";
+import type { Limited } from "../agent/usage-limit.js";
 import type { Acted, FoundByRule } from "./acted-on.js";
 import { lensSetupOf, roundLenses } from "./finders.js";
 import { reviewRound, VERIFY_PASSES } from "./round.js";
@@ -84,6 +86,7 @@ type Meter = {
   readonly cli: string;
   readonly runs: RunNamed[];
   end: EndReason | "none";
+  limit: Limited | "none";
 };
 
 function partName(part: RoundPart | undefined): { readonly part?: string } {
@@ -102,6 +105,7 @@ function metered(model: Model, meter: Meter): Model {
     const stream = ran.kind === "ok" ? ran.value.stream : ran.stream;
     meter.runs.push({ ...partName(run.part), cli: meter.cli, asked: run.model, ...namedIn(stream) });
     meter.end = firstEnd(meter.end, ran);
+    meter.limit = firstLimit(meter.limit, ran);
     return ran;
   };
 }
@@ -111,6 +115,17 @@ function firstEnd(before: EndReason | "none", ran: ModelResult): EndReason | "no
     return before;
   }
   return ran.end ?? "unknown";
+}
+
+function firstLimit(before: Limited | "none", ran: ModelResult): Limited | "none" {
+  return before === "none" && ran.kind === "failed" ? (ran.limit ?? "none") : before;
+}
+
+function failedFields(meter: Meter): { readonly end?: EndReason; readonly limit?: Limited } {
+  return {
+    ...(meter.end === "none" ? {} : { end: meter.end }),
+    ...(meter.limit === "none" ? {} : { limit: meter.limit }),
+  };
 }
 
 type Traced = { readonly where: Where; readonly names: string[]; last: number };
@@ -187,14 +202,14 @@ export function reviewStep(input: {
         return { kind: "failed", reason: "no open change to review" };
       }
       const setup = reviewSetup({ ...input, number: run.change.line.number, paths: p.value });
-      const meter: Meter = { spend: NO_SPEND, split: NO_ROUND_SPEND, cli, runs: [], end: "none" };
+      const meter: Meter = { spend: NO_SPEND, split: NO_ROUND_SPEND, cli, runs: [], end: "none", limit: "none" };
       const into: Traced = { where: { home, project: input.project, ticket: run.ticket }, names: [], last: 0 };
       const round = await reviewRound({ ...setup, model: traced(metered(setup.model, meter), into) });
       const mapped = round.kind === "ok" ? actOnOf(round.value) : round;
       const spent = { spend: meter.spend, ...splitOf(meter), ...tracesOf(into), ...runsField(meter.runs) };
       return mapped.kind === "ok"
         ? { kind: "ok", value: { ...mapped.value, ...spent } }
-        : { ...mapped, ...spent, ...(meter.end === "none" ? {} : { end: meter.end }) };
+        : { ...mapped, ...spent, ...failedFields(meter) };
     },
   };
 }

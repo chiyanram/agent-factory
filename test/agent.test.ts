@@ -290,6 +290,22 @@ describe("readAnswer: how a failed run ended", () => {
     expect(readAnswer({ code: 1, stdout: errored, stderr: "" })).toMatchObject({ end: "output_invalid" });
     expect(readAnswer({ code: 0, stdout: empty, stderr: "" })).toMatchObject({ end: "output_invalid" });
   });
+
+  it("carries the provider's usage limit and its reset when the CLI refused for it, and none for another failure (#708)", () => {
+    const refused =
+      '{"type":"result","is_error":true,"result":"Usage limit reached; resets 2026-11-17T15:00:00+01:00"}\n';
+    const endedAt = Date.parse("2026-11-17T10:00:00Z");
+    expect(readAnswer({ code: 1, stdout: refused, stderr: "", endedAt })).toMatchObject({
+      kind: "failed",
+      limit: {
+        kind: "limited",
+        until: "2026-11-17T14:00:00Z",
+        said: "Usage limit reached; resets 2026-11-17T15:00:00+01:00",
+      },
+    });
+    const other = '{"type":"result","is_error":true,"result":"no"}\n';
+    expect(readAnswer({ code: 1, stdout: other, stderr: "", endedAt })).not.toHaveProperty("limit");
+  });
 });
 
 describe("claudeEnv (ADR-0012 S6)", () => {

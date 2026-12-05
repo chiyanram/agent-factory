@@ -202,6 +202,19 @@ describe("the design review's runs (#236)", () => {
     });
   });
 
+  it("carries the usage limit of a run the provider refused, so the design run parks (#708)", async () => {
+    const limit = { kind: "limited", until: "2026-11-17T14:00:00Z", said: "Usage limit reached" } as const;
+    const limited: Model = async () => ({ kind: "failed", reason: "Usage limit reached", answer: {}, limit });
+    const steps = designSteps({ kind: "ok", value: setup(limited) });
+    if (steps.designReview.kind !== "available") throw new Error("unavailable");
+    expect(await steps.designReview.run(input())).toMatchObject({ kind: "ok", value: { kind: "failed", limit } });
+    const failing: Model = async () => ({ kind: "failed", reason: "error_max_budget_usd", answer: {} });
+    const failed = designSteps({ kind: "ok", value: setup(failing) });
+    if (failed.designReview.kind !== "available") throw new Error("unavailable");
+    const out = await failed.designReview.run(input());
+    expect(out.kind === "ok" ? out.value : out).not.toHaveProperty("limit");
+  });
+
   it("a model that streams nothing keeps no trace", async () => {
     const steps = designSteps({ kind: "ok", value: setup(model([], [{ findings: [] }])) });
     if (steps.designReview.kind !== "available") throw new Error("unavailable");

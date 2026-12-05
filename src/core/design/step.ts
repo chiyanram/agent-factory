@@ -13,7 +13,8 @@
 //
 // Before either run the spec is read again and must still have the hash the table decided on: an edit in between is a
 // failed run, and the next pass decides on the new hash. A run with no conflict or open to
-// verify runs no model. What a run spent is given back whether it finished or failed, so the caps count it. The
+// verify runs no model. What a run spent is given back whether it finished or failed, so the caps count it, and a run
+// the provider refused at its usage limit gives back the limit, so the dispatcher parks it. The
 // run folder goes, however the run ended. No run here can approve, edit, push or post: the dispatcher posts what the
 // verify pass kept.
 //
@@ -43,6 +44,7 @@ import { brokenCites } from "../spec-cites.js";
 import { checkCites } from "../cite-check.js";
 import { DESIGN_SCHEMA, keep, readDesignFindings, type DesignFinding, type Kept } from "./findings.js";
 import type { FailedReason } from "../end-reason.js";
+import type { Limited } from "../agent/usage-limit.js";
 
 export type DesignSetup = {
   readonly home: string;
@@ -299,8 +301,10 @@ function failedRun(ran: Extract<ModelResult, { kind: "failed" }>): {
   readonly kind: "failed";
   readonly why: string;
   readonly end: FailedReason;
+  readonly limit?: Limited;
 } {
-  return { kind: "failed", why: `the model run failed: ${ran.reason}`, end: ran.end ?? "unknown" };
+  const limit = ran.limit === undefined ? {} : { limit: ran.limit };
+  return { kind: "failed", why: `the model run failed: ${ran.reason}`, end: ran.end ?? "unknown", ...limit };
 }
 
 function answered<T>(card: Card, traced: Traced, read: (output: unknown) => Result<T>): DesignRan<T> {
