@@ -1590,6 +1590,19 @@ describe("tick", () => {
     expect(log).toContain("log PROJ-9: the merge was not recorded: not used in these tests");
   });
 
+  it("a ticket whose merge is recorded leaves the pass once the git host lists no change for it", async () => {
+    await approved();
+    const where = { home, project: "ledger", ticket: "PROJ-1" };
+    const merge: Event = { at: "2026-11-07T09:30:00Z", kind: "merged", number: 12, sha: "a".repeat(40), by: "mo" };
+    await record({ where, event: merge });
+    const log: string[] = [];
+    await tick(setup({ team, open: [], merged: [] }, log));
+    expect(log.filter((l) => l.includes("PROJ-1"))).toEqual([]);
+    expect(await readRecords(where)).toEqual({ kind: "ok", value: [merge] });
+    await tick(setup({ team, open: [open()], merged: [] }, log));
+    expect(log.filter((l) => l.includes("PROJ-1"))).not.toEqual([]);
+  });
+
   it("a red head whose every failed job a person quarantined reads as passed and is shown; an expired one blocks", async () => {
     await approved();
     const where = { home, project: "ledger", ticket: "PROJ-1" };

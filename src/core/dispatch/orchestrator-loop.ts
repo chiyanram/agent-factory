@@ -9,7 +9,8 @@
 // pass, with no wait, and one whose last ticket asked a person, stopped at needs-human, was merged or closed, or waits
 // on a human's approval ends right after the pass that saw it.
 // The loop never opens a ticket (P8): the ticket list is a human's START and approval records and the factory/<ticket>
-// PRs, as in every pass. Caps, run hours and runs at once hold in each pass, as they do in a pass by hand.
+// PRs, less the merged ones, as in every pass. Caps, run hours and runs at once hold in each pass, as they do in a pass
+// by hand.
 //
 // The loop holds <home>/runs/<project>/loop.pid while it runs (a lock, as a pass's): a second loop for the project is
 // refused, and `status` reads the file to tell whether a loop is meant to be running. The loop removes it when it
