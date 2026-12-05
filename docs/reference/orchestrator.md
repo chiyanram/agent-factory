@@ -218,7 +218,8 @@ lines say so: "the service tries again tomorrow", not "run `dispatch` again". A 
 before it printed, so a quiet wait adds nothing to the log; `status` still shows when the last pass ran. It listens and
 starts nothing: a pass acts only on tickets a person STARTed, and a pass with none in flight runs no step and writes
 nothing to the git host (P8). Three failed passes in a row still end it, with exit 1, so a broken setup never spins;
-whatever runs the service (systemd, launchd) starts it again after a wait. A START or an approval at a door ends its
+whatever runs the service (systemd, launchd) starts it again after a wait: `agent-factory setup service <project>`
+installs it as one ([Run the loop as a service](../how-to/run-as-a-service.md)). A START or an approval at a door ends its
 wait early: the door writes `$FACTORY_HOME/runs/<project>/loop.wake`, and the sleeping loop removes the file within 2
 seconds and runs a pass at once. A door never ends the wait after a failed pass or the wait for the git host's rate
 limit. `--service` takes neither `--once` nor `--dry-run` (exit 64).

@@ -10,6 +10,7 @@ This guide moved into [docs/](docs/) in four parts (#378). Find each old section
 | Set up identity | [docs/how-to/set-up-identity.md](docs/how-to/set-up-identity.md) |
 | Set up the runner's model login | [docs/how-to/set-up-model-login.md](docs/how-to/set-up-model-login.md) |
 | Set up the coordinator | [docs/how-to/set-up-coordinator.md](docs/how-to/set-up-coordinator.md) |
+| Run the loop as a service | [docs/how-to/run-as-a-service.md](docs/how-to/run-as-a-service.md) |
 | Connectors, Pings, Writes | [docs/reference/connectors.md](docs/reference/connectors.md) |
 | Settings, the project file, project knowledge, settings layers | [docs/reference/settings.md](docs/reference/settings.md) |
 | The runner image, check the egress proxy, check the srt runner | [docs/how-to/check-the-runner.md](docs/how-to/check-the-runner.md) |
