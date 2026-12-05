@@ -1,5 +1,5 @@
 // lane — how much process a change gets, set by code (docs/explanation/architecture.md section 3 "Lane", section 5 "The approval
-// floor"; rulebook crq LN1, LN2). The coordinator proposes the lane in the spec's "## Lane"; the engine checks it twice
+// floor"; rulebook crq LN1, LN2). The lane comes from the spec's "## Facts" (facts.ts); the engine checks it twice
 // and can only raise it, never lower it:
 //
 //   before the build   the spec's "## Planned files": a file under the project's one-way-door paths needs the
@@ -17,7 +17,7 @@
 //                                      the values of keys that stay
 //
 // A raise that lands above the lane a human approved or STARTed stops: the ticket waits before the build, and goes to
-// needs-human after the ready check. The way on is the same either way: the coordinator raises the spec's lane, which
+// needs-human after the ready check. The way on is the same either way: the coordinator corrects the spec's facts, which
 // makes any approval stale, and a human approves the raised spec.
 //
 // The engine acts on a lane's properties, never on its name (section 3), with one exception: the approval floor goes

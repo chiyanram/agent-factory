@@ -522,7 +522,7 @@ describe("the lane the diff needs: raise only (#230)", () => {
       lastReady: { kind: "ended", at: READ_AT, head: H, passed, why: passed ? "" : "row 1", human, lane },
     });
   const RAISED =
-    "the lane is raised from tiny to bug (the ready check read the real diff): the coordinator raises the spec's lane, and a human approves it";
+    "the lane is raised from tiny to bug (the ready check read the real diff): the coordinator corrects the spec's facts, and a human approves it";
   const tinyStart = { kind: "started", at: APPROVED_AT, lane: "tiny", testFirst: false } as const;
 
   it("a START in the tiny lane whose diff changes code stops for a person, whatever else the check found", () => {
@@ -536,7 +536,7 @@ describe("the lane the diff needs: raise only (#230)", () => {
         ),
       ).toEqual({
         kind: "needs-human",
-        why: "the lane is raised from tiny to bug (the ready check read the real diff): the coordinator raises the spec's lane, and a human approves it",
+        why: "the lane is raised from tiny to bug (the ready check read the real diff): the coordinator corrects the spec's facts, and a human approves it",
       });
     }
   });

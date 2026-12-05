@@ -2,6 +2,7 @@
 // set to approved counts; a draft runs only when the operator asks for drafts, and the result then says so and is not
 // proof (evals/reviewer/README.md). Each case's spec, which the review reads as its contract, is made from its pr.md.
 
+import { plannedFacts } from "../facts.js";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Result } from "../forge/api.js";
@@ -111,9 +112,36 @@ export function specOf(c: Case): string {
     "",
     "none",
     "",
-    "## Lane",
-    "",
-    "feature",
-    "",
+    ...factsOf(touched(c.patch)),
   ].join("\n");
+}
+
+function touched(patch: string): readonly string[] {
+  const paths = [...patch.matchAll(/^diff --git a\/\S+ b\/(\S+)$/gm)].flatMap((m) =>
+    m[1] === undefined ? [] : [m[1]],
+  );
+  return paths.length > 0 ? [...new Set(paths)] : ["src/unknown"];
+}
+
+function factsOf(planned: readonly string[]): readonly string[] {
+  const seen = plannedFacts(planned);
+  const asked = (fact: string, says: string): string => `- ${fact}: ${says} — "${says}" (the golden set, round 1)`;
+  return [
+    "## Facts",
+    "",
+    "- door-path: no — the golden set sets no one-way-door path",
+    `- docs-only: ${seen.docsOnly ? "yes" : "no"} — ${planned.join(", ")}`,
+    `- modules: ${String(seen.modules)} — ${planned.join(", ")}`,
+    asked("stored-data", "no"),
+    asked("public-contract", "no"),
+    asked("deploy-step", "no"),
+    asked("new-behaviour", "yes"),
+    asked("defect", "no"),
+    "- open-questions: 0 — the golden set asks none",
+    "",
+    "## Planned files",
+    "",
+    ...planned.map((p) => `- ${p}`),
+    "",
+  ];
 }
