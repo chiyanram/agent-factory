@@ -15,6 +15,8 @@
 // every token on such a host. So is a token that holds a boot id and no start time. A start time that cannot be read
 // for a pid that is alive leaves the lock held: a lock kept too long costs a person one command, and a lock taken from
 // a living holder runs two passes at once.
+//
+// tokenOf and holder are also how a file that is no lock names its writer: a reviewer's run file (review/live.ts).
 
 import { randomUUID } from "node:crypto";
 import { link, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -58,7 +60,7 @@ export const PROC: Ids = {
   started: async (pid) => startTime(await textOf(`/proc/${pid}/stat`)),
 };
 
-async function tokenOf(ids: Ids): Promise<string> {
+export async function tokenOf(ids: Ids = PROC): Promise<string> {
   const base = `${process.pid}:${randomUUID()}`;
   const [boot, started] = await Promise.all([ids.boot(), ids.started(process.pid)]);
   return boot === "" || started === "" ? base : `${base}:${boot}:${started}`;
