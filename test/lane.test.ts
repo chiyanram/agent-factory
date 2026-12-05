@@ -15,8 +15,10 @@ import { TEST_FILES } from "../src/core/ready/floor.js";
 import { commentsOnly, contentLane, diffLane, fileRead, valuesOnly } from "../src/core/ready/lane.js";
 import { project, type Project } from "./review-repo.js";
 import { tempDir } from "./temp.js";
+import { laneSections } from "./spec-facts.js";
 
-const SPEC = `# PROJ-7: a typo in the help
+const PLANNED = ["db/migrations/V7__loans.sql", "src/help.ts"];
+const HEAD = `# PROJ-7: a typo in the help
 
 ## Intent
 
@@ -30,15 +32,8 @@ Fix the typo.
 
 none
 
-## Lane
-
-tiny
-
-## Planned files
-
-- \`db/migrations/V7__loans.sql\`
-- src/help.ts
 `;
+const SPEC = `${HEAD}${laneSections("bug", PLANNED)}`;
 
 function spec(text = SPEC): Spec {
   const checked = checkSpec(text);
@@ -112,7 +107,7 @@ describe("the lane before the build: the planned files (#230)", () => {
     expect(spec().planned).toEqual(["db/migrations/V7__loans.sql", "src/help.ts"]);
     expect(plannedRaise(spec(), ["db/migrations/**"])).toEqual({
       kind: "raised",
-      from: "tiny",
+      from: "bug",
       to: "one-way door",
       why: "db/migrations/V7__loans.sql is under a one-way-door path",
     });
@@ -121,7 +116,7 @@ describe("the lane before the build: the planned files (#230)", () => {
   it("keeps the lane with no one-way-door path, no planned file there, or a spec already a one-way door", () => {
     expect(plannedRaise(spec(), [])).toEqual({ kind: "kept" });
     expect(plannedRaise(spec(), ["api/**"])).toEqual({ kind: "kept" });
-    expect(plannedRaise(spec(SPEC.replace("\ntiny\n", "\none-way door\n")), ["db/**"])).toEqual({ kind: "kept" });
+    expect(plannedRaise(spec(`${HEAD}${laneSections("one-way door", PLANNED)}`), ["db/**"])).toEqual({ kind: "kept" });
   });
 });
 

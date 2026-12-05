@@ -27,6 +27,7 @@ import { specHash } from "../src/core/spec.js";
 import { start } from "../src/core/start.js";
 import { tempDir } from "./temp.js";
 import { noRunFolder } from "./run-folder.js";
+import { laneSections } from "./spec-facts.js";
 
 const SPEC = [
   "# PROJ-1: renewals refuse a reserved loan",
@@ -43,10 +44,7 @@ const SPEC = [
   "",
   "One check in the service; no new module.",
   "",
-  "## Lane",
-  "",
-  "feature",
-  "",
+  laneSections("feature"),
 ].join("\n");
 const H = "1".repeat(40);
 const team = [{ name: "ram", level: "maintainer", bot: false }] as const;

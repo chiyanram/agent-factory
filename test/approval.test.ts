@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { approvalPath, approvalState, approve } from "../src/core/approval.js";
 import { specHash } from "../src/core/spec.js";
 import { tempDir } from "./temp.js";
+import { laneSections } from "./spec-facts.js";
 
 const SPEC = [
   "# PROJ-123: renewals refuse a reserved loan",
@@ -20,10 +21,7 @@ const SPEC = [
   "",
   "none",
   "",
-  "## Lane",
-  "",
-  "bug",
-  "",
+  laneSections("bug"),
 ].join("\n");
 
 let home = "";
@@ -189,7 +187,7 @@ describe("the design is the spec's ## Design: one hash", () => {
     via: "discord",
     at: "t",
   });
-  const FEATURE = SPEC.replace("\nbug\n", "\nfeature\n");
+  const FEATURE = SPEC.replace(laneSections("bug"), laneSections("feature"));
 
   it("refuses while a design.md is still beside the spec, and names the move", async () => {
     writeSpec(SPEC);

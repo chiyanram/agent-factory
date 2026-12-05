@@ -8,9 +8,9 @@ import { specHash } from "../src/core/spec.js";
 import { start } from "../src/core/start.js";
 import { tempDir } from "./temp.js";
 import { prop } from "../src/core/field.js";
+import { laneSections } from "./spec-facts.js";
 
-const SPEC =
-  "# PROJ-1: a title\n\n## Intent\n\nDo the thing.\n\n## Acceptance criteria\n\n1. It works.\n\n## Design\n\nnone\n\n## Lane\n\ntiny\n";
+const SPEC = `# PROJ-1: a title\n\n## Intent\n\nDo the thing.\n\n## Acceptance criteria\n\n1. It works.\n\n## Design\n\nnone\n\n${laneSections("tiny")}`;
 
 let home = "";
 const started: {
@@ -78,7 +78,7 @@ describe("agent-factory spec", () => {
   it("names the command that starts the design review of a STARTed ticket when no loop runs", async () => {
     const where = { home, project: "ledger", ticket: "PROJ-1" };
     await start({ where, by: "ram", via: "terminal", at: "2026-11-07T07:00:00Z", branch: "absent", confirmed: false });
-    const bug = SPEC.replace("none\n\n## Lane\n\ntiny", "One check in the service.\n\n## Lane\n\nbug");
+    const bug = SPEC.replace(`none\n\n${laneSections("tiny")}`, `One check in the service.\n\n${laneSections("bug")}`);
     writeSpec(bug);
     const run = await cli(["spec", "ledger", "PROJ-1"]);
     expect(run.code).toBe(0);
@@ -102,10 +102,10 @@ describe("agent-factory spec", () => {
       join(home, "projects", "ledger.json"),
       JSON.stringify({ lanes: { oneWayDoor: ["db/migration/**"] } }),
     );
-    writeSpec(SPEC.replace("## Lane", "## Planned files\n\n- db/migration/V2__add.sql\n\n## Lane"));
+    writeSpec(SPEC.replace(laneSections("tiny"), laneSections("bug", ["db/migration/V2__add.sql"])));
     const raised = await cli(["spec", "ledger", "PROJ-1"]);
     expect(raised.code).toBe(2);
-    expect(raised.err).toContain("the lane is raised from tiny to one-way door");
+    expect(raised.err).toContain("the lane is raised from bug to one-way door");
     const clone = join(home, "clone");
     mkdirSync(clone);
     const { execFileSync } = await import("node:child_process");

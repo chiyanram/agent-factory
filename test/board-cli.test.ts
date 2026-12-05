@@ -18,6 +18,7 @@ import { NO_NOTIFY } from "../src/core/notify.js";
 import { boardCommand } from "../src/board-cli.js";
 import { boardPass, readOnly, ticketsAreIssues } from "../src/core/door/read.js";
 import { tempDir } from "./temp.js";
+import { laneSections } from "./spec-facts.js";
 
 const H = "1".repeat(40);
 const NOW = Date.parse("2026-11-13T12:00:00Z");
@@ -36,10 +37,7 @@ const SPEC = [
   "",
   "One check in the service; no new module.",
   "",
-  "## Lane",
-  "",
-  "feature",
-  "",
+  laneSections("feature"),
 ].join("\n");
 
 let home = "";

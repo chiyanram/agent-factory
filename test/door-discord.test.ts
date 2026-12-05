@@ -11,6 +11,7 @@ import { readDoorConfig, readDoorToken, storeDoorToken, doorDir } from "../src/c
 import { tempDir } from "./temp.js";
 import { prop } from "../src/core/field.js";
 import { fakeToken } from "./planted.js";
+import { laneSections } from "./spec-facts.js";
 
 const SPEC = [
   "# PROJ-1: renewals refuse a reserved loan",
@@ -27,10 +28,7 @@ const SPEC = [
   "",
   "A reservation check in RenewalService.",
   "",
-  "## Lane",
-  "",
-  "feature",
-  "",
+  laneSections("feature"),
 ].join("\n");
 
 const GUILD = "100000000000000001";
