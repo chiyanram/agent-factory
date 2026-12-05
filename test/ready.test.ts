@@ -520,14 +520,25 @@ describe("the test checks in the ready check (#231)", () => {
     return { out, calls: fake.calls };
   }
 
-  it("stops a planted build-file edit for a person, the hit listed, and runs no box", async () => {
-    const at = changed("build.gradle", "plugins { id 'java' }\n");
+  it("stops a planted test-task edit in a build file for a person, the hit listed, and runs no box", async () => {
+    const at = changed("build.gradle", "plugins { id 'java' }\ntest {\n    ignoreFailures = true\n}\n");
     const { out, calls } = await readyWith("none", at);
     expect(out).toMatchObject({
       kind: "ok",
-      value: { passed: false, human: true, why: expect.stringContaining("build.gradle adds a judge file") },
+      value: {
+        passed: false,
+        human: true,
+        why: expect.stringContaining("build.gradle:2 changes a test task or a coverage threshold"),
+      },
     });
     expect(calls).toEqual([]);
+  });
+
+  it("lets a planted dependency in a build file through to the box", async () => {
+    const at = changed("build.gradle", "plugins { id 'java' }\ndependencies {\n    implementation 'org.a:b:1.0'\n}\n");
+    const { out, calls } = await readyWith("none", at);
+    expect(out).toEqual({ kind: "ok", value: { passed: true, why: "", human: false, lane: "bug" } });
+    expect(calls).not.toEqual([]);
   });
 
   it("stops a planted test-config edit, and the verify command's own Makefile", async () => {
@@ -542,12 +553,12 @@ describe("the test checks in the ready check (#231)", () => {
   });
 
   it("passes at the waiver's head; a new head that changes the same file is stopped again", async () => {
-    const first = changed("build.gradle", "plugins { id 'java' }\n");
+    const first = changed("build.gradle", "test { useJUnitPlatform() }\n");
     expect((await readyWith(first, first)).out).toEqual({
       kind: "ok",
       value: { passed: true, why: "", human: false, lane: "bug" },
     });
-    const second = changed("build.gradle", "plugins { id 'groovy' }\n");
+    const second = changed("build.gradle", "test { useJUnitPlatform(); ignoreFailures = true }\n");
     expect((await readyWith(first, second)).out).toMatchObject({
       value: { passed: false, human: true, why: expect.stringContaining("build.gradle") },
     });

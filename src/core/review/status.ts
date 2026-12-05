@@ -1,7 +1,8 @@
 // status — the box every review posts, made by code and never by a model (ADR-0012 S10; #117; rulebook crq CR3):
 //   protected  CI config, code owners and agent instruction files: they change how the change is judged, so the
 //              change goes to the human before the gate (needs-human)
-//   build      build files and dependency manifests: listed for the human, no label (CR3 lets a patch bump through)
+//   build      build files and dependency manifests: listed for the human, no label (CR3 lets a patch bump through);
+//              the ready check stops only a test task or a coverage threshold changed inside one (ready/judge.ts)
 //   new        each dependency the change adds to a manifest it can read (package.json, pom.xml, Gradle, a version
 //              catalog, requirements*.txt, go.mod)
 // Zero findings is not green: the box goes on every review, and no verdict ever approves or merges.
