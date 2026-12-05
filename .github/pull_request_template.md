@@ -4,15 +4,17 @@ Breaking change: <no; or yes, and what callers must change. A yes also takes "!"
 Rollback: <revert this PR; no data changes. Or how to switch it off>
 Where to look: <one to three places where a mistake would cost most>
 
+## Change
+
+<the shape of the change, before its lines. For a change in behaviour: a `diff` block of the call tree, the control flow or pseudocode, with one short line above each block. Then the tree of changed files, each marked A, M or D with its part in a few words. Use text blocks, which read in `git log`; one Mermaid diagram at most, when the order between parts is the point. For one file, a single "Change:" line>
+
 ## Evidence at <commit>
+
+<Before: what `main` does, as output or the failing test. After: the same at this commit. Or "no behaviour changes">
 
 | criterion | command or test | result |
 |---|---|---|
 | <AC-1, as the spec words it> | <the test by name, or the command> | <passed> |
-
-## Change
-
-<each changed file marked A, M or D, or a call tree; for one file, a single "Change:" line>
 
 ## Checklist
 
