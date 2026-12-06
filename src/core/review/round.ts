@@ -6,7 +6,8 @@
 //     with the ticket's approval record (#224); a change on another branch names no spec and is refused. The same
 //     patch-id as the last round reuses its verdict, with no model run; when that verdict still has Act on findings the
 //     writer made no progress, and the change goes to the human (ADR-0011 D14). An empty change goes there too.
-//   3 After 3 rounds the change goes to the human (#22 Q5).
+//   3 After 3 posted rounds the change goes to the human; a reused verdict is no round. The orchestrator
+//     counts the same rounds from its records against the same cap (table.ts).
 //   4 FIND, one fresh finder run per lens the blast radius picks, in parallel (lenses.ts, finders.ts): the lane's lens
 //     count from the process, every lens on the strongest model (the logic model) for a one-way door, and the
 //     test-integrity lens when an existing test changed. Their findings merge by file:line and rule, then VERIFY once
@@ -27,6 +28,7 @@ import { readFile, rm } from "node:fs/promises";
 import { readBound } from "../approval.js";
 import { goAhead } from "../start.js";
 import { BRANCH_PREFIX } from "../dispatch/steps.js";
+import { MAX_REVIEW_ROUNDS } from "../dispatch/table.js";
 import type { Done, Result } from "../forge/api.js";
 import { checkCites } from "../cite-check.js";
 import { hostGit } from "../git.js";
@@ -48,7 +50,6 @@ import { keepVerdict, readVerdict, type Verdict } from "./resume.js";
 import { verifyAll } from "./verify.js";
 import type { Ctx, Outcome, Plan, ReviewSetup, Reviewed } from "./types.js";
 
-export const MAX_ROUNDS = 3;
 export const VERIFY_PASSES = 2;
 
 async function load(setup: ReviewSetup): Promise<Result<Omit<Ctx, "skills">>> {
@@ -323,9 +324,9 @@ async function passes(ctx: Ctx, pack: Pack): Promise<Result<Reviewed>> {
 }
 
 async function review(ctx: Ctx, pack: Pack): Promise<Result<Outcome>> {
-  if (ctx.past.rounds >= MAX_ROUNDS) {
+  if (ctx.past.rounds >= MAX_REVIEW_ROUNDS) {
     return failed(
-      `${ctx.setup.forge.mark}${ctx.setup.number} has had ${MAX_ROUNDS} review rounds; it goes to the human (label needs-human)`,
+      `${ctx.setup.forge.mark}${ctx.setup.number} has had ${MAX_REVIEW_ROUNDS} review rounds; it goes to the human (label needs-human)`,
     );
   }
   const verdict = await verdictFor(ctx, pack);

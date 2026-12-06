@@ -71,6 +71,7 @@ function state(over: Partial<TicketState> = {}): TicketState {
     runs: wrote({ ...reviewed(0) }),
     now: NOW,
     quietMinutes: 30,
+    ciWaitMinutes: 120,
     waiver: { kind: "none" },
     caps: NO_CAPS,
     design: { kind: "off" },
@@ -138,23 +139,24 @@ describe("decide: one row each", () => {
     });
   });
 
-  it("any wait on a claimed change releases the claim once the change is quiet: a person's push, a /stop, CI", () => {
+  it("a wait on a claimed change releases the claim once the change is quiet: a person's push, a /stop; a CI wait keeps it (#1004)", () => {
     const quiet = wrote({ ...reviewed(0), lastAt: "2026-11-05T09:00:00Z" });
-    for (const over of [
-      { head: "2".repeat(40) },
-      { pipeline: { kind: "running" } as const },
-      { stop: { kind: "undated" } as const },
-    ]) {
-      expect(
-        decide(
-          state({
-            runs: quiet,
-            approval: { kind: "approved", at: "2026-11-05T08:00:00Z", lane: "feature", testFirst: false },
-            change: { kind: "open", line: line(over) },
-          }),
-        ),
-      ).toMatchObject({ kind: "release" });
+    const at = (over: Partial<OpenLine>) =>
+      decide(
+        state({
+          runs: quiet,
+          approval: { kind: "approved", at: "2026-11-05T08:00:00Z", lane: "feature", testFirst: false },
+          change: { kind: "open", line: line(over) },
+        }),
+      );
+    for (const over of [{ head: "2".repeat(40) }, { stop: { kind: "undated" } as const }]) {
+      expect(at(over)).toMatchObject({ kind: "release" });
     }
+    expect(at({ pipeline: { kind: "running" } })).toEqual({
+      kind: "wait",
+      wait: "ci",
+      why: "CI is running at this head",
+    });
     expect(
       decide(state({ runs: quiet, change: { kind: "open", line: line({ head: "2".repeat(40), claimed: false }) } })),
     ).toMatchObject({ kind: "wait" });
@@ -436,6 +438,37 @@ describe("decide: one row each", () => {
     expect(decide(state({ runs: wrote(readyOk) }))).toEqual({ kind: "review", head: H });
     expect(decide(state({ runs: wrote({ ...readyOk, reviewRounds: MAX_REVIEW_ROUNDS }) }))).toMatchObject({
       kind: "needs-human",
+    });
+  });
+
+  it("with a git-host CI gate the review waits for a green head; a red one goes back with no review spent (#1004)", () => {
+    const at = (pipeline: OpenLine["pipeline"], gate: TicketState["gate"] = "forge-ci") =>
+      state({ gate, runs: wrote(readyOk), change: { kind: "open", line: line({ pipeline }) } });
+    expect(decide(at({ kind: "running" }))).toEqual({ kind: "wait", wait: "ci", why: "CI is running at this head" });
+    expect(decide(at({ kind: "none" }))).toEqual({ kind: "wait", wait: "ci", why: "no CI result at this head yet" });
+    expect(decide(at({ kind: "failed" }))).toEqual({
+      kind: "writer",
+      task: { kind: "ci-red", head: H },
+      why: "CI is red at this head",
+    });
+    expect(decide(at({ kind: "success" }))).toEqual({ kind: "review", head: H });
+    expect(decide(at({ kind: "running" }, "local"))).toEqual({ kind: "review", head: H });
+  });
+
+  it("a CI wait past its cap goes to a person, and a long CI wait is not quiet (#1004)", () => {
+    const passedAt = (at: string, lastAt: string) =>
+      state({
+        runs: wrote({ lastReady: { kind: "ended", at, human: false, head: H, passed: true, why: "x" }, lastAt }),
+        change: { kind: "open", line: line({ pipeline: { kind: "running" } }) },
+      });
+    expect(decide(passedAt("2026-11-07T07:00:00Z", "2026-11-07T07:00:00Z"))).toEqual({
+      kind: "needs-human",
+      why: `CI has not finished at ${H.slice(0, 8)} after 180 minutes (the cap is 120)`,
+    });
+    expect(decide(passedAt("2026-11-07T09:00:00Z", "2026-11-07T09:00:00Z"))).toEqual({
+      kind: "wait",
+      wait: "ci",
+      why: "CI is running at this head",
     });
   });
 

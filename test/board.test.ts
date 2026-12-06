@@ -59,6 +59,7 @@ function decided(ticket: string, over: Partial<TicketState>, approved: ApprovalR
     runs: done,
     now: NOW,
     quietMinutes: 30,
+    ciWaitMinutes: 240,
     waiver: { kind: "none" },
     caps: NO_CAPS,
     design: { kind: "off" },
@@ -101,12 +102,12 @@ describe("the board (#487 AC-5)", () => {
     ]);
   });
 
-  it("reads a quiet claim given back while CI runs as a wait on the gate, not a run", () => {
+  it("reads a quiet claim that waits on CI as a wait on the gate, and keeps the claim (#1004)", () => {
     const quiet = decided("PROJ-7", {
       change: { kind: "open", line: line({ number: 15, pipeline: { kind: "running" } }) },
       runs: { ...done, lastAt: "2026-11-13T09:00:00Z" },
     });
-    expect("kind" in quiet ? "" : quiet.action.kind).toBe("release");
+    expect("kind" in quiet ? "" : quiet.action.kind).toBe("wait");
     const [one] = boardOf({ decided: [quiet], events: new Map(), now: NOW, describe: describeAction });
     expect(one?.waitsOn).toMatchObject({ kind: "gate" });
   });

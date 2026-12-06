@@ -10,9 +10,13 @@ coordinator's view of it is in [the orchestrator reference](../reference/orchest
  START (+ approval) ──▶ orchestrator loop ──▶ test-first (bug lane*) ──▶ implementer
                         a human's command starts it;                     │ first push: the host opens the PR, ready
                         it ends when nothing is in flight                ▼
-                                            ready check ──▶ automated review ──▶ gate ──▶ ping ──▶ human merges
-                                            fails, or Act on, or red gate: a rework run, at most 3 rounds, then a human
+                                            ready check ──▶ git host CI ──▶ automated review ──▶ ping ──▶ human merges
+                                            fails, or red CI, or Act on: a rework run, at most 3 posted review rounds,
+                                            then a human; CI not done after FACTORY_CI_WAIT_MINUTES: a human
 ```
+
+With a `local` gate there is no git host CI to wait for: ready check → automated review → local verifier → ping.
+A head CI rejects costs no review (ADR-0029).
 
 \* By default only the bug lane starts with a failing test (ADR-0007). The engine's lanes set it per lane
 with `testFirst`; the engine reads that property, never the lane's name (#417).

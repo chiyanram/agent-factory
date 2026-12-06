@@ -36,6 +36,7 @@ function state(runs: Partial<Summary> = {}): TicketState {
     runs: { ...EMPTY, ...runs },
     now: Date.parse("2026-11-07T10:00:00Z"),
     quietMinutes: 30,
+    ciWaitMinutes: 120,
     waiver: { kind: "none" },
     caps: NO_CAPS,
     design: { kind: "off" },

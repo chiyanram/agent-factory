@@ -419,6 +419,7 @@ type ReviewValue = {
   readonly skillsMissing?: readonly string[];
   readonly traces?: readonly string[];
   readonly runs?: readonly RunNamed[];
+  readonly unposted?: true;
 };
 
 function reviewEnded(setup: TickSetup, state: TicketState, head: string, value: ReviewValue): Promise<Done> {
@@ -435,6 +436,7 @@ function reviewEnded(setup: TickSetup, state: TicketState, head: string, value: 
       ...counts(value),
       ...tracesIn(value),
       ...runsField(value.runs),
+      ...(value.unposted === true ? { unposted: true } : {}),
       ...failedAt(setup, "review", value.actOn > 0, state.runs.reviewFailures),
       reason: "done",
     },

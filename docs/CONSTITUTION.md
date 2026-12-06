@@ -78,8 +78,7 @@ when it departs from one.
 **How it's checked:** a restart after a killed run gives one PR and one push (`test/non-negotiables.test.ts`, P3): an
 implementer run that started and never ended goes to a person, never runs again. A design, ready, review or verifier run
 pushes nothing, so one that failed or never ended runs again after a backoff, and its third failure in a row at one head
-goes to a person (`test/dispatch-retry.test.ts`). **Today:** a review round that fails after posting some of its
-threads posts them again on its retry (#1010).
+goes to a person (`test/dispatch-retry.test.ts`).
 
 ## P4. No run holds a login
 

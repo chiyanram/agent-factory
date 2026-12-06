@@ -49,6 +49,7 @@ type ActOn = Result<{
   readonly citesNotFound?: number;
   readonly found?: FoundByRule;
   readonly skillsMissing?: readonly string[];
+  readonly unposted?: true;
 }>;
 type Mappers = { readonly [K in keyof OutcomeMap]: (o: OutcomeMap[K]) => ActOn };
 
@@ -63,9 +64,9 @@ const MAP: Mappers = {
     };
     return { kind: "ok", value: o.acted === "none" ? base : { ...base, acted: o.acted } };
   },
-  reused: (o) => ({ kind: "ok", value: { actOn: o.actOn } }),
-  already: (o) => ({ kind: "ok", value: { actOn: o.actOn } }),
-  "no-progress": () => ({ kind: "ok", value: { actOn: 1 } }),
+  reused: (o) => ({ kind: "ok", value: { actOn: o.actOn, unposted: true } }),
+  already: (o) => ({ kind: "ok", value: { actOn: o.actOn, unposted: true } }),
+  "no-progress": () => ({ kind: "ok", value: { actOn: 1, unposted: true } }),
   moved: (o) => ({
     kind: "failed",
     reason: `the head moved from ${o.from.slice(0, 8)} to ${o.to.slice(0, 8)} during the review`,

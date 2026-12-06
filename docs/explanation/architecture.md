@@ -44,9 +44,11 @@ human START ──▶ coordinator: research, ask, spec (+ design)           the 
                    ▼                       │ first finish: the host pushes and opens the PR, ready
               ready check: evidence rows re-run (forge-ci: CI runs the test rows) · every AC has a row · test checks S1-S4 · lane from the real diff
                    ▼
-              automated review: finder per lens ──▶ verify pass ──▶ act_on? back to the implementer (3 rounds max)
+              git host CI green at the head (forge-ci gate; red goes back to the implementer, no review spent)
                    ▼
-              gate (local runner · Verifier · git host CI) ──▶ ping the human ──▶ human merges
+              automated review: finder per lens ──▶ verify pass ──▶ act_on? back to the implementer (3 posted rounds max)
+                   ▼
+              gate (git host CI green · or the local runner's Verifier) ──▶ ping the human ──▶ human merges
                    ▼
               timeline record (engine, every merge) · retro run (only when a human starts it)
 ```

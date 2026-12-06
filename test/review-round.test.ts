@@ -1047,6 +1047,45 @@ describe("reviewStep", () => {
     });
   });
 
+  it("marks a round it did not post as unposted, so the table does not count it (#1004)", async () => {
+    const f = forge(fresh());
+    const stepOn = (m: Model) =>
+      reviewStep({ env: env(), forge: f, factory: "ram", project: "ledger", plugins, model: m, sessions: none });
+    const posted = stepOn(model([findAnswer([FINDING]), verdicts([{ id: "F1", bucket: "act_on", why: "x" }])], []));
+    const first = posted.kind === "available" ? await posted.run(input(12)) : posted;
+    expect(first.kind === "ok" ? first.value.unposted : "failed").toBeUndefined();
+    const again = stepOn(model([], []));
+    expect(again.kind === "available" ? await again.run(input(12)) : again).toMatchObject({
+      kind: "ok",
+      value: { actOn: 1, unposted: true },
+    });
+  });
+
+  it("marks a reused verdict as unposted too (#1004)", async () => {
+    const log = fresh();
+    await reviewRound(setup(forge(log), model([findAnswer([]), verdicts([])], [])));
+    p.git("checkout", "-q", "factory/PROJ-1");
+    p.git("commit", "-q", "--amend", "-m", "same patch");
+    p.git("push", "-q", "-f", "origin", "factory/PROJ-1");
+    const head = p.git("rev-parse", "HEAD");
+    p.git("checkout", "-q", "main");
+    const notes = log.posts.map((body) => ({ body, author: { name: "ram" }, at: "t" }));
+    const f = forge(fresh(), { change: changeAt(head), notes });
+    const step = reviewStep({
+      env: env(),
+      forge: f,
+      factory: "ram",
+      project: "ledger",
+      plugins,
+      model: model([], []),
+      sessions: none,
+    });
+    expect(step.kind === "available" ? await step.run(input(12)) : step).toMatchObject({
+      kind: "ok",
+      value: { actOn: 0, unposted: true },
+    });
+  });
+
   it("a round whose pass fails still gives what every pass spent, the failed one's too (#131)", async () => {
     const found = model([findAnswer([FINDING])], []);
     let calls = 0;

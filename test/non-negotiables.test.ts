@@ -220,6 +220,7 @@ function states(): readonly TicketState[] {
             runs,
             now: NOW,
             quietMinutes: 30,
+            ciWaitMinutes: 120,
             caps: NO_CAPS,
             design,
           }),
@@ -251,6 +252,7 @@ describe("P7: every loop has a cap and a stop", () => {
       runs: { ...EMPTY, lastWriter: done, lastAt: now, ...runs },
       now: NOW,
       quietMinutes: 30,
+      ciWaitMinutes: 120,
       caps: NO_CAPS,
       design: { kind: "done" },
     });

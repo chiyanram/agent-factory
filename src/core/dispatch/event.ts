@@ -142,6 +142,7 @@ export type Event =
       readonly skillsMissing?: readonly string[];
       readonly traces?: readonly string[];
       readonly runs?: readonly RunNamed[];
+      readonly unposted?: true;
       readonly reason: "done";
     }
   | {

@@ -31,6 +31,7 @@ import { approvalKey, legacyKey } from "./shared.js";
 import { reconciled } from "./reconciled.js";
 import { seenLines } from "./seen.js";
 import { BRANCH_PREFIX } from "./steps.js";
+import { DEFAULT_CI_WAIT_MINUTES } from "./ci-wait.js";
 import {
   decide,
   goAt,
@@ -399,6 +400,10 @@ export type Read = {
   readonly shared: boolean;
 };
 
+function ciWaitOf(setup: TickSetup): number {
+  return setup.ciWaitMinutes ?? DEFAULT_CI_WAIT_MINUTES;
+}
+
 async function stateOf(
   setup: TickSetup,
   ticket: string,
@@ -439,6 +444,7 @@ async function stateOf(
         runs,
         now: setup.now(),
         quietMinutes: setup.quietMinutes,
+        ciWaitMinutes: ciWaitOf(setup),
         caps: setup.caps,
         design,
         ...blockersField(blockers),

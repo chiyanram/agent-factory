@@ -1,6 +1,8 @@
 # 0024 · Red CI and a merge conflict: no re-run, no failure signatures, a merge and never a rebase
 
 Status: accepted 2026-11-17 (operator, #740 answers 1A to 4A; #645). Amends ADR-0011 D14 and ADR-0012 S3.
+Amended by [ADR-0029](0029-ci-before-review.md): CI runs before the review, a review round counts only when it was
+posted, and a wait on CI has a cap and is not quiet.
 
 ## Context
 

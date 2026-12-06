@@ -637,7 +637,7 @@ describe("a STARTed ticket whose spec is not written yet (#854)", () => {
 });
 
 describe("the orchestrator loop never sleeps after a step it ran itself (#445)", () => {
-  it("runs the ledger's writer, ready check and review with no sleep and no cleanup run, then sleeps on CI", async () => {
+  it("runs the ledger's writer and ready check with no sleep and no cleanup run, then sleeps on CI before the review (#1004)", async () => {
     await approved();
     const runs: string[] = [];
     let merged = false;
@@ -654,7 +654,7 @@ describe("the orchestrator loop never sleeps after a step it ran itself (#445)",
       },
     );
     expect(await loop.run()).toMatchObject({ kind: "ok", value: { failedActions: false } });
-    expect(runs).toEqual(["writer fix", "ready", "review"]);
+    expect(runs).toEqual(["writer fix", "ready"]);
     expect(loop.slept).toEqual([7 * 60_000]);
     expect(loop.lines.filter((l) => l === "in flight: PROJ-1; next pass now")).toHaveLength(runs.length);
     expect(loop.lines).toContain("in flight: PROJ-1 (waiting on CI); next pass in 7 min");

@@ -286,7 +286,7 @@ A ticket's change is the one on `factory/<ticket>` in this repository; a fork's 
 name is ignored, and two changes on it go to a person. A change claimed by another orchestrator (this one has no record
 of the ticket) is left alone before every other row, quiet or merged: this one cannot see that one's runs, so only
 that orchestrator or a person takes its claim off. Two rules hold over every row: a wait on a claimed change this
-orchestrator ran on that has been quiet (no record, no comment) for `FACTORY_QUIET_MINUTES` releases the claim; and a stop that went to a person
+orchestrator ran on that has been quiet (no record, no comment) for `FACTORY_QUIET_MINUTES` releases the claim, except a wait on CI, which keeps it (a long pipeline is not quiet); and a stop that went to a person
 (`needs-human`, the claim released, one note) is not posted again when the label is removed: to go on, the human
 STARTs again or approves the spec again; the newer of the two records starts every count afresh (#227). A stop whose
 reason no longer holds, such as a rework that changed only its evidence rows (the ready check runs them, #444), goes on
@@ -420,7 +420,8 @@ never re-runs it, and red CI sends the implementer back as a CI round; only a pe
 red check, once, or quarantines a CI job in the project file's `quarantine.checks` (owner, added, expiry at most
 `quarantine.maxDays` later, ticket): a quarantined job still runs, is logged each pass and named in the ping, and does
 not block until it expires.
-The order is fixed: implementer done → ready check → automated review → gate → human ([gap 2](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6681560750)).
+The order is fixed: implementer done → ready check → git host CI → automated review → human, so a head CI rejects costs no review (ADR-0029); a project whose gate is `local` keeps implementer done → ready check → automated review → local verifier → human ([gap 2](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6681560750)).
+A head waits for its CI at most `FACTORY_CI_WAIT_MINUTES` (default 120) after its ready check passed; past that, it goes to a person.
 Limits: one run per PR, at most `FACTORY_MAX_RUNS` at once, and at most one
 heavy run (a build, an IT suite or a deploy) per machine.
 
@@ -434,8 +435,9 @@ runs none of these steps (its settings deny `dispatch`, `review` and `setup`).
 | a STARTed ticket's spec is not written yet | the loop pings the person and ends: it never waits on a spec. Once `agent-factory spec <project> <ticket>` exits 0, it prints `next: agent-factory dispatch <project>` while no loop runs; a person runs that command, and its first pass starts the design review in a lane with one |
 | the PR's ticket is approved (`agent-factory approval <project> <ticket>` exits 0), with `asks=0`, `needs_human=no` and no `stop` newer than the approval | `agent-factory dispatch <project>` (`approve` starts it): it claims the change and starts the implementer on a runner; in a lane with `test_first` (bug by default), the test-first run first |
 | a test-first run (a lane with `test_first`, bug by default) ended with a pushed `test:` commit and `asks=0` | the orchestrator loop starts the fix run |
-| the implementer's report is `done` and the host pushed and posted it | the ready check runs its evidence rows at the head on a runner, then `agent-factory review <project> <pr>` |
-| an open Act on thread, or the gate is red, with `needs_human=no` | the orchestrator loop starts a rework run; after 3 rounds, label `needs-human`; a red job is never re-run by the factory |
+| the implementer's report is `done` and the host pushed and posted it | the ready check runs its evidence rows at the head on a runner; with a git host CI gate, the pass then waits for CI at the head, and runs `agent-factory review <project> <pr>` only once it is green |
+| the ready check passed, the gate is the git host's CI, and CI at the head is running, pending or not started | wait on CI; the claim is kept, however long the wait; after `FACTORY_CI_WAIT_MINUTES` (default 120) since the ready check passed, label `needs-human` and ping |
+| an open Act on thread, or the gate is red, with `needs_human=no` | the orchestrator loop starts a rework run; after 3 posted review rounds (a reused verdict is no round), label `needs-human`; a red job is never re-run by the factory, and a red head gets no review |
 | the evidence fails at the head | the orchestrator loop starts a rework run; after 3 failures, label `needs-human` |
 | the project's gate is `local` and the verifier has not run at this head | the local verifier runs `verify` on a runner and posts `agent-factory/verify` at the head; it failing sends the implementer back, as red CI does |
 | the gate is green and no Act on is open | assign a maintainer, `status "ready"`, ping the human; **never merge**: only a human merges, and zero findings is not a pass ([Q5b](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6681168344)) |

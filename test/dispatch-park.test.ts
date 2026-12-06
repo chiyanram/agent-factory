@@ -39,6 +39,7 @@ function state(events: readonly Event[], now: string, design: TicketState["desig
     runs: summarize({ events, since: APPROVED_AT }),
     now: Date.parse(now),
     quietMinutes: 30,
+    ciWaitMinutes: 120,
     waiver: { kind: "none" },
     caps: NO_CAPS,
     design,
