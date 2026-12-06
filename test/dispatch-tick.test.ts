@@ -1613,6 +1613,43 @@ describe("tick", () => {
     ]);
   });
 
+  it("reconcile marks the change's kept records merged; a pass 30 days on deletes them and keeps the timeline (#810)", async () => {
+    await heardHere("PROJ-9");
+    const changes = { team, open: [], merged: [{ number: 9, branch: "factory/PROJ-9", fork: false }] };
+    const value = { at: "2026-11-07T09:30:00Z", sha: "a".repeat(40), by: "mo" };
+    const kept = join(home, "kept", "ledger", "9", H);
+    mkdirSync(kept, { recursive: true });
+    writeFileSync(join(kept, "act-on.json"), "[]\n");
+    const log: string[] = [];
+    const answering = (): Forge => ({ ...forge(changes, log), landed: async () => ({ kind: "ok", value }) });
+    await tick(setup(changes, log, { forge: answering() }));
+    expect(JSON.parse(readFileSync(join(home, "kept", "ledger", "9", "merged.json"), "utf8"))).toEqual({
+      at: value.at,
+    });
+    const day = 24 * 60 * 60_000;
+    const later = (days: number) => setup(changes, log, { now: () => Date.parse(value.at) + days * day });
+    await tick(later(29));
+    expect(existsSync(join(kept, "act-on.json"))).toBe(true);
+    await tick(later(31));
+    expect(existsSync(join(home, "kept", "ledger", "9"))).toBe(false);
+    const read = await readRecords({ home, project: "ledger", ticket: "PROJ-9" });
+    expect(read.kind === "ok" ? read.value.filter((e) => e.kind === "timeline").length : read).toBe(1);
+  });
+
+  it("a pass moves the records an older factory kept in the project's clone to the factory's home (#810)", async () => {
+    const clone = join(home, "clone");
+    const former = join(clone, ".claude", "runs");
+    mkdirSync(join(former, "12", H), { recursive: true });
+    writeFileSync(join(former, "12", H, "act-on.json"), "[]\n");
+    writeFileSync(join(former, "reviewer-12.pid"), "4242");
+    const log: string[] = [];
+    await tick(setup({ team, open: [], merged: [] }, log, { clone }));
+    expect(readFileSync(join(home, "kept", "ledger", "12", H, "act-on.json"), "utf8")).toBe("[]\n");
+    expect(existsSync(join(former, "12"))).toBe(false);
+    expect(existsSync(join(former, "reviewer-12.pid"))).toBe(true);
+    expect(log).toContain(`log moved 1 change's kept records from ${former} to ${join(home, "kept", "ledger")}`);
+  });
+
   it("a merge recorded before its timeline line was gets the line on the next pass, and only once (#488)", async () => {
     const changes = { team, open: [], merged: [{ number: 9, branch: "factory/PROJ-9", fork: false }] };
     const where = { home, project: "ledger", ticket: "PROJ-9" };

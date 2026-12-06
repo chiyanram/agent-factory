@@ -1,7 +1,8 @@
-// kept — what the factory keeps per change and head in the project's clone, <FACTORY_REPO>/.claude/runs/<change>/<head>/
-// (ADR-0011 D16): the review's pass answers and Act on findings, the local verifier's output (#171), and why a ready
-// check failed (#199). A writer run reads its task from here, the factory's own record, before it would read the forge.
-// Nothing here throws.
+// kept — what the factory keeps per change and head, under its own home, <FACTORY_HOME>/kept/<project>/<change>/<head>/
+// (ADR-0011 D16): the review's pass answers and Act on findings, the local verifier's output, why a ready check failed,
+// and the implementer's PR body. A writer run reads its task from here, the factory's own record, before it would read
+// the git host. The records sit outside the project's clone, so a fresh clone loses none; kept-sweep.ts moves the ones an
+// older factory kept in the clone and deletes a change's records after its merge. Nothing here throws.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { scrubbedJson, scrubSecrets } from "./scrub.js";
@@ -14,8 +15,8 @@ export const MAX_LOG_CHARS = 20_000;
 
 export type At = { readonly recordsDir: string; readonly change: number; readonly head: string };
 
-export function recordsDirOf(repo: string): string {
-  return join(repo, ".claude", "runs");
+export function recordsDirOf(home: string, project: string): string {
+  return join(home, "kept", project);
 }
 
 export function keptPath(at: At, file: string): string {

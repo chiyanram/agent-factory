@@ -30,13 +30,17 @@ function fenceOpener(line: string): string {
   return /^(`{4,})[\w-]*$/.exec(line)?.[1] ?? "";
 }
 
-export function capped(text: string): string {
-  if (text.length <= MAX_TASK_CHARS) {
+export function cut(text: string, max: number): string {
+  if (text.length <= max) {
     return text;
   }
-  const cut = text.slice(0, MAX_TASK_CHARS);
-  const open = openFence(cut);
-  return `${cut}${open === "" ? "" : `\n${open}`}\n\n(cut at ${MAX_TASK_CHARS} characters)\n`;
+  const kept = text.slice(0, max);
+  const open = openFence(kept);
+  return `${kept}${open === "" ? "" : `\n${open}`}\n\n(cut at ${max} characters)\n`;
+}
+
+export function capped(text: string): string {
+  return cut(text, MAX_TASK_CHARS);
 }
 
 function finding(f: ActOn, i: number): string {

@@ -1,7 +1,7 @@
 ---
 role: implementer
 steps: [build, verify, pull request]
-input: the approved spec and the design it links; the failing test (bug lane); the act_on list of the last review round (rework only); the code at the branch head; the references the diff touches
+input: the approved spec and the design it links; the failing test (bug lane); the act_on list of the last review round (rework only); the last run's own report: the last done implementer run's approach, open items and PR body (rework, CI and merge runs); the code at the branch head; the references the diff touches
 must_not_see: review findings other than the act_on list; earlier verdicts
 hand_off: commits, .factory/report.json (urn:rulebook:crq:report:1, process/schema/report-v1.schema.json), and .factory/pr.md
 tools: [Read, Grep, Glob, Edit, Bash (on the runner)]
@@ -34,7 +34,8 @@ when the change is reverted, and `.factory/pr.md` holds each part step 7 names.
 7. Write `.factory/pr.md`: the reason in one sentence and a link to the spec; the evidence table;
    breaking change yes or no; how to roll back; the changed-file tree; where to look first;
    and for a one-way door, its readiness items.
-8. Write the report and stop.
+8. Write the report and stop. On `done`, add `approach`, why you built it this way, and `open`, what you did not
+   fix and what was unclear: the next run on this change reads both, with your PR body.
 
 When the spec leaves questions open, end with status `asked` and every open question at once, each with two to four
 short choices and the one you recommend, as `recommended`, the index of that choice counted from 0.

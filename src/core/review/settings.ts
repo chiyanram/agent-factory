@@ -1,14 +1,15 @@
 // settings — the reviewer's settings, read once from the environment, for `agent-factory review` and the dispatcher's
 // review step (#138). A value that is set but not valid is refused, never replaced by the default.
 //
-//   FACTORY_REPO                  the project's clone; packs go to <repo>/.claude/packs, pass answers to <repo>/.claude/runs
+//   FACTORY_REPO                  the project's clone; packs go to <repo>/.claude/packs
 //   FACTORY_REVIEW_FIND / _VERIFY the instructions (default: the package's prompts/review-*.md)
 //   FACTORY_FIND_MODEL, FACTORY_RULE_MODEL, FACTORY_LOGIC_MODEL   full model ids, never an alias (ADR-0015 E9, #213);
 //                                 default REVIEW_MODELS (pinned.ts)
 //   FACTORY_MAX_USD               the most one model run may spend, in US dollars (ADR-0011 D14)
 //   FACTORY_FINDER_MINUTES, FACTORY_VERIFY_MINUTES   each finder's and each verify pass's time limit (agent/limits.ts)
 //   FACTORY_MAX_RUNS              runs at once: live runs allowed on this machine (default 1, ADR-0012 S16)
-//   FACTORY_HOME                  the run folders go in <home>/review-runs; the spec and its approval are read from
+//   FACTORY_HOME                  the run folders go in <home>/review-runs, pass answers and findings to
+//                                 <home>/kept/<project> (kept.ts); the spec and its approval are read from
 //                                 <home>/specs and <home>/approvals (default ~/.factory)
 //
 // The plugins come from the project's pinned list (process/use.ts): the review takes each baseline skill from the first
@@ -193,7 +194,7 @@ export function reviewSetup(input: {
     project: input.project,
     plugins: input.plugins,
     packDir: join(p.repo, ".claude", "packs"),
-    recordsDir: recordsDirOf(p.repo),
+    recordsDir: recordsDirOf(p.home, input.project),
     runsDir: join(p.home, "review-runs"),
     prompts: prompts(env),
     models: reviewModels(env),

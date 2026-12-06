@@ -318,7 +318,7 @@ async function prBodyKept(setup: WriterSetup, run: Wrote): Promise<Done> {
   if (body === undefined) {
     return { kind: "ok" };
   }
-  const at = { recordsDir: recordsDirOf(setup.box.repo), change: run.number, head: run.ended.tip };
+  const at = { recordsDir: recordsDirOf(setup.home, setup.project), change: run.number, head: run.ended.tip };
   const kept = await keepText(at, PR_BODY_KEPT, body.markdown);
   return kept.kind === "ok" ? { kind: "ok" } : kept;
 }
@@ -335,7 +335,10 @@ async function prBodyShown(setup: WriterSetup, p: Prepared, run: Wrote): Promise
 }
 
 async function keptPrBody(setup: WriterSetup, number: number, head: string): Promise<PrBody | undefined> {
-  const kept = await readKept({ recordsDir: recordsDirOf(setup.box.repo), change: number, head }, PR_BODY_KEPT);
+  const kept = await readKept(
+    { recordsDir: recordsDirOf(setup.home, setup.project), change: number, head },
+    PR_BODY_KEPT,
+  );
   return kept.kind === "ok" ? { markdown: kept.value, host: setup.push.host } : undefined;
 }
 

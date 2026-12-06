@@ -8,7 +8,9 @@ import { TEST_FILES } from "../src/core/ready/floor.js";
 import { start as startTicket } from "../src/core/start.js";
 import type { Box, BoxSpec, Command, Ran } from "../src/core/box/types.js";
 import type { RunInput } from "../src/core/dispatch/steps.js";
-import type { Task } from "../src/core/dispatch/records.js";
+import { record as appendRecord, recordPath, type Event, type Task } from "../src/core/dispatch/records.js";
+import { DATA_LABEL } from "../src/core/review/fence.js";
+import { PR_BODY_KEPT } from "../src/core/writer/host-post.js";
 import { keepText, recordsDirOf } from "../src/core/kept.js";
 import { READY_FILE, VERIFY_FILE } from "../src/core/ready/steps.js";
 import { keepActOn } from "../src/core/review/act-on.js";
@@ -31,7 +33,7 @@ import { cleanupText, writerStep } from "../src/core/writer/step.js";
 import type { WriterSetup } from "../src/core/writer/types.js";
 import { runFolder } from "../src/core/writer/clone.js";
 import { fencedOnly, INJECTED, ORDER } from "./fenced.js";
-import { FLOOR, KNOWLEDGE } from "../src/core/writer/prompt.js";
+import { FLOOR, KNOWLEDGE, LAST_RUN_LINE } from "../src/core/writer/prompt.js";
 import type { Role } from "../src/core/process/cards.js";
 import type { PluginDir } from "../src/core/process/read.js";
 import { designSteps, FLOOR as DESIGN_FLOOR } from "../src/core/design/step.js";
@@ -1288,7 +1290,7 @@ const FINDING: Sorted = {
 describe("the writer step: a rework run (#171)", () => {
   it("hands the writer the factory's own Act on findings at the head, in .factory/task.md, read-only", async () => {
     const kept = await keepActOn({
-      recordsDir: recordsDirOf(p.clone),
+      recordsDir: recordsDirOf(home, "ledger"),
       change: 12,
       head: p.head2,
       sorted: [FINDING, { ...FINDING, id: "F-2", bucket: "consider", finding: "a name could be clearer" }],
@@ -1317,7 +1319,7 @@ describe("the writer step: a rework run (#171)", () => {
   });
 
   it("hands the writer the ready check's kept output at the head, capped (#199)", async () => {
-    const at = { recordsDir: recordsDirOf(p.clone), change: 12, head: p.head2 };
+    const at = { recordsDir: recordsDirOf(home, "ledger"), change: 12, head: p.head2 };
     const output = `# The ready check failed\n\nrow 1 (AC1): make test exited 2\n\n${"x".repeat(MAX_TASK_CHARS)}`;
     expect((await keepText(at, READY_FILE, output)).kind).toBe("ok");
     const fake = fakeBox({ runs: [{ kind: "exited", code: 0, stdout: "", stderr: "" }] });
@@ -1363,9 +1365,143 @@ describe("the writer step: a rework run (#171)", () => {
   });
 });
 
+describe("the writer step: a rework run reads the last run's own report (#810)", () => {
+  const where = () => ({ home, project: "ledger", ticket: "PROJ-1" });
+  const APPROACH = "One check in RenewalService, before the save, so the 409 comes before any write.";
+  const OPEN = ["the 404 path for a missing loan is untested", "unclear whether a hold counts as a reservation"];
+  const PR = "Refuses a reserved loan with 409.\n\n| AC | evidence |\n|---|---|\n| AC1 | make test |\n";
+
+  type Ended = Extract<Event, { kind: "writer-ended" }>;
+  type Over = Pick<Partial<Ended>, "at" | "head" | "mode" | "approach" | "open">;
+
+  function ended(over: Over): Ended {
+    const done: Ended = {
+      at: "2026-11-08T09:00:00Z",
+      kind: "writer-ended",
+      mode: "fix",
+      head: p.head2,
+      outcome: "done",
+      reason: "done",
+      patch: "p",
+      evidence: [],
+      hung: false,
+    };
+    return { ...done, ...over };
+  }
+
+  async function lastRunKept(): Promise<void> {
+    const lines: readonly Event[] = [
+      ended({ at: "2026-11-08T08:00:00Z", head: p.head1, approach: "OLDER-ROUND-APPROACH", open: ["OLDER-OPEN"] }),
+      ended({ at: "2026-11-08T09:00:00Z", mode: "rework", approach: APPROACH, open: OPEN }),
+      {
+        ...ended({ at: "2026-11-08T09:30:00Z", mode: "ci" }),
+        outcome: "blocked" as const,
+        reason: "setup_refused" as const,
+      },
+    ];
+    for (const event of lines) {
+      expect(await appendRecord({ where: where(), event })).toEqual({ kind: "ok" });
+    }
+    const at = { recordsDir: recordsDirOf(home, "ledger"), change: 12, head: p.head2 };
+    expect((await keepText(at, PR_BODY_KEPT, PR)).kind).toBe("ok");
+    expect((await keepText({ ...at, head: p.head1 }, PR_BODY_KEPT, "OLDER-PR-BODY")).kind).toBe("ok");
+  }
+
+  async function reworkSeen(task: Task, jobs: readonly FailedJob[] = []): Promise<string> {
+    const fake = fakeBox({ runs: [{ kind: "exited", code: 0, stdout: "", stderr: "" }] });
+    const seen: Seen[] = [];
+    await run(setup(writer(fake, { commit: false, report: DONE, exit: 0 }, seen), forge(jobs), []), task, openLine());
+    const told = command(fake).stdin;
+    prompt = told.kind === "text" ? told.text : "";
+    return seen[0]?.task ?? "no run";
+  }
+
+  let prompt = "";
+
+  it("puts the last done run's approach, open items and pr.md after the Act on findings, each in a data fence", async () => {
+    await lastRunKept();
+    expect(
+      (await keepActOn({ recordsDir: recordsDirOf(home, "ledger"), change: 12, head: p.head2, sorted: [FINDING] }))
+        .kind,
+    ).toBe("ok");
+    const task = await reworkSeen({ kind: "act-on", head: p.head2 });
+    const findings = task.indexOf("### finding 1");
+    const report = task.indexOf("# The last run's own report");
+    expect(findings).toBeGreaterThan(-1);
+    expect(report).toBeGreaterThan(findings);
+    expect(task).toContain(
+      `### why the last run built it this way\n\n${DATA_LABEL}\n\n\`\`\`\`\n${APPROACH}\n\`\`\`\`\n`,
+    );
+    expect(task).toContain(
+      `### what the last run left open\n\n${DATA_LABEL}\n\n\`\`\`\`\n- ${OPEN[0]}\n- ${OPEN[1]}\n\`\`\`\`\n`,
+    );
+    expect(task).toContain(`### the last run's PR body, .factory/pr.md\n\n${DATA_LABEL}\n\n\`\`\`\`\n${PR}\`\`\`\`\n`);
+    expect(task).not.toContain("OLDER-");
+    expect(prompt).toContain(LAST_RUN_LINE);
+  });
+
+  it("hands the same report to a CI run, a local-verifier run and a merge run", async () => {
+    await lastRunKept();
+    const jobs: readonly FailedJob[] = [{ name: "test", log: { kind: "tail", text: "FAIL RenewalTest" } }];
+    expect(await reworkSeen({ kind: "ci-red", head: p.head2 }, jobs)).toContain(APPROACH);
+    const at = { recordsDir: recordsDirOf(home, "ledger"), change: 12, head: p.head2 };
+    expect((await keepText(at, VERIFY_FILE, "verify failed")).kind).toBe("ok");
+    expect(await reworkSeen({ kind: "verify-failed", head: p.head2 })).toContain(APPROACH);
+    const merge = await reworkSeen({ kind: "conflict", head: p.head2 });
+    expect(merge).toMatch(/^# The last run's own report\n/);
+    expect(merge).toContain(OPEN[1]);
+  });
+
+  it("hands a first run and a fix run no report, and a rework with no done run before it only its task", async () => {
+    expect(
+      (await keepActOn({ recordsDir: recordsDirOf(home, "ledger"), change: 12, head: p.head2, sorted: [FINDING] }))
+        .kind,
+    ).toBe("ok");
+    const bare = await reworkSeen({ kind: "act-on", head: p.head2 });
+    expect(bare).toContain("### finding 1");
+    expect(bare).not.toContain("# The last run's own report");
+    await lastRunKept();
+    expect(await reworkSeen(FIX)).toBe("none");
+  });
+
+  it("leaves out a part that holds a model token's shape, and says so without the text", async () => {
+    const token = `sk-ant-oat01-${"x".repeat(90)}`;
+    const path = recordPath(where());
+    if (path.kind !== "ok") throw new Error(path.reason);
+    mkdirSync(join(path.value, ".."), { recursive: true });
+    const line = { ...ended({ approach: `it read ${token} from the env` }), open: OPEN };
+    writeFileSync(path.value, `${JSON.stringify(line)}\n`);
+    const task = await reworkSeen({ kind: "conflict", head: p.head2 });
+    expect(task).not.toContain(token);
+    expect(task).not.toContain("it read");
+    expect(task).toContain("left out: it holds a model token's shape");
+    expect(task).toContain(OPEN[0]);
+  });
+
+  it("a card whose must_not_see names the last run's report gets none, and the run still starts", async () => {
+    await lastRunKept();
+    const cards = cardsDir({
+      implementer: "---\nrole: implementer\ntools: [Read]\nmust_not_see: the last run's report\n---\n\nBuild.\n",
+    });
+    expect(
+      (await keepActOn({ recordsDir: recordsDirOf(home, "ledger"), change: 12, head: p.head2, sorted: [FINDING] }))
+        .kind,
+    ).toBe("ok");
+    const fake = fakeBox({ runs: [{ kind: "exited", code: 0, stdout: "", stderr: "" }] });
+    const seen: Seen[] = [];
+    await run(
+      { ...setup(writer(fake, { commit: true, report: DONE, exit: 0 }, seen), forge(), []), cards },
+      { kind: "act-on", head: p.head2 },
+      openLine(),
+    );
+    expect(seen[0]?.task).toContain("### finding 1");
+    expect(seen[0]?.task).not.toContain(APPROACH);
+  });
+});
+
 describe("the writer step: a CI run on a local gate (#171)", () => {
   it("hands the writer the local verifier's kept output, and a person the change when none is kept", async () => {
-    const at = { recordsDir: recordsDirOf(p.clone), change: 12, head: p.head2 };
+    const at = { recordsDir: recordsDirOf(home, "ledger"), change: 12, head: p.head2 };
     const fake = fakeBox({ runs: [{ kind: "exited", code: 0, stdout: "", stderr: "" }] });
     const seen: Seen[] = [];
     const none = fakeBox({});
@@ -1572,7 +1708,7 @@ describe("the writer step: the implementer's PR body (#335)", () => {
     expect(posted.indexOf("- spec:")).toBeLessThan(posted.indexOf("## Why"));
     expect(posted).toContain("cc @\u2060alice\n\\/approve");
     expect(posted).not.toContain("<img");
-    const kept = join(recordsDirOf(p.clone), "41", value.head, "pr.md");
+    const kept = join(recordsDirOf(home, "ledger"), "41", value.head, "pr.md");
     expect(readFileSync(kept, "utf8")).toBe(PLANTED);
   });
 
@@ -1692,7 +1828,12 @@ describe("the writer step: the role card decides the run (#232)", () => {
     const cards = cardsDir({
       implementer: "---\nrole: implementer\ntools: [Read]\nmust_not_see: the act_on list\n---\n\nBuild.\n",
     });
-    const kept = await keepActOn({ recordsDir: recordsDirOf(p.clone), change: 12, head: p.head2, sorted: [FINDING] });
+    const kept = await keepActOn({
+      recordsDir: recordsDirOf(home, "ledger"),
+      change: 12,
+      head: p.head2,
+      sorted: [FINDING],
+    });
     expect(kept.kind).toBe("ok");
     const fake = fakeBox({});
     const told = forge();
@@ -2023,7 +2164,7 @@ describe("the writer step: the secret scan before the host pushes and posts", ()
     expect(told.log.filter((l) => l.startsWith("body"))).toEqual([]);
     expect(told.log.join("\n")).toContain("pr.md:3 holds the run's model token");
     expect(told.log.join("\n")).not.toContain(TOKEN);
-    expect(existsSync(join(recordsDirOf(p.clone), "12", value.head, "pr.md"))).toBe(false);
+    expect(existsSync(join(recordsDirOf(home, "ledger"), "12", value.head, "pr.md"))).toBe(false);
   });
 
   it("pushes a clean diff and posts a clean pr.md as before, with the run's token known to the scan", async () => {

@@ -38,6 +38,7 @@ import { NO_TRACE, openTrace, type TraceKept, type TraceSink } from "../dispatch
 import { writerRun, type Ended } from "./run.js";
 import { keepOutput, whyText } from "./why.js";
 import { ciText, taskText, verifyText } from "./task.js";
+import { lastRunText } from "./last-run.js";
 import { answersText, type Answer } from "../answers.js";
 import { VERIFY_FILE } from "../ready/steps.js";
 import { inputsOf, readCard, type Card, type Part } from "../process/cards.js";
@@ -120,7 +121,7 @@ async function prepare(setup: WriterSetup, input: Input): Promise<Result<Prepare
 
 type TaskFile = { readonly kind: "none" } | { readonly kind: "text"; readonly text: string; readonly part: Part };
 
-type Draft = { readonly mode: RunMode; readonly task: TaskFile };
+type Draft = { readonly mode: RunMode; readonly task: TaskFile; readonly lastRun?: string };
 
 type Work = Draft & { readonly card: Card };
 
@@ -303,7 +304,7 @@ async function reworkPlan(
   if (input.change.kind !== "open") {
     return { kind: "hand-over", reason: "a rework run needs an open change" };
   }
-  const text = await taskText(task, { recordsDir: recordsDirOf(setup.box.repo), change: input.change.line.number });
+  const text = await taskText(task, { recordsDir: recordsOf(setup), change: input.change.line.number });
   return text.kind === "ok"
     ? {
         kind: "run",
@@ -340,7 +341,7 @@ async function verifyPlan(
   if (input.change.kind !== "open") {
     return { kind: "hand-over", reason: "a CI run needs an open change" };
   }
-  const at = { recordsDir: recordsDirOf(setup.box.repo), change: input.change.line.number, head: task.head };
+  const at = { recordsDir: recordsOf(setup), change: input.change.line.number, head: task.head };
   const kept = await readKept(at, VERIFY_FILE);
   return kept.kind === "ok"
     ? { kind: "run", work: { mode: "ci", task: { kind: "text", text: verifyText(kept.value), part: FAILED_CI } } }
@@ -423,22 +424,56 @@ function planOn<K extends keyof TaskMap>(
   return PLANNERS[kind](setup, input, task);
 }
 
+const READS_LAST_RUN: ReadonlySet<RunMode> = new Set(["rework", "ci", "merge"]);
+const LAST_RUN: Part = { names: ["the last run's report", "the last run's own report"], needed: false };
+
+function recordsOf(setup: WriterSetup): string {
+  return recordsDirOf(setup.home, setup.project);
+}
+
+async function withLastRun(setup: WriterSetup, input: Input, draft: Draft): Promise<Draft> {
+  if (!READS_LAST_RUN.has(draft.mode) || input.change.kind !== "open") {
+    return draft;
+  }
+  const where = { home: setup.home, project: setup.project, ticket: input.ticket };
+  const text = await lastRunText({ ...where, recordsDir: recordsOf(setup), change: input.change.line.number });
+  return text === "" ? draft : { ...draft, lastRun: text };
+}
+
+function partsOf(draft: Draft): readonly Part[] {
+  return [
+    SPEC_PART,
+    ...(draft.task.kind === "text" ? [draft.task.part] : []),
+    ...(draft.lastRun === undefined ? [] : [LAST_RUN]),
+  ];
+}
+
+function joined(task: TaskFile, lastRun: string): TaskFile {
+  return task.kind === "text"
+    ? { ...task, text: `${task.text}\n\n${lastRun}` }
+    : { kind: "text", text: lastRun, part: LAST_RUN };
+}
+
+function handed(draft: Draft, parts: readonly Part[]): Draft {
+  const { lastRun, ...rest } = draft;
+  return lastRun !== undefined && parts.includes(LAST_RUN) ? { ...rest, task: joined(rest.task, lastRun) } : rest;
+}
+
 async function carded(setup: WriterSetup, draft: Draft): Promise<Planned> {
   const role = ROLE_OF[draft.mode];
   const card = await readCard(role, setup.cards);
   if (card.kind === "failed") {
     return { kind: "hand-over", reason: `the ${role} run has no role card: ${card.reason}` };
   }
-  const parts = draft.task.kind === "text" ? [SPEC_PART, draft.task.part] : [SPEC_PART];
-  const inputs = inputsOf(card.value, parts);
+  const inputs = inputsOf(card.value, partsOf(draft));
   return inputs.kind === "ok"
-    ? { kind: "run", work: { ...draft, card: card.value } }
+    ? { kind: "run", work: { ...handed(draft, inputs.value), card: card.value } }
     : { kind: "hand-over", reason: `the ${role} run cannot start: ${inputs.reason}` };
 }
 
 async function planned(setup: WriterSetup, input: Input): Promise<Planned> {
   const draft = await planOn(input.task.kind, setup, input, input.task);
-  return draft.kind === "run" ? carded(setup, draft.work) : draft;
+  return draft.kind === "run" ? carded(setup, await withLastRun(setup, input, draft.work)) : draft;
 }
 
 async function runOne(setup: WriterSetup, input: Input): Promise<Result<WriterOut> | FailedSpent> {

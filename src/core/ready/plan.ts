@@ -44,6 +44,7 @@ import { readProjectFile, type ProjectFile } from "../project.js";
 import { settingName, settingOf } from "../settings/machine.js";
 import { BOX_RUNS, type BoxSetup, type Egress as RunEgress } from "./boxrun.js";
 import type { BoxPlan } from "./steps.js";
+import { recordsDirOf } from "../kept.js";
 
 export type Plan = { readonly gate: Gate; readonly plan: BoxPlan };
 
@@ -188,7 +189,7 @@ async function readied(input: PlanInput, project: ProjectFile): Promise<Result<B
 async function setupFor(input: PlanInput, project: ProjectFile): Promise<BoxPlan> {
   const setup = await readied(input, project);
   return setup.kind === "ok"
-    ? { kind: "ready", project, setup: setup.value }
+    ? { kind: "ready", project, setup: setup.value, records: recordsDirOf(input.home, input.project) }
     : { kind: "unavailable", reason: setup.reason };
 }
 
