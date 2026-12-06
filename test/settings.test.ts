@@ -640,14 +640,14 @@ describe("every module reads the resolved settings (#254)", () => {
     resolve({ layers, modes: modesOf(layers.find((l) => l.name === "team")).modes, env, problems: [] });
 
   it("a machine key resolves through the files and its variable, the lowest layer, by its class", () => {
-    const team = layer("team", { caps: { usdPerRun: 1 }, implementer: { model: "opus" } });
+    const team = layer("team", { caps: { usdPerRun: 1 }, implementer: { model: "claude-opus-5-5" } });
     const capped = withEnv([team], {});
     expect(valueOf(capped, "caps.usdPerRun")).toMatchObject({ value: 1, sources: [{ layer: "team" }] });
     expect(settingOf(runEnv({}, capped), "caps.usdPerRun")).toBe("1");
     expect(maxUsd(runEnv({}, capped))).toEqual({ kind: "ok", value: "1" });
-    const lower = withEnv([team], { FACTORY_MAX_USD: "0.5", FACTORY_WRITER_MODEL: "sonnet" });
+    const lower = withEnv([team], { FACTORY_MAX_USD: "0.5", FACTORY_WRITER_MODEL: "claude-sonnet-5-5" });
     expect(valueOf(lower, "caps.usdPerRun")).toMatchObject({ value: 0.5, sources: [{ layer: "machine" }] });
-    expect(valueOf(lower, "implementer.model")?.value).toBe("sonnet");
+    expect(valueOf(lower, "implementer.model")?.value).toBe("claude-sonnet-5-5");
     expect(errors(lower)).toEqual([]);
     const looser = withEnv([team], { FACTORY_MAX_USD: "5" });
     expect(errors(looser)).toEqual([
@@ -941,6 +941,10 @@ describe("the reviewer's models, pinned to full ids (ADR-0015 E9, #213)", () => 
     ]);
     expect(errors(resolved([layer("user", { eval: { judgeModel: "opus" } })]))[0]).toContain("eval.judgeModel");
     expect(errors(resolved([layer("user", { review: { logicModel: "claude-opus-5-5" } })]))).toEqual([]);
+    expect(errors(resolved([layer("project", { implementer: { model: "opus" } })]))).toEqual([
+      'implementer.model in /project.json:3 must be a full model id, such as "claude-sonnet-5-5", never an alias such as "sonnet"',
+    ]);
+    expect(errors(resolved([layer("project", { implementer: { model: "claude-opus-5-5" } })]))).toEqual([]);
     const env = { FACTORY_REPO: "/r", FACTORY_RULEBOOK: "/b", FACTORY_HOME: "/h", FACTORY_RULE_MODEL: "sonnet" };
     expect(paths(env)).toEqual({
       kind: "failed",

@@ -4,12 +4,14 @@
 //   FACTORY_WRITER_MINUTES   how long one writer run may take (default 60, at most 240)
 //   FACTORY_WRITER_STALL_MINUTES  how long a run may print nothing before the host stops it (#228): a cap, so it can
 //                            only be lowered, from 1 to 5 (default 5)
-//   FACTORY_MAX_USD          the most one run may spend, in US dollars (ADR-0011 D14); unset: no cap
-//   FACTORY_WRITER_MODEL     the writer's model; unset: Claude's default
+//   FACTORY_MAX_USD          the most one run may spend, in US dollars (ADR-0011 D14); unset: no cap, though init
+//                            writes one into the project file (init/plan.ts)
+//   FACTORY_WRITER_MODEL     the implementer's model, a full id, never an alias, like the review's (review/pinned.ts);
+//                            default IMPLEMENTER_MODEL, so a CLI update never moves the implementer to another model
 //   FACTORY_QUESTIONS        how a run's questions are posted: round (default) or one-at-a-time (#320)
 
 import type { Result } from "../forge/api.js";
-import { maxUsd } from "../review/settings.js";
+import { maxUsd, unpinnedModel } from "../review/settings.js";
 import { settingName, settingOf } from "../settings/machine.js";
 import type { PluginDir } from "../process/read.js";
 import { QUESTIONS, type Questions } from "../settings/variables.js";
@@ -24,6 +26,8 @@ export type WriterSettings = {
   readonly stallMs: number;
   readonly questions: Questions;
 };
+
+export const IMPLEMENTER_MODEL = "claude-opus-5-5";
 
 const DEFAULT_MINUTES = 60;
 const MAX_MINUTES = 240;
@@ -77,17 +81,22 @@ export function writerSettings(env: NodeJS.ProcessEnv, plugins: readonly PluginD
   if (questions.kind === "failed") {
     return questions;
   }
-  const usd = maxUsd(env);
-  return usd.kind === "ok"
+  const claude = claudeOf(env);
+  return claude.kind === "ok"
     ? {
         kind: "ok",
-        value: {
-          plugins,
-          ...times.value,
-          claude: { maxUsd: usd.value, model: settingOf(env, "implementer.model") ?? "" },
-          completion: COMPLETION,
-          questions: questions.value,
-        },
+        value: { plugins, ...times.value, claude: claude.value, completion: COMPLETION, questions: questions.value },
       }
-    : usd;
+    : claude;
+}
+
+function claudeOf(env: NodeJS.ProcessEnv): Result<Claude> {
+  const usd = maxUsd(env);
+  const unpinned = unpinnedModel(env, ["implementer.model"]);
+  if (usd.kind === "failed") {
+    return usd;
+  }
+  return unpinned === ""
+    ? { kind: "ok", value: { maxUsd: usd.value, model: settingOf(env, "implementer.model") ?? IMPLEMENTER_MODEL } }
+    : { kind: "failed", reason: unpinned };
 }

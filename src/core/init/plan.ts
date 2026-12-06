@@ -4,10 +4,16 @@
 // whose order and members are the person's choice. A value that would replace one the file holds is a change the
 // person sees as a diff and says yes to first. Pure.
 //
+// init also writes a per-run, a per-ticket and a per-day dollar cap (dispatch/caps.ts STARTING_CAPS), so a project
+// never starts uncapped. It writes one only when no layer sets it: a cap is the lowest layer's, so a value above one a
+// variable or user.json holds would be refused, and a project that pins a team takes the team's caps. capLines is the
+// setup summary's line for each: the lowest value set and where it comes from.
+//
 // A project on a company's own git host is likely work, so init recommends local specs there. A work project is not
 // asked: its spec stays local.
 
-import { settingName } from "../settings/machine.js";
+import { STARTING_CAPS } from "../dispatch/caps.js";
+import { settingName, settingOf } from "../settings/machine.js";
 import { canonical } from "../settings/resolve.js";
 import { MODEL_HOST, type Detected } from "./detect.js";
 import { valueOf, type Question } from "./round.js";
@@ -36,7 +42,7 @@ export function at(value: unknown, path: readonly string[]): unknown {
   return here;
 }
 
-type Existing = { readonly project: object; readonly user: object; readonly env: NodeJS.ProcessEnv };
+export type Existing = { readonly project: object; readonly user: object; readonly env: NodeJS.ProcessEnv };
 
 function isSet(existing: object, path: readonly string[]): boolean {
   return at(existing, path) !== undefined;
@@ -197,6 +203,67 @@ export function projectEntries(
     { path: ["plugins"], value: pick("plugins", ["plugins"]) },
     ...only(specs !== undefined, { path: ["specStore"], value: specs }),
   ];
+}
+
+type CapId = keyof typeof STARTING_CAPS;
+
+const CAPS_SHOWN: readonly (readonly [string, CapId])[] = [
+  ["per run", "caps.usdPerRun"],
+  ["per ticket", "caps.usdPerTicket"],
+  ["per day", "caps.usdPerProjectDay"],
+];
+
+function capSetIn(existing: Existing, id: CapId): boolean {
+  const path = id.split(".");
+  return isSet(existing.project, path) || isSet(existing.user, path) || settingOf(existing.env, id) !== undefined;
+}
+
+export function capEntries(existing: Existing): readonly Entry[] {
+  if (isSet(existing.project, ["team"])) {
+    return [];
+  }
+  return CAPS_SHOWN.filter(([, id]) => !capSetIn(existing, id)).map(([, id]) => ({
+    path: id.split("."),
+    value: STARTING_CAPS[id],
+  }));
+}
+
+type CapSet = { readonly usd: number; readonly from: string };
+
+export type Files = { readonly project: string; readonly user: string };
+
+function usdOf(value: unknown): number | undefined {
+  const n = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  return typeof n === "number" && Number.isFinite(n) ? n : undefined;
+}
+
+function capsIn(existing: Existing, files: Files, id: CapId): readonly CapSet[] {
+  const path = id.split(".");
+  const found: readonly (readonly [unknown, string])[] = [
+    [at(existing.project, path), `${id} in ${files.project}`],
+    [at(existing.user, path), `${id} in ${files.user}`],
+    [settingOf(existing.env, id), settingName(id)],
+  ];
+  return found.flatMap(([value, from]) => {
+    const usd = usdOf(value);
+    return usd === undefined ? [] : [{ usd, from }];
+  });
+}
+
+function shownCap(set: readonly CapSet[], team: boolean): string {
+  const lowest = set.toSorted((a, b) => a.usd - b.usd)[0];
+  if (lowest !== undefined) {
+    return `$${String(lowest.usd)}, ${lowest.from}`;
+  }
+  return team ? "none here; the team's, if it sets one" : "none";
+}
+
+export function capLines(existing: Existing, files: Files): string {
+  const team = isSet(existing.project, ["team"]);
+  const rows = CAPS_SHOWN.map(
+    ([label, id]) => `  ${label.padEnd(11)} ${shownCap(capsIn(existing, files, id), team)}\n`,
+  );
+  return `\nSpend caps:\n${rows.join("")}`;
 }
 
 function strings(value: unknown): readonly string[] | undefined {

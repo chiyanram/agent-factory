@@ -7,14 +7,15 @@ team. The keys are in [Settings](../reference/settings.md#settings).
 
 | run | model | set by |
 |---|---|---|
-| implementer, test-first, cleanup | **Today:** Claude's default unless `FACTORY_WRITER_MODEL` is set; run records do not name the model | the lowest settings layer (a preference) |
+| implementer, test-first, cleanup | `claude-opus-5-5` unless `FACTORY_WRITER_MODEL` names another full id | pinned in `src/core/writer/settings.ts`; an alias is refused; the lowest settings layer (a preference) |
 | automated review: rule finder and verify | `claude-sonnet-5-5` | pinned in `src/core/review/pinned.ts`; an alias is refused |
 | automated review: logic finder and verify | `claude-opus-5-5` | the same |
 | eval judge | `claude-sonnet-5-5` | the same |
 
 Spend is bounded by caps per run, per ticket, per project per day, and a share of a subscription window
-(`src/core/dispatch/caps.ts`). **Today:** a cap left unset is no cap, and `agent-factory usage` reports spend per
-ticket and per run kind.
+(`src/core/dispatch/caps.ts`). A cap left unset is no cap, so `agent-factory init` writes $10 per run, $100 per
+ticket and $200 per project-day into the project file, where no layer sets them, and prints each cap in force.
+`agent-factory usage` reports spend per ticket and per run kind.
 
 ## Sharing
 
@@ -39,7 +40,6 @@ Decided, not built:
 | change | why |
 |---|---|
 | model keys become an allow-list: the team lists the allowed models, a person picks inside it, a model outside it refuses the run | vendors let an org lock the allowed set; a preference lets anyone pick anything |
-| the implementer's model is a full model id, never the CLI default, and every run record names the model it used | a default that changes under you changes results with no trace |
 | an effort setting per role | tune effort before changing models |
 | no cheaper-model routing per lens yet; revisit on the golden set, which now has a baseline | routing gains are shown on question benchmarks, not on agent coding |
 | plugin pins (commit and hash) move into the team layer as a locked key; moving one is a PR on the team repo | everyone on a team runs the same rules |

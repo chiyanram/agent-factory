@@ -33,6 +33,7 @@ with `testFirst`; the engine reads that property, never the lane's name (#417).
 
 - **Caps:** per run, per ticket, per project per day, and a share of a subscription window. A ticket at its cap goes to
   needs-human with what it spent. A day at its cap starts no new runs and sends one notice. Nothing is killed mid-run.
+  `agent-factory init` writes a per-run, a per-ticket and a per-day dollar cap into the project file.
 - **Stall:** a run streams its output; a run that prints nothing for 5 minutes is stopped and goes to a human with its
   last output (`src/core/writer/run.ts`). Time asleep does not count. A setting can only lower this time. While a
   Bash call runs in the foreground, the agent CLI prints a progress line every 30 s, so the implementer's environment

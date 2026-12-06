@@ -27,6 +27,10 @@ agent-factory init            # the project's name defaults to the clone folder'
    identity: `gitHost`, `gitHostProject` and `clone` ([Settings](../reference/settings.md#settings)). It shows each key it adds (`+`) and each
    value it would replace (`~`), and replaces one only after your yes; `--yes` keeps every value the files hold and
    exits 3. A list key only grows. It runs `config check` on the result first, and writes nothing when that fails.
+   The project file also gets three dollar caps, each only where no layer sets it and the project pins no team:
+   `caps.usdPerRun` 10, `caps.usdPerTicket` 100 and `caps.usdPerProjectDay` 200. After the write it prints
+   `Spend caps:` with each cap in force, the lowest one set, and the file or variable it comes from. Lower one in
+   the project file; a lower layer may only lower it ([Settings](../reference/settings.md#settings)).
 4. **Pins each plugin** through `agent-factory plugin update` after it says what that does and you say yes: it clones
    the marketplace to `$FACTORY_HOME/marketplaces/<marketplace>` through hostGit when it is not there
    (`https://github.com/chiyanram/skills` for `chiyanram`). Each plugin is pinned at its marketplace's `HEAD` that

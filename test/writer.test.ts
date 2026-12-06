@@ -20,7 +20,13 @@ import type { ChangeRequest, FailedJob, Forge, OpenChange } from "../src/core/fo
 import { renderBody, renderPost, type Post } from "../src/core/post.js";
 import { specHash } from "../src/core/spec.js";
 import { lastLines, NO_TAIL, quietAfter, tailOf } from "../src/core/writer/run.js";
-import { minutesOf, questionsOf, stallOf } from "../src/core/writer/settings.js";
+import {
+  IMPLEMENTER_MODEL,
+  minutesOf,
+  questionsOf,
+  stallOf,
+  writerSettings as stepSettings,
+} from "../src/core/writer/settings.js";
 import { cleanupText, writerStep } from "../src/core/writer/step.js";
 import type { WriterSetup } from "../src/core/writer/types.js";
 import { runFolder } from "../src/core/writer/clone.js";
@@ -1477,6 +1483,21 @@ describe("the writer's words and settings", () => {
     expect(minutesOf({ FACTORY_WRITER_MINUTES: "90" })).toEqual({ kind: "ok", value: 5400 });
     for (const bad of ["0", "241", "1.5", "x"]) {
       expect(minutesOf({ FACTORY_WRITER_MINUTES: bad }).kind).toBe("failed");
+    }
+  });
+
+  it("pins the implementer's model to a full id by default, takes another full id, and refuses an alias", () => {
+    const model = (env: NodeJS.ProcessEnv): unknown => {
+      const s = stepSettings(env, []);
+      return s.kind === "ok" ? s.value.claude.model : s.reason;
+    };
+    expect(IMPLEMENTER_MODEL).toBe("claude-opus-5-5");
+    expect(model({})).toBe(IMPLEMENTER_MODEL);
+    expect(model({ FACTORY_WRITER_MODEL: "claude-sonnet-5-5" })).toBe("claude-sonnet-5-5");
+    for (const alias of ["opus", "sonnet", "claude-opus-latest"]) {
+      expect(model({ FACTORY_WRITER_MODEL: alias })).toBe(
+        `FACTORY_WRITER_MODEL must be a full model id, such as "claude-sonnet-5-5", never an alias such as "sonnet", got ${JSON.stringify(alias)}`,
+      );
     }
   });
 
