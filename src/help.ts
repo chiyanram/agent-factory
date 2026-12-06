@@ -49,8 +49,8 @@ export const HELP_COMMANDS = `  poll                         one line of facts p
                                (--dry-run: one pass that decides and acts on none); --service: it does not end
                                there but waits and runs a pass again, for a machine that works tickets all day, and
                                a START or an approval at a door ends its wait at once. It refuses to start while the
-                               coordinator's settings are looser than its wall, and while another loop runs for the
-                               project
+                               coordinator's settings are looser than its wall, while coordinator.user can write the
+                               approvals, and while another loop runs for the project
   app-token <owner/name>       run as the factory user only, through its one sudo rule: a GitHub App token for that
                                repository, as JSON {token, login, expiresAt}
   setup claude [--seat coordinator]
@@ -63,12 +63,15 @@ export const HELP_COMMANDS = `  poll                         one line of facts p
   setup door-discord           store the Discord door bot's token at a hidden prompt, in
                                <factory home>/door/discord/token at mode 600; it is never printed
   setup status                 the box chosen, its risks, and whether the claude token (and a copilot one) is
-                               valid, and the coordinator seat's own token for this OS user
+                               valid, and the coordinator seat's own token for this OS user; and the host: the
+                               Node, the user service manager, Sysbox for vm, no other person beside srt, and the
+                               approvals out of coordinator.user's reach; exit 1 when one fails
   setup coordinator            write the coordinator's settings (its wall, read-only) and instructions into
                                <home>/coordinator
-  setup service <project> [remove]
-                               install the project's orchestrator loop as a service of this user (systemd on
-                               Linux, launchd on macOS), so it is back after a reboot; remove stops and removes it
+  setup service <project>|door-discord [remove]
+                               install the project's orchestrator loop, or the Discord door, as a service of this
+                               user (systemd on Linux, launchd on macOS), so it is back after a reboot; remove stops
+                               and removes it
   coordinator [<project>] [copilot]
                                start the coordinator's session there, with only those settings (#106), for the
                                project named, else the one in <home>/projects: its commands act on it when they name

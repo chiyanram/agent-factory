@@ -1,5 +1,5 @@
 // cli-common — the helpers that command wrappers in src/app.ts share: the Io a command writes through, the factory
-// home, the package version and folder, the settings-resolved run, the token store, the coordinator's places and who
+// home, the package version, the Node it needs and its folder, the settings-resolved run, the token store, the coordinator's places and who
 // approves. They sit apart from app.ts so a command module can use them without importing app.ts (#574, #592).
 //
 // An empty or relative FACTORY_HOME is refused, never read as the current folder, because the coordinator may be able
@@ -16,6 +16,7 @@ import { chosenProject } from "./core/which-project.js";
 import type { CoordinatorPlaces } from "./core/coordinator.js";
 import type { Interactive } from "./coordinator-cli.js";
 import { runSettings } from "./core/project.js";
+import { prop } from "./core/field.js";
 
 export type Io = {
   readonly env: NodeJS.ProcessEnv;
@@ -48,14 +49,22 @@ export function factoryHome(env: NodeJS.ProcessEnv): Home {
     : { kind: "refused", reason: `FACTORY_HOME must be an absolute path, got ${JSON.stringify(set)}` };
 }
 
+function packageJson(): { readonly file: string; readonly pkg: unknown } {
+  const file = join(dirname(fileURLToPath(import.meta.url)), "..", "package.json");
+  return { file, pkg: JSON.parse(readFileSync(file, "utf8")) };
+}
+
 export function version(): string {
-  const here = dirname(fileURLToPath(import.meta.url));
-  const file = join(here, "..", "package.json");
-  const pkg: unknown = JSON.parse(readFileSync(file, "utf8"));
+  const { file, pkg } = packageJson();
   if (typeof pkg !== "object" || pkg === null || !("version" in pkg) || typeof pkg.version !== "string") {
     throw new Error(`no version string in ${file}`);
   }
   return pkg.version;
+}
+
+export function nodeWanted(): string {
+  const node = prop(prop(packageJson().pkg, "engines"), "node");
+  return typeof node === "string" ? node : "";
 }
 
 export function tokenStore(io: Io, home: string): Result<TokenStore> {

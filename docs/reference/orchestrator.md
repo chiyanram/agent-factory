@@ -330,7 +330,7 @@ person runs cleanup by hand. A cleanup run in an older ledger still reads, and t
 Each approval also gets one shared copy on the ticket's PR, posted by the project's identity
 (`approved by … via …, spec …, design …`); it is for
 people to see and starts nothing. The pass refuses to start while the coordinator's settings are missing or looser than
-its wall (#105). A failed ready check, a review with Act on findings and a failed local verifier
+its wall, and while `FACTORY_COORDINATOR_USER` names an OS user that can write the approvals (ADR-0032 V2). A failed ready check, a review with Act on findings and a failed local verifier
 each record when the implementer may try again (`nextTry`, #228): 10 s after the step's first failure, doubling each time,
 never more than 5 minutes; until then the pass waits on that ticket, and the caps still hold. The ready check first runs the floor guard (#190, #231): it reads the change's diff
 from its merge base with the default branch, on the host and with git only, and fails the check at once, with each

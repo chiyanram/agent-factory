@@ -89,6 +89,9 @@ const boxCap = (cap: keyof typeof BOX_CAP_RANGES): Check => {
   return wholeFrom(least, most);
 };
 
+const osUser: Check = (value) =>
+  typeof value === "string" && /^[a-z_][a-z0-9_-]{0,31}$/.test(value) ? "" : 'an OS user name, such as "ram"';
+
 const absolutePath: Check = (value) =>
   typeof value === "string" && value.startsWith("/") && !value.includes("\u0000") ? "" : "an absolute file path";
 
@@ -159,6 +162,13 @@ export const MACHINE_KEYS = [
     SPEC_STORES,
   ),
   machine("identity", "FACTORY_IDENTITY", "locked", "own (your gh or glab login) or app (a GitHub App)"),
+  machine(
+    "coordinator.user",
+    "FACTORY_COORDINATOR_USER",
+    "locked",
+    "the OS user the coordinator runs as, on a host where the orchestrator runs as another: dispatch refuses to start while it can write the approvals",
+    osUser,
+  ),
   machine(
     "runner",
     "FACTORY_BOX",
