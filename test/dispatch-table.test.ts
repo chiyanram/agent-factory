@@ -251,6 +251,22 @@ describe("decide: one row each", () => {
     expect(decide(state({ change, runs: ended("done") }))).not.toMatchObject({ task: { answers } });
   });
 
+  it("a first run that asked on its empty commit goes again with the answers, not as a run that changed nothing (#1003)", () => {
+    const answers = [{ question: 1, choice: "A", text: "", asked: "which store?", chosen: "a file" }];
+    const runs = wrote({
+      lastWriter: { kind: "ended", mode: "fix", head: H, outcome: "asked", patch: "", evidence: [] },
+    });
+    expect(decide(state({ change: { kind: "open", line: line({ answers }) }, runs }))).toMatchObject({
+      kind: "writer",
+      task: { kind: "fix", answers },
+      why: "the question was answered",
+    });
+    expect(decide(state({ change: { kind: "open", line: line({ asks: 1 }) }, runs }))).toMatchObject({
+      kind: "wait",
+      wait: "question",
+    });
+  });
+
   it("a bug-lane test-first run that asked, was answered and ended done hands the answers to the fix run (#486)", () => {
     const answers = [{ question: 1, choice: "A", text: "", asked: "which store?", chosen: "a file" }];
     const bug = { kind: "approved", at: APPROVED_AT, lane: "bug", testFirst: true } as const;
