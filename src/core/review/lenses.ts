@@ -7,7 +7,7 @@
 //                  every lane below the one-way door) takes the first ones in the settings' order. The test-integrity
 //                  lens runs on the strongest pick when an existing test file changed, on top of every lens, and never
 //                  otherwise: below the one-way door one finder runs, as the eval measures it
-//                  (docs/adr/0030-review-runs-what-is-measured.md). The diff size reaches the pick through the lane,
+//                  (docs/adr/0031-review-runs-what-is-measured.md). The diff size reaches the pick through the lane,
 //                  which the ready check sets from the real diff.
 //   mergeFindings  one finder run per lens; the same file:line with the same rule is one finding: the report with the
 //                  stronger grade (ran, then walked, then cited) is kept, or the lower ID, the earlier report, when the

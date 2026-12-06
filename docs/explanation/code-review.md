@@ -29,7 +29,7 @@ findings is not a pass. A human reviews the design and the intent of each change
 2. **Pick the lenses** (`lenses.ts`): one finder in every lane below the one-way door, as the review's eval measures
    it; a one-way door runs every lens on the strongest model, and the test-integrity lens too when an existing test
    changed. A lens comes back to a lower lane only when an eval pass shows it adds findings no other finder reports
-   ([ADR-0030](../adr/0030-review-runs-what-is-measured.md)).
+   ([ADR-0031](../adr/0031-review-runs-what-is-measured.md)).
 3. **Find:** one fresh, read-only finder run per lens, in parallel. Each finding has a rule, a `file:line`, a severity,
    a category and a grade: how strong its proof is (`cited`, `walked` or `ran`).
 4. **Merge:** the same `file:line` with the same rule is one finding; the stronger grade is kept.

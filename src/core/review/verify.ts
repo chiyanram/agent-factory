@@ -1,5 +1,5 @@
 // verify — the verify runs of a review round, each in the round's run folder with its findings in findings.json, then
-// the findings sorted by their verdicts and the round's spend summed (docs/adr/0030-review-runs-what-is-measured.md):
+// the findings sorted by their verdicts and the round's spend summed (docs/adr/0031-review-runs-what-is-measured.md):
 //
 //   one pass   below the one-way door: every merged finding in one verify pass on the logic model, as the eval
 //              measures it

@@ -27,7 +27,7 @@
 // build starts with a failing test (testFirst). In the settings the floor is "approval.floor", a locked key fixed to
 // tiny (settings/keys.ts).
 //
-// The review runs what the eval measures (docs/adr/0030-review-runs-what-is-measured.md): one finder below the one-way
+// The review runs what the eval measures (docs/adr/0031-review-runs-what-is-measured.md): one finder below the one-way
 // door, every lens there. The design review runs in feature and one-way door, and in bug only when the spec writes a
 // design ("when-designed"), since a bug's spec writes one only when an interface changes; "none" leaves nothing to
 // review.

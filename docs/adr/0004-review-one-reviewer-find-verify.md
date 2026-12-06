@@ -7,7 +7,7 @@ Status: accepted 2026-10-20 (#18), detailed 2026-10-23 (#22)
 Amended by [ADR-0011](0011-crq-pipeline-in-the-factory.md).
 
 The 2026-11-09 amendment's lens count, test-integrity lens and verify pass per kind are amended by
-[ADR-0030](0030-review-runs-what-is-measured.md): below the one-way door one finder and one verify pass run, and both
+[ADR-0031](0031-review-runs-what-is-measured.md): below the one-way door one finder and one verify pass run, and both
 reviews read the verify-pass role card.
 
 ## Context
@@ -82,5 +82,5 @@ run record's `review-ended` line.
 **Today:** the find instructions are still the engine's `prompts/review-find.md`, not the finder role card: a change
 to them needs an eval pass that proves it ([ADR-0021](0021-keep-a-change-only-by-experiment.md),
 `scripts/check-eval-proof.ts`), so a finder learns its lens from the pack and its grade and evidence from the JSON
-schema. The verify pass reads the verify-pass role card ([ADR-0030](0030-review-runs-what-is-measured.md)). The floor
+schema. The verify pass reads the verify-pass role card ([ADR-0031](0031-review-runs-what-is-measured.md)). The floor
 is sent with every pass. Running the finder from its role card has no open ticket yet (#674).

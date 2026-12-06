@@ -1,4 +1,4 @@
-# 0030 · The review runs what is measured: one finder, one verify pass, one card
+# 0031 · The review runs what is measured: one finder, one verify pass, one card
 
 Status: proposed (#1011), from the decision on route map #998 (D7). Amends ADR-0004 (its 2026-11-09 amendment: the
 lane's lens count, the test-integrity lens and the verify pass per kind).
