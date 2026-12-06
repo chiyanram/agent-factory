@@ -12,6 +12,8 @@
 // A START in a lane that needs an approval, or a START whose spec the coordinator has not written yet, waits. So does a
 // spec whose planned files need a heavier lane than its own (lane.ts): the engine only ever raises a lane.
 //
+//   claimed, but this dispatcher never ran on it               wait: someone else holds it, merged or not; only its
+//                                                              own dispatcher or a person takes that claim off
 //   the change is merged                                       reconcile (record the merge, take the claim off)
 //   more than one change on factory/<ticket>                   needs-human (forks are never the ticket's change)
 //   needs-human on the change                                  wait: a person decides
@@ -26,7 +28,6 @@
 //   a maintainer's /stop newer than that START or approval     wait; a new START (tiny) or approval lifts it
 //   an open question                                           wait
 //   a pipeline state the factory does not know                 needs-human
-//   claimed, but this dispatcher never ran on it               wait: someone else holds it
 //   a run ended and its change is gone (closed)                needs-human
 //   approved, no writer run yet                                writer (a test-first lane: the test-first writer first)
 //   the test-first run is done                                 writer for the fix
@@ -78,7 +79,8 @@
 //
 // A local gate reads the verifier's result from the dispatcher's own record, never from the forge, where any other
 // check or status (a bot, a preview) could read as green. A park keeps its claim when it goes quiet, since its wait is
-// the factory's until a reset hours away.
+// the factory's until a reset hours away. A claim another dispatcher holds stays too: this one cannot see that one's
+// runs, so a quiet change may be a long run of theirs.
 
 import { above, raisedWhy, type Lane } from "../lane-order.js";
 import type { OpenLine, MergedLine } from "../poll.js";
@@ -324,12 +326,14 @@ const unknownPipeline: Rule = (s) => {
     : "next";
 };
 
-const claimedElsewhere: Rule = (s) => {
-  const line = open(s);
-  return line !== "none" && line.claimed && s.runs.lastAt === ""
+function claimedNow(change: ChangeView): boolean {
+  return change.kind === "merged" || (change.kind === "open" && change.line.claimed);
+}
+
+const claimedElsewhere: Rule = (s) =>
+  s.runs.lastAt === "" && claimedNow(s.change)
     ? { kind: "wait", wait: "claimed-elsewhere", why: "claimed, but not by this dispatcher" }
     : "next";
-};
 
 const noChange: Rule = (s) =>
   s.change.kind === "none" && s.runs.lastWriter.kind === "ended"
@@ -678,6 +682,7 @@ const gate: Rule = (s) => {
 };
 
 const RULES: readonly Rule[] = [
+  claimedElsewhere,
   merged,
   many,
   needsHuman,
@@ -687,7 +692,6 @@ const RULES: readonly Rule[] = [
   stopped,
   asks,
   unknownPipeline,
-  claimedElsewhere,
   noChange,
   blocked,
   parked,
@@ -743,8 +747,10 @@ function once(state: TicketState, action: Action): Action {
     : action;
 }
 
+const KEEPS_CLAIM: ReadonlySet<WaitKind> = new Set(["usage-limit", "claimed-elsewhere"]);
+
 function releasable(action: Action): action is Extract<Action, { kind: "wait" }> {
-  return action.kind === "wait" && action.wait !== "usage-limit";
+  return action.kind === "wait" && !KEEPS_CLAIM.has(action.wait);
 }
 
 function released(state: TicketState, action: Action): Action {

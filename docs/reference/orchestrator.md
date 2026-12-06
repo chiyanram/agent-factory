@@ -280,8 +280,10 @@ acted-on per rule ID, what each run kind spent, and each rescue (a hand-over a p
 (#614).
 
 A ticket's change is the one on `factory/<ticket>` in this repository; a fork's branch of that
-name is ignored, and two changes on it go to a person. Two rules hold over every row: a wait on a claimed change that
-has been quiet (no record, no comment) for `FACTORY_QUIET_MINUTES` releases the claim; and a stop that went to a person
+name is ignored, and two changes on it go to a person. A change claimed by another orchestrator (this one has no record
+of the ticket) is left alone before every other row, quiet or merged: this one cannot see that one's runs, so only
+that orchestrator or a person takes its claim off. Two rules hold over every row: a wait on a claimed change this
+orchestrator ran on that has been quiet (no record, no comment) for `FACTORY_QUIET_MINUTES` releases the claim; and a stop that went to a person
 (`needs-human`, the claim released, one note) is not posted again when the label is removed: to go on, the human
 STARTs again or approves the spec again; the newer of the two records starts every count afresh (#227). A stop whose
 reason no longer holds, such as a rework that changed only its evidence rows (the ready check runs them, #444), goes on

@@ -102,6 +102,14 @@ const open = (over: Partial<OpenChange> = {}): OpenChange => ({
   ...over,
 });
 
+async function heardHere(ticket: string): Promise<void> {
+  const kept = await record({
+    where: { home, project: "ledger", ticket },
+    event: { at: "2026-11-07T09:00:00Z", kind: "begun", by: "ram", via: "terminal" },
+  });
+  expect(kept.kind).toBe("ok");
+}
+
 const notUsed = async (): Promise<{ readonly kind: "failed"; readonly reason: string }> => ({
   kind: "failed",
   reason: "not used in these tests",
@@ -1480,6 +1488,8 @@ describe("tick", () => {
 
   it("a stale approval releases the claim; a merged change is reconciled; a green gate is pinged once", async () => {
     await approved("PROJ-1");
+    await heardHere("PROJ-1");
+    await heardHere("PROJ-9");
     writeFileSync(join(home, "specs", "ledger", "PROJ-1", "spec.md"), SPEC("feature").replace("409", "423"));
     await approved("PROJ-3");
     await record({
@@ -1575,6 +1585,7 @@ describe("tick", () => {
   });
 
   it("a merged change's merge is recorded once, as the git host has it, before the claim comes off (#487)", async () => {
+    await heardHere("PROJ-9");
     const changes = { team, open: [], merged: [{ number: 9, branch: "factory/PROJ-9", fork: false }] };
     const value = { at: "2026-11-07T09:30:00Z", sha: "a".repeat(40), by: "mo" };
     const log: string[] = [];
@@ -1629,6 +1640,7 @@ describe("tick", () => {
   });
 
   it("a merge the git host cannot answer for keeps its claim, so the next pass asks again (#1001)", async () => {
+    await heardHere("PROJ-9");
     const changes = { team, open: [], merged: [{ number: 9, branch: "factory/PROJ-9", fork: false }] };
     const log: string[] = [];
     await tick(setup(changes, log));
@@ -1668,6 +1680,94 @@ describe("tick", () => {
     expect(claimed).toBe(false);
     await pass(notUsed);
     expect(pings).toEqual([]);
+    expect(log.filter((l) => l.startsWith("note"))).toEqual([]);
+    const read = await readRecords(where);
+    const kinds =
+      read.kind === "ok" ? read.value.map((e) => e.kind).filter((k) => k === "merged" || k === "timeline") : read;
+    expect(kinds).toEqual(["merged", "timeline"]);
+  });
+
+  it("a dispatcher leaves a quiet change another dispatcher claimed: no label off, no note (#1002)", async () => {
+    const log: string[] = [];
+    let claimed = true;
+    const said: Note = { body: "looks fine so far", author: { name: "ram" }, at: "2026-11-07T09:00:00Z" };
+    const shared = (): Forge => {
+      const base = forge({ team, open: [], merged: [] }, log);
+      const labels = (): readonly string[] => (claimed ? ["agent::claimed"] : []);
+      return {
+        ...base,
+        changes: async () => ({
+          kind: "ok",
+          value: { team, open: [open({ labels: labels(), comments: [said] })], merged: [] },
+        }),
+        removeLabel: async (input) => {
+          claimed = false;
+          return base.removeLabel(input);
+        },
+      };
+    };
+    const pings: Ping[] = [];
+    const other = tempDir("factory-dispatch-other-");
+    const pass = (now: string): Promise<unknown> =>
+      tick(
+        setup({ team, open: [], merged: [] }, log, {
+          home: other,
+          forge: shared(),
+          notify: pinger(pings),
+          now: () => Date.parse(now),
+        }),
+      );
+    try {
+      await pass("2026-11-07T10:00:00Z");
+      await pass("2026-11-07T11:00:00Z");
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+    expect(claimed).toBe(true);
+    expect(log.filter((l) => l.startsWith("label") || l.startsWith("note"))).toEqual([]);
+    expect(pings).toMatchObject([{ kind: "needs-you", ticket: "PROJ-1", why: "claimed, but not by this dispatcher" }]);
+  });
+
+  it("a dispatcher leaves another's merged change to the one that ran it, which records it and pings nobody (#1002)", async () => {
+    await approved("PROJ-9");
+    const where = { home, project: "ledger", ticket: "PROJ-9" };
+    const ended = { kind: "writer-ended", mode: "cleanup", head: H, outcome: "done", reason: "done" } as const;
+    await record({ where, event: { at: "2026-11-07T09:00:00Z", ...ended, patch: "p", evidence: [], hung: false } });
+    const value = { at: "2026-11-07T09:30:00Z", sha: "a".repeat(40), by: "mo" };
+    const log: string[] = [];
+    const pings: Ping[] = [];
+    const theirs: Ping[] = [];
+    let claimed = true;
+    const shared = (): Forge => {
+      const base = forge({ team, open: [], merged: [] }, log);
+      const merged = (): Changes["merged"] => (claimed ? [{ number: 9, branch: "factory/PROJ-9", fork: false }] : []);
+      return {
+        ...base,
+        landed: async () => ({ kind: "ok", value }),
+        changes: async () => ({ kind: "ok", value: { team, open: [], merged: merged() } }),
+        removeLabel: async (input) => {
+          claimed = false;
+          return base.removeLabel(input);
+        },
+      };
+    };
+    const other = tempDir("factory-dispatch-other-");
+    const pass = (at: string, heard: Ping[]): Promise<unknown> =>
+      tick(setup({ team, open: [], merged: [] }, log, { home: at, forge: shared(), notify: pinger(heard) }));
+    try {
+      await pass(other, theirs);
+      expect(claimed).toBe(true);
+      const there = await readRecords({ home: other, project: "ledger", ticket: "PROJ-9" });
+      expect(there.kind === "ok" ? there.value.filter((e) => e.kind !== "turn") : there).toEqual([]);
+      await pass(home, pings);
+      expect(claimed).toBe(false);
+      await pass(home, pings);
+      await pass(other, theirs);
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+    expect(pings).toEqual([]);
+    expect(theirs).toMatchObject([{ kind: "needs-you", ticket: "PROJ-9", why: "claimed, but not by this dispatcher" }]);
     expect(log.filter((l) => l.startsWith("note"))).toEqual([]);
     const read = await readRecords(where);
     const kinds =
@@ -1994,6 +2094,7 @@ describe("tick", () => {
   it("a broken ticket fails on its own; every other ticket is still decided and acted on", async () => {
     await approved("PROJ-1");
     await approved("PROJ-2");
+    await heardHere("PROJ-2");
     mkdirSync(join(home, "runs", "ledger"), { recursive: true });
     writeFileSync(
       join(home, "runs", "ledger", "PROJ-1.jsonl"),
