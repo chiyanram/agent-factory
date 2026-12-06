@@ -34,7 +34,10 @@ with `testFirst`; the engine reads that property, never the lane's name (#417).
 - **Caps:** per run, per ticket, per project per day, and a share of a subscription window. A ticket at its cap goes to
   needs-human with what it spent. A day at its cap starts no new runs and sends one notice. Nothing is killed mid-run.
 - **Stall:** a run streams its output; a run that prints nothing for 5 minutes is stopped and goes to a human with its
-  last output (`src/core/writer/run.ts`). Time asleep does not count. A setting can only lower this time.
+  last output (`src/core/writer/run.ts`). Time asleep does not count. A setting can only lower this time. While a
+  Bash call runs in the foreground, the agent CLI prints a progress line every 30 s, so the implementer's environment
+  keeps each Bash call in the foreground for up to 15 minutes (`src/core/agent/claude-writer.ts`): a long, quiet build
+  is heard, not stopped.
 - **Backoff:** a failed step waits 10 s, doubling, at most 5 minutes. The next-try time is kept in the run record.
 - **Rounds:** 3 rework rounds, then a human.
 
@@ -44,7 +47,7 @@ Decided, not built yet:
 
 | change | why |
 |---|---|
-| a team may raise the stall time, up to 20 minutes | a long, quiet build (such as Maven) is killed as a stall |
+| a team may raise the stall time, up to 20 minutes | a quiet build (such as Maven) that runs past 15 minutes is moved to the background, and a run waiting on it is killed as a stall |
 | jitter on the retry backoff | many tickets retrying at the same moment |
 | a human may lower a raised lane only through `agent-factory waive`, with the reason on the ticket | today no way is defined |
 | the engine checks that the new test fails on the base and passes on the branch; a revert check; tests are read-only while fixing; a new test passes k times in a row | today these are rules in the role cards only |
