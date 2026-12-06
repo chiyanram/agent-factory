@@ -63,6 +63,7 @@ const SPEC: BoxSpec = {
   env: { CLAUDE_CODE_OAUTH_TOKEN: TOKEN },
   proxy: "",
   network: "",
+  labels: { project: "ledger", ticket: "42" },
 };
 const VERSION: Exit = { code: 0, stdout: `${SRT_VERSION}\n`, stderr: "" };
 const OK: Exit = { code: 0, stdout: "", stderr: "" };

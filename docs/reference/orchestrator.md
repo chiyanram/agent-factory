@@ -424,11 +424,18 @@ meant to be running (its `loop.pid` is there), it is flagged `LATE` when that is
 (`FACTORY_POLL_MINUTES`) ago while any change is claimed: a loop that stopped shows up there, instead of claimed changes
 that just sit. With no loop it says "no orchestrator loop running". When the last loop stopped while a ticket was still
 in flight (a step not set up, a cap, failed passes) it adds when and why, from `$FACTORY_HOME/runs/<project>/loop-end.json`;
-otherwise it names `agent-factory dispatch <project>` while a change is claimed. A red check is a fail: the factory
-never re-runs it, and red CI sends the implementer back as a CI round; only a person re-runs a
-red check, once, or quarantines a CI job in the project file's `quarantine.checks` (owner, added, expiry at most
-`quarantine.maxDays` later, ticket): a quarantined job still runs, is logged each pass and named in the ping, and does
-not block until it expires.
+otherwise it names `agent-factory dispatch <project>` while a change is claimed. A red is sorted before any
+implementer run ([ADR-0030](../adr/0030-sort-a-red-gate.md)), on the git host's failure reason for each failed job and
+the runner's last exit line: `infra` when every failed job failed for the infrastructure (a reason that is not a script
+failure, such as GitLab's `runner_system_failure` or GitHub's `startup_failure`; an exit the project file lists in
+`infraExit`), `code` for a script failure, `unknown` for anything else.
+An infra red runs the gate again once at its head with no implementer run and no CI round spent: the pass records a
+`gate-rerun` line, then asks the git host to retry the failed jobs; a second infra
+red at that head goes to a person with the evidence. A code or unknown red is a fail: it sends the implementer back as
+a CI round. A canceled pipeline starts no run and waits for a person. Only a person re-runs a code red, or quarantines
+a CI job in the project file's `quarantine.checks` (owner, added, expiry at most `quarantine.maxDays` later, ticket): a
+quarantined job still runs, is logged each pass and named in the ping, and does not block until it expires. A merge's
+timeline line counts the infra re-runs apart, as `infraReruns`.
 The order is fixed: implementer done → ready check → git host CI → automated review → human, so a head CI rejects costs no review (ADR-0029); a project whose gate is `local` keeps implementer done → ready check → automated review → local verifier → human ([gap 2](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6681560750)).
 A head waits for its CI at most `FACTORY_CI_WAIT_MINUTES` (default 120) after its ready check passed; past that, it goes to a person.
 Limits: one run per PR, at most `FACTORY_MAX_RUNS` at once, and at most one
@@ -437,6 +444,14 @@ heavy run per machine: an implementer run, a ready check or a local verifier sta
 run, logs `wait: another heavy run (pid N) is running on this machine` and writes no record, and the next pass tries
 again; a review or a design run takes no slot (`src/core/dispatch/heavy.ts`). Every runner also runs under the runner caps
 (`FACTORY_BOX_MEMORY_MIB` and the keys after it in [settings](settings.md)).
+
+What a dead run left: a run that dies with the orchestrator (a crash, an upgrade, a reboot) never stops its runner nor
+removes its folder. Every vm runner carries the labels `agent-factory.project`, `agent-factory.ticket` and
+`agent-factory.run`, the last the lock token of the process that started it. When the loop starts, once it holds
+`loop.pid` and before its first pass, it removes every labelled runner whose run is not alive, with its volumes, and,
+while it holds the heavy-run slot, every `$FACTORY_HOME/box-runs/box-XXXXXX` folder; it logs each thing it removed,
+or why it removed none. A container with no run label, a runner whose run is alive and an implementer's `writer-XXXXXX`
+folder are left (`src/core/dispatch/sweep.ts`, [Check the runner](../how-to/check-the-runner.md#see-what-a-dead-run-left)).
 
 ## The table
 
@@ -450,9 +465,11 @@ runs none of these steps (its settings deny `dispatch`, `review` and `setup`).
 | a test-first run (a lane with `test_first`, bug by default) ended with a pushed `test:` commit and `asks=0` | the orchestrator loop starts the fix run |
 | the implementer's report is `done` and the host pushed and posted it | the ready check runs its evidence rows at the head on a runner; with a git host CI gate, the pass then waits for CI at the head, and runs `agent-factory review <project> <pr>` only once it is green |
 | the ready check passed, the gate is the git host's CI, and CI at the head is running, pending or not started | wait on CI; the claim is kept, however long the wait; after `FACTORY_CI_WAIT_MINUTES` (default 120) since the ready check passed, label `needs-human` and ping |
-| an open Act on thread, or the gate is red, with `needs_human=no` | the orchestrator loop starts a rework run; after 3 posted review rounds (a reused verdict is no round), label `needs-human`; a red job is never re-run by the factory, and a red head gets no review |
+| an open Act on thread, or the gate is red from the code or for no known reason, with `needs_human=no` | the orchestrator loop starts a rework run; after 3 posted review rounds (a reused verdict is no round), label `needs-human`; after 2 CI rounds, label `needs-human`; a red head gets no review |
+| the gate is red from the infrastructure (every failed job: a host reason that is not a script failure, or an exit listed in `infraExit`) | the pass records a `gate-rerun` and asks the git host to retry the failed jobs, once per head, with no implementer run and no CI round; a second infra red at that head: label `needs-human` with the evidence |
+| the pipeline at the head was canceled | wait: a person runs CI again or pushes; no run starts |
 | the evidence fails at the head | the orchestrator loop starts a rework run; after 3 failures, label `needs-human` |
-| the project's gate is `local` and the verifier has not run at this head | the local verifier runs `verify` on a runner and posts `agent-factory/verify` at the head; it failing sends the implementer back, as red CI does |
+| the project's gate is `local` and the verifier has not run at this head | the local verifier runs `verify` on a runner and posts `agent-factory/verify` at the head; it failing sends the implementer back, as a code red does; a verifier run the memory cap killed runs again in code |
 | the gate is green and no Act on is open | assign a maintainer, `status "ready"`, ping the human; **never merge**: only a human merges, and zero findings is not a pass ([Q5b](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6681168344)) |
 | the PR is merged | reconcile the claim; a retro runs only when a person starts it (#488) |
 | the project is at its day cap or its window share | the pass starts no run and sends one notice; the ticket keeps its records and goes on when the cap allows |

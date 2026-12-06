@@ -513,9 +513,14 @@ describe("failedJobs (#171)", () => {
       value: [
         {
           name: "test",
+          reason: "failure",
           log: { kind: "tail", text: "2026-11-08T05:21:14Z ##[error]Process completed with exit code 2." },
         },
-        { name: "sonar", log: { kind: "none", why: "not a GitHub Actions job: its log is on its own site" } },
+        {
+          name: "sonar",
+          reason: "failure",
+          log: { kind: "none", why: "not a GitHub Actions job: its log is on its own site" },
+        },
         {
           name: "agent-factory/verify",
           log: { kind: "none", why: "a commit status, with no log: make verify failed" },
@@ -534,6 +539,46 @@ describe("failedJobs (#171)", () => {
     expect(await github(f.client, project).failedJobs({ number: 4, head: H })).toMatchObject({
       kind: "failed",
       reason: expect.stringContaining("HTTP 404"),
+    });
+  });
+});
+
+describe("a red gate's re-run (#873)", () => {
+  const H = "aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111";
+  const run = (id: number, name: string, conclusion: string, slug = "github-actions") => ({
+    id,
+    name,
+    conclusion,
+    app: { slug },
+  });
+  const repo = `repos/${project.owner}/${project.name}`;
+
+  it("retryJobs re-runs each red GitHub Actions job at the head", async () => {
+    const f = fake("github", [
+      ok({ check_runs: [run(11, "test", "startup_failure"), run(12, "lint", "success"), run(13, "e2e", "failure")] }),
+      { status: 201, body: {} },
+      { status: 201, body: {} },
+    ]);
+    expect(await github(f.client, project).retryJobs({ number: 4, head: H })).toEqual({ kind: "ok" });
+    expect(f.calls.slice(1).map((c) => [c.args[2], c.args[4]])).toEqual([
+      [`${repo}/actions/jobs/11/rerun`, "POST"],
+      [`${repo}/actions/jobs/13/rerun`, "POST"],
+    ]);
+  });
+
+  it("retryJobs re-runs nothing when a red check is not a GitHub Actions job, or none is red", async () => {
+    const other = fake("github", [
+      ok({ check_runs: [run(11, "test", "failure"), run(13, "sonar", "failure", "sonar")] }),
+    ]);
+    expect(await github(other.client, project).retryJobs({ number: 4, head: H })).toEqual({
+      kind: "failed",
+      reason: "github: sonar is not a GitHub Actions job, so the factory cannot run it again",
+    });
+    expect(other.calls).toHaveLength(1);
+    const none = fake("github", [ok({ check_runs: [run(12, "lint", "success")] })]);
+    expect(await github(none.client, project).retryJobs({ number: 4, head: H })).toEqual({
+      kind: "failed",
+      reason: `github: no red check at ${H.slice(0, 8)} to run again`,
     });
   });
 });

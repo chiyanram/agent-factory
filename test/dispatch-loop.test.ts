@@ -109,6 +109,7 @@ function forge(now: () => Changes | "down"): Forge {
       return c === "down" ? { kind: "failed", reason: "the git host is down" } : { kind: "ok", value: c };
     },
     failedJobs: notUsed,
+    retryJobs: notUsed,
     addLabel: async () => ({ kind: "ok" }),
     removeLabel: async () => ({ kind: "ok" }),
     note: async () => ({ kind: "ok" }),
@@ -136,7 +137,7 @@ function writer(outcome: "done" | "asked", runs: string[]): Steps {
 }
 
 type Loop = { readonly slept: number[]; readonly lines: string[] };
-type Made = Loop & { readonly run: () => ReturnType<typeof orchestratorLoop> };
+type Made = Loop & { readonly run: () => ReturnType<typeof orchestratorLoop>; readonly order: string[] };
 type OnSleep = () => void | Promise<void>;
 
 function tickSetup(gitHost: Forge, steps: Steps, lines: string[], over: Partial<TickSetup>): TickSetup {
@@ -172,6 +173,7 @@ function looping(
 ): Made {
   const slept: number[] = [];
   const lines: string[] = [];
+  const order: string[] = [];
   const setup = setupOf(lines);
   const timer = async (ms: number): Promise<void> => {
     slept.push(ms);
@@ -183,12 +185,18 @@ function looping(
       project: "ledger",
       pollMinutes: 7,
       service,
-      setup: async () => ({ kind: "ok", value: setup() }),
+      setup: async () => {
+        order.push(existsSync(loopFile(home, "ledger")) ? "pass, loop file held" : "pass");
+        return { kind: "ok", value: setup() };
+      },
+      sweep: async () => {
+        order.push(existsSync(loopFile(home, "ledger")) ? "sweep, loop file held" : "sweep");
+      },
       sleep: rests(timer),
       log: (l) => lines.push(l),
       now: () => Date.parse("2026-11-07T10:00:00Z"),
     });
-  return { slept, lines, run };
+  return { slept, lines, order, run };
 }
 
 function loopWith(
@@ -281,6 +289,25 @@ describe("the orchestrator loop (#305)", () => {
     const waiting = loopWith(() => ({ team, open: [open()], merged: [] }));
     expect(await waiting.run()).toMatchObject({ kind: "ok", value: { passes: 1 } });
     expect(waiting.slept).toEqual([]);
+  });
+
+  it("removes what a dead run left once, at its start, under the loop lock and before its first pass", async () => {
+    const loop = loopWith(() => ({ team, open: [open()], merged: [] }));
+    await loop.run();
+    expect(loop.order).toEqual(["sweep, loop file held", "pass, loop file held"]);
+    const failing = loopWith(() => "down");
+    await failing.run();
+    expect(failing.order).toEqual(["sweep, loop file held", ...Array(MAX_FAILED_PASSES).fill("pass, loop file held")]);
+  });
+
+  it("sweeps nothing when another loop holds the project", async () => {
+    const held = await lock({ home, project: "ledger", guard: LOOP_GUARD });
+    const loop = loopWith(() => ({ team, open: [], merged: [] }));
+    expect((await loop.run()).kind).toBe("failed");
+    expect(loop.order).toEqual([]);
+    if (held.kind === "held") {
+      await held.release();
+    }
   });
 
   it("refuses a second loop for the project while one runs; takes over the file of a loop that died", async () => {

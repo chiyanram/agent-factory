@@ -52,14 +52,16 @@
 //   ready check failed at this head, and what it ran is not     ready check again: the writer's rework changed
 //   what it would run now: other evidence rows, or other        its rows, not its code, or the project file changed
 //   allowed programs                                           the programs; each run counts towards the 3 failures
-//   git-host CI gate, ready check passed, CI not green yet     wait for CI; red → writer again (2 CI rounds), with
-//                                                              no review spent; still running past the CI-wait cap
-//                                                              → needs-human
+//   git-host CI gate, ready check passed, CI not green yet     wait for CI; red → sorted (red-gate.ts), with no
+//                                                              review spent; still running past the CI-wait cap
+//                                                              → needs-human; canceled → wait for a person
 //   ready check passed (and CI green), no review at this head  reviewer            3 posted rounds → needs-human
 //   Act on findings                                            writer again        3 posted rounds → needs-human
-//   CI red                                                     writer again        2 CI rounds → needs-human
+//   CI red from the infrastructure (red-gate.ts)               run the gate again, no writer; again → needs-human
+//   CI red, code or unknown                                    writer again        2 CI rounds → needs-human
 //   local gate, no verifier run at this head                   local verifier (it also posts a commit status)
-//   local gate, the verifier failed, or a forge check is red   writer again        2 CI rounds → needs-human
+//   local gate, the verifier failed                            writer again        2 CI rounds → needs-human
+//   local gate, a forge check is red                           sorted the same way as CI red
 //   local gate, the verifier passed                            ping the human once
 //   CI running, none yet, or a manual job                      wait
 //   gate green                                                 ping the human once; never merge
@@ -97,7 +99,10 @@ import type { DesignView } from "./design.js";
 import type { DesignStep } from "./records.js";
 import type { Answer } from "../answers.js";
 import type { Evidence } from "../report.js";
-import { ciWait, RED } from "./ci-wait.js";
+import { ciWait } from "./ci-wait.js";
+import { gateRed, MAX_CI_ROUNDS, UNSORTED, type RedSort } from "./red-gate.js";
+
+export { MAX_CI_ROUNDS };
 
 export type ApprovalView =
   | { readonly kind: "approved"; readonly at: string; readonly lane: Lane; readonly testFirst: boolean }
@@ -135,6 +140,7 @@ export type TicketState = {
   readonly design: DesignView;
   readonly blockers?: BlockersView;
   readonly programs?: readonly string[];
+  readonly red?: RedSort;
 };
 
 export const WAIT_KINDS = [
@@ -144,6 +150,7 @@ export const WAIT_KINDS = [
   "usage-limit",
   "manual-ci",
   "ci-skipped",
+  "ci-canceled",
   "merge",
   "question",
   "claimed-elsewhere",
@@ -178,11 +185,11 @@ export type Action =
   | { readonly kind: "needs-human"; readonly why: string; readonly run?: RunFolder }
   | { readonly kind: "release"; readonly wait: WaitKind; readonly why: string }
   | { readonly kind: "ping"; readonly head: string }
+  | { readonly kind: "rerun"; readonly head: string; readonly why: string }
   | { readonly kind: "reconcile" };
 
 export const MAX_READY_FAILURES = 3;
 export const MAX_REVIEW_ROUNDS = 3;
-export const MAX_CI_ROUNDS = 2;
 export const MAX_CONFLICT_RUNS = 1;
 
 type Rule = (s: TicketState) => Action | "next";
@@ -626,13 +633,8 @@ const review: Rule = (s) => {
 };
 
 function red(s: TicketState, failed: "forge" | "verifier"): Action {
-  const head = writerHead(s);
-  if (s.runs.ciRounds >= MAX_CI_ROUNDS) {
-    return { kind: "needs-human", why: `CI is still red after ${s.runs.ciRounds} CI rounds` };
-  }
-  return failed === "forge"
-    ? { kind: "writer", task: { kind: "ci-red", head }, why: "CI is red at this head" }
-    : { kind: "writer", task: { kind: "verify-failed", head }, why: "the local verifier failed at this head" };
+  const sort = failed === "forge" ? (s.red ?? UNSORTED) : UNSORTED;
+  return gateRed({ failed, head: writerHead(s), sort, rerun: s.runs.gateRerun, ciRounds: s.runs.ciRounds });
 }
 
 function green(s: TicketState): Action {
@@ -655,15 +657,12 @@ const localGate: Rule = (s) => {
   if (passed === "none") {
     return { kind: "verify", head: writerHead(s) };
   }
-  if (!passed) {
-    return red(s, "verifier");
-  }
-  return forgeRed(s) ? red(s, "forge") : green(s);
+  return passed ? forgeChecked(s) : red(s, "verifier");
 };
 
-function forgeRed(s: TicketState): boolean {
-  const line = open(s);
-  return line !== "none" && RED.has(line.pipeline.kind);
+function forgeChecked(s: TicketState): Action {
+  const pipeline = pipelineOf(s);
+  return pipeline === "failed" || pipeline === "canceled" ? notGreen(s, pipeline) : green(s);
 }
 
 function pipelineOf(s: TicketState): string {
@@ -679,7 +678,7 @@ function readyAt(s: TicketState): number {
 function notGreen(s: TicketState, pipeline: string): Action {
   const head = writerHead(s);
   const cap = s.ciWaitMinutes;
-  return RED.has(pipeline) ? red(s, "forge") : ciWait({ pipeline, head, readyAt: readyAt(s), now: s.now, cap });
+  return pipeline === "failed" ? red(s, "forge") : ciWait({ pipeline, head, readyAt: readyAt(s), now: s.now, cap });
 }
 
 const ciFirst: Rule = (s) => {
@@ -791,7 +790,7 @@ export function inFlight(state: TicketState): boolean {
   return RUNS.has(action.kind) || TELLS.has(action.kind) || (HELD_KINDS.has(action.kind) && carried(first(state)));
 }
 
-const TELLS: ReadonlySet<Action["kind"]> = new Set(["ping", "design-note", "held", "blockers-unread"]);
+const TELLS: ReadonlySet<Action["kind"]> = new Set(["ping", "design-note", "held", "blockers-unread", "rerun"]);
 
 const HELD_KINDS: ReadonlySet<Action["kind"]> = new Set(["wait", "release"]);
 

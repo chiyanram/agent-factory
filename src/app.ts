@@ -187,6 +187,7 @@ function egressCli(argv: readonly string[], io: Io): Promise<number> {
         return home.kind === "home"
           ? go({
               docker: hostDocker(resolved.env, resolved.system.run),
+              home: home.path,
               plan: () => hostBoxPlan(resolved, home.path, project),
             })
           : Promise.resolve(1);

@@ -38,6 +38,7 @@ const WAIT_STEPS: { readonly [K in WaitKind]: NextStep } = {
   "usage-limit": { who: "factory", does: "runs the step again once the provider's usage limit resets" },
   "manual-ci": { who: "person", does: "runs the manual CI job on the git host" },
   "ci-skipped": { who: "person", does: "starts CI at this head on the git host, or pushes a commit" },
+  "ci-canceled": { who: "person", does: "runs CI again at this head on the git host, or pushes a commit" },
   merge: MERGE,
   question: { who: "person", does: "answers the OPEN round on the change: a choice per question" },
   "claimed-elsewhere": {
@@ -98,6 +99,7 @@ const STEP_OF: { readonly [K in Action["kind"]]: (action: Extract<Action, { kind
   verify: RUN_STEP,
   design: RUN_STEP,
   ping: RUN_STEP,
+  rerun: () => ({ who: "factory", does: "runs the gate again once at this head, with no implementer run" }),
   "design-note": RUN_STEP,
   held: RUN_STEP,
   "blockers-unread": RUN_STEP,

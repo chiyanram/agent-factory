@@ -12,6 +12,9 @@
 //   --tmpfs HOME size=                 HOME is in memory and counts against the cap, so it has a size of its own
 //   GRADLE_USER_HOME /cache/gradle     Gradle's cache goes on a volume on disk, not in HOME's memory; docker rm
 //                                      --volumes removes it with the box
+//   --label agent-factory.project      the project and the ticket the box runs for, and its run id: the lock token
+//   --label agent-factory.ticket       (lock.ts) of the process that started it, alive only while that process is
+//   --label agent-factory.run          (orphans.ts reads them back with docker ps)
 //
 // A `timeout` exit counts as a timeout only when the time really ran out, so a command that exits 124 on its own is
 // still read as its exit. A command that did not exit 0 is read as oomKilled when docker says the box's cgroup saw an
@@ -19,8 +22,9 @@
 
 import { join } from "node:path";
 import type { Exit } from "../forge/api.js";
+import { plainName } from "../spec.js";
 import type { BoxCaps } from "./limits.js";
-import type { BoxSpec, Command, PinnedImage, Probe, Ran } from "./types.js";
+import type { BoxLabels, BoxSpec, Command, PinnedImage, Probe, Ran } from "./types.js";
 
 export const RUNTIME = "sysbox-runc";
 export const WORKDIR = "/work";
@@ -85,6 +89,12 @@ const SPEC_RULES: readonly ((spec: BoxSpec) => Check)[] = [
     ),
   (s) => (/^http:\/\/[^\s,]+$/.test(s.proxy) ? OK : refuse(`proxy ${JSON.stringify(s.proxy)} is not an http:// URL`)),
   (s) => (NETWORK.test(s.network) ? OK : refuse(`network ${JSON.stringify(s.network)} is not a docker network name`)),
+  (s) =>
+    firstRefusal(
+      (["project", "ticket"] as const).map((k) =>
+        plainName(s.labels[k]) ? OK : refuse(`${k} label ${JSON.stringify(s.labels[k])} is not a plain value`),
+      ),
+    ),
 ];
 
 export function checkSpec(spec: BoxSpec): CheckedSpec {
@@ -144,10 +154,23 @@ export function capArgs(caps: BoxCaps): readonly string[] {
   ];
 }
 
+export const LABEL = {
+  project: "agent-factory.project",
+  ticket: "agent-factory.ticket",
+  run: "agent-factory.run",
+} as const;
+
+export function labelArgs(labels: BoxLabels, run: string): readonly string[] {
+  return [`${LABEL.project}=${labels.project}`, `${LABEL.ticket}=${labels.ticket}`, `${LABEL.run}=${run}`].flatMap(
+    (l) => ["--label", l],
+  );
+}
+
 export function runArgs(input: {
   readonly name: string;
   readonly spec: PinnedSpec;
   readonly caps: BoxCaps;
+  readonly run: string;
 }): readonly string[] {
   const { name, spec, caps } = input;
   const mounts = [
@@ -162,6 +185,7 @@ export function runArgs(input: {
     "--runtime",
     RUNTIME,
     "--init",
+    ...labelArgs(spec.labels, input.run),
     "--network",
     spec.network,
     ...mounts.flatMap((m) => ["--mount", m]),
@@ -241,3 +265,31 @@ export function readOom(exit: Exit): boolean {
 export function readRemoved(exit: Exit): Check {
   return exit.code === 0 || /no such container/i.test(exit.stderr) ? OK : refuse(`docker rm: ${exit.stderr.trim()}`);
 }
+
+export const LISTED_ARGS: readonly string[] = [
+  "ps",
+  "--all",
+  "--no-trunc",
+  "--filter",
+  `label=${LABEL.run}`,
+  "--format",
+  [`{{.Names}}`, ...[LABEL.run, LABEL.project, LABEL.ticket].map((l) => `{{.Label "${l}"}}`)].join("\t"),
+];
+
+export type Listed = { readonly name: string; readonly run: string; readonly labels: BoxLabels };
+
+const field = (fields: readonly string[], at: number): string => fields[at] ?? "";
+
+function listedOf(line: string): readonly Listed[] {
+  const fields = line.split("\t");
+  const [name, run] = [field(fields, 0), field(fields, 1)];
+  return name === "" || run === ""
+    ? []
+    : [{ name, run, labels: { project: field(fields, 2), ticket: field(fields, 3) } }];
+}
+
+export function readListed(stdout: string): readonly Listed[] {
+  return stdout.split("\n").flatMap(listedOf);
+}
+
+export const removeArgs = (name: string): readonly string[] => ["rm", "--force", "--volumes", name];

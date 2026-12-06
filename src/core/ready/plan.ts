@@ -42,7 +42,7 @@ import {
 import type { Result } from "../forge/api.js";
 import { readProjectFile, type ProjectFile } from "../project.js";
 import { settingName, settingOf } from "../settings/machine.js";
-import type { BoxSetup, Egress as RunEgress } from "./boxrun.js";
+import { BOX_RUNS, type BoxSetup, type Egress as RunEgress } from "./boxrun.js";
 import type { BoxPlan } from "./steps.js";
 
 export type Plan = { readonly gate: Gate; readonly plan: BoxPlan };
@@ -174,12 +174,13 @@ async function readied(input: PlanInput, project: ProjectFile): Promise<Result<B
   return {
     kind: "ok",
     value: {
+      project: input.project,
       box: where.value.box,
       image: where.value.image,
       egress: where.value.egress,
       repo: repo.value,
       env: input.env,
-      runsDir: join(input.home, "box-runs"),
+      runsDir: join(input.home, BOX_RUNS),
     },
   };
 }

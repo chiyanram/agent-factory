@@ -370,3 +370,33 @@ describe("the closed reason on every line that ends a run", () => {
     expect(verifyRun.after.failedRuns).toEqual({ kind: "failed", phase: "verify", head, at: [at], why: "unknown" });
   });
 });
+
+describe("a gate re-run in the records (#873)", () => {
+  const where = () => ({ home, project: "ledger", ticket: "PROJ-1" });
+  const at = "2026-11-23T09:00:00Z";
+  const head = "a".repeat(40);
+  const since = "1970-01-01T00:00:00Z";
+  const rerun = { at, kind: "gate-rerun", head, why: "runner lost" } as const;
+
+  it("reads back a gate-rerun line", async () => {
+    expect(await record({ where: where(), event: rerun })).toEqual({ kind: "ok" });
+    expect(await readRecords(where())).toEqual({ kind: "ok", value: [rerun] });
+  });
+
+  it("refuses a gate-rerun with no head", async () => {
+    mkdirSync(join(home, "runs", "ledger"), { recursive: true });
+    writeFileSync(
+      join(home, "runs", "ledger", "PROJ-1.jsonl"),
+      `${JSON.stringify({ at, kind: "gate-rerun", why: "x" })}\n`,
+    );
+    expect(await readRecords(where())).toMatchObject({ kind: "failed" });
+  });
+
+  it("the summary keeps the head of the last re-run, and a re-run is no CI round", () => {
+    const after = summarize({ events: [rerun], since });
+    expect(after.gateRerun).toBe(head);
+    expect(after.ciRounds).toBe(0);
+    expect(EMPTY.gateRerun).toBe("");
+    expect(isActivity(rerun)).toBe(true);
+  });
+});

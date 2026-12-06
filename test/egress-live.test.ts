@@ -7,6 +7,7 @@ import { checkEgress } from "../src/core/egress/live.js";
 import type { BoxSetup } from "../src/core/ready/boxrun.js";
 import type { PlanRead } from "../src/core/ready/plan.js";
 import { egressCommand, parseEgressArgs, type EgressDeps } from "../src/egress-cli.js";
+import { lock } from "../src/core/dispatch/pass-lock.js";
 import { fakeBox } from "./fake-box.js";
 import { tempDir } from "./temp.js";
 
@@ -53,6 +54,7 @@ describe("checkEgress", () => {
       repo: dir,
       env: {},
       runsDir: join(dir, "runs"),
+      project: "ledger",
     };
     const calls: Call[] = [];
     const rows = await checkEgress({
@@ -70,7 +72,11 @@ describe("checkEgress", () => {
     expect(egressStarts).toBe(1);
     const start = fake.calls.find((c) => c.op === "start");
     expect(start).toMatchObject({
-      spec: { network: "factory-int-ledger", proxy: "http://factory-egress-ledger:3128" },
+      spec: {
+        network: "factory-int-ledger",
+        proxy: "http://factory-egress-ledger:3128",
+        labels: { project: "ledger", ticket: "none" },
+      },
     });
     expect(calls.map((c) => c.args.at(-1))).toEqual(["factory-int-ledger"]);
     expect(fake.calls.at(-1)?.op).toBe("stop");
@@ -87,6 +93,7 @@ describe("checkEgress", () => {
         repo: dir,
         env: {},
         runsDir: join(dir, "runs"),
+        project: "ledger",
       },
       gitHosts: [],
       allowlist: ["api.anthropic.com"],
@@ -121,27 +128,65 @@ describe("parseEgressArgs", () => {
 });
 
 describe("egressCommand", () => {
-  const deps = (plan: PlanRead) => {
+  let home = "";
+  beforeEach(() => {
+    home = tempDir("egress-cli-");
+  });
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  const deps = (plan: PlanRead | (() => Promise<PlanRead>)) => {
     const err: string[] = [];
+    let plans = 0;
     return {
       err,
+      plans: () => plans,
       deps: {
         out: () => undefined,
         err: (t: string) => err.push(t),
         resolved: (_p: string, go: Parameters<EgressDeps["resolved"]>[1]) =>
           go({
             docker: { run: async () => ({ code: 0, stdout: "", stderr: "" }), bin: "docker", env: {} },
-            plan: async () => plan,
+            home,
+            plan: async () => {
+              plans += 1;
+              return typeof plan === "function" ? plan() : plan;
+            },
           }),
       },
     };
   };
+  const NO_RUNNER: PlanRead = {
+    kind: "ok",
+    value: { gate: "local", plan: { kind: "unavailable", reason: "FACTORY_BOX is not set" } },
+  };
+
+  it("takes the project's lock, so it starts no proxy while a pass may have a box running", async () => {
+    const pass = await lock({ home, project: "ledger" });
+    expect(pass.kind).toBe("held");
+    const held = deps(NO_RUNNER);
+    expect(await egressCommand(["check", "ledger"], held.deps)).toBe(1);
+    expect(held.plans()).toBe(0);
+    expect(held.err.at(-1)).toMatch(/^agent-factory egress: another pass .*running for ledger/);
+    if (pass.kind === "held") await pass.release();
+  });
+
+  it("holds the project's lock while it checks, so no pass starts a box under it, and lets it go after", async () => {
+    let during = "";
+    const check = deps(async () => {
+      during = (await lock({ home, project: "ledger" })).kind;
+      return NO_RUNNER;
+    });
+    expect(await egressCommand(["check", "ledger"], check.deps)).toBe(1);
+    expect(during).toBe("busy");
+    const after = await lock({ home, project: "ledger" });
+    expect(after.kind).toBe("held");
+    if (after.kind === "held") await after.release();
+  });
 
   it("prints the usage on bad words, and the missing piece when no runner can start", async () => {
-    const none = deps({
-      kind: "ok",
-      value: { gate: "local", plan: { kind: "unavailable", reason: "FACTORY_BOX is not set" } },
-    });
+    const none = deps(NO_RUNNER);
     expect(await egressCommand(["check"], none.deps)).toBe(64);
     expect(await egressCommand(["check", "ledger"], none.deps)).toBe(1);
     expect(none.err.at(-1)).toBe("agent-factory egress: no runner for ledger: FACTORY_BOX is not set\n");

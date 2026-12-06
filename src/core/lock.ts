@@ -17,6 +17,7 @@
 // a living holder runs two passes at once.
 //
 // tokenOf and holder are also how a file that is no lock names its writer: a reviewer's run file (review/live.ts).
+// tokenHolder judges a token kept anywhere else the same way: a vm runner's run label (box/orphans.ts).
 
 import { randomUUID } from "node:crypto";
 import { link, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -96,10 +97,15 @@ async function living(ids: Ids, token: Token): Promise<Holder> {
   return alive(token.pid) && (await sameProcess(ids, token)) ? { kind: "alive", pid: token.pid } : { kind: "dead" };
 }
 
+export async function tokenHolder(text: string, ids: Ids = PROC): Promise<Holder> {
+  const token = tokenIn(text);
+  return Number.isSafeInteger(token.pid) && token.pid > 0 ? living(ids, token) : { kind: "unknown" };
+}
+
 export async function holder(path: string, now: number, ids: Ids = PROC): Promise<Holder> {
-  const token = tokenIn(await textOf(path));
-  if (Number.isSafeInteger(token.pid) && token.pid > 0) {
-    return living(ids, token);
+  const found = await tokenHolder(await textOf(path), ids);
+  if (found.kind !== "unknown") {
+    return found;
   }
   const age = await stat(path).then(
     (st) => now - st.mtimeMs,

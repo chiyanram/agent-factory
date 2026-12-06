@@ -1,12 +1,13 @@
 // dispatch-cli — `agent-factory dispatch <project>`: the orchestrator loop, or one pass with --once, and the setup of
 // each pass on this host: the settings, the notifier, the spec store and the steps a pass runs (the box plan, the
-// plugins, the engine's process and quarantine, and the writer, ready, review, verify and design steps). board,
+// plugins, the engine's process, quarantine and infraExit, and the writer, ready, review, verify and design steps). board,
 // handoff and waiting read a dry pass from the same setup. egress reads the same box plan, because its live checks run
 // in the box a pass starts.
 //
-// A human's command starts dispatch, never cron or launchd; a dry run is one pass, because it acts on nothing. It
-// refuses to start while the coordinator's wall is missing or loose, and, when coordinator.user names the coordinator's
-// OS user, while that user can write the approvals (approval-reach.ts).
+// A human's command starts dispatch, never cron or launchd; a dry run is one pass, because it acts on nothing. The
+// loop, and only the loop, removes what a dead run left when it starts (core/dispatch/sweep.ts). It refuses to start
+// while the coordinator's wall is missing or loose, and, when coordinator.user names the coordinator's OS user, while
+// that user can write the approvals (approval-reach.ts).
 
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -31,6 +32,7 @@ import { hashesOf, runPlugins, type PluginHash } from "./core/process/use.js";
 import { ENGINE_PROCESS, type Process } from "./core/process/read.js";
 import type { LaneProps } from "./core/lane.js";
 import { readQuarantine, type Quarantined } from "./core/process/quarantine.js";
+import { readInfraExit } from "./core/process/infra-exit.js";
 import { readyPrograms, readyStep, verifyStep, type BoxPlan } from "./core/ready/steps.js";
 import { designSteps } from "./core/design/step.js";
 import { designSetup } from "./core/design/settings.js";
@@ -45,6 +47,7 @@ import { runHoursEnd } from "./core/dispatch/schedule.js";
 import { tick, type TickSetup } from "./core/dispatch/tick.js";
 import { orchestratorLoop } from "./core/dispatch/orchestrator-loop.js";
 import { sleeper } from "./core/dispatch/wake.js";
+import { orphanRunners, sweepAtStart } from "./core/dispatch/sweep.js";
 import { DEFAULT_POLL_MINUTES } from "./core/dispatch/last-poll.js";
 import { capsOf, type Caps } from "./core/dispatch/caps.js";
 import { dryNotify, NO_NOTIFY, notifyPluginOf, pluginNotify, webhookSecrets, type Notify } from "./core/notify.js";
@@ -61,6 +64,7 @@ type Planned = {
   readonly plugins: readonly PluginHash[];
   readonly lanes: readonly LaneProps[];
   readonly quarantine: readonly Quarantined[];
+  readonly infraExit: readonly number[];
 };
 
 export type Project = { readonly forge: Forge; readonly identity: Identity };
@@ -109,11 +113,15 @@ export async function hostBoxPlan(io: Io, home: string, project: string): Promis
 async function processAndQuarantine(
   home: string,
   project: string,
-): Promise<Result<Process & { readonly quarantine: readonly Quarantined[] }>> {
+): Promise<Result<Process & { readonly quarantine: readonly Quarantined[]; readonly infraExit: readonly number[] }>> {
   const quarantine = await readQuarantine({ home, project, now: Date.now() });
-  return quarantine.kind === "ok"
-    ? { kind: "ok", value: { ...ENGINE_PROCESS, quarantine: quarantine.value } }
-    : quarantine;
+  const infraExit = await readInfraExit({ home, project });
+  if (quarantine.kind === "failed") {
+    return quarantine;
+  }
+  return infraExit.kind === "ok"
+    ? { kind: "ok", value: { ...ENGINE_PROCESS, quarantine: quarantine.value, infraExit: infraExit.value } }
+    : infraExit;
 }
 
 export async function stepsFor(io: Io, opened: Project, home: string, project: string): Promise<Result<Planned>> {
@@ -168,6 +176,7 @@ export async function stepsFor(io: Io, opened: Project, home: string, project: s
       plugins: hashesOf(used.value.plugins),
       lanes: own.value.lanes,
       quarantine: own.value.quarantine,
+      infraExit: own.value.infraExit,
       ...programsOf(plan),
     },
   };
@@ -378,6 +387,12 @@ async function dispatchResolved(project: string, how: How, io: Io): Promise<numb
 
 const timer = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
+function sweepOf(io: Io, home: string): () => Promise<void> {
+  const log = (line: string): void => io.out(`${line}\n`);
+  const boxes = orphanRunners({ env: io.env, docker: hostDocker(io.env, io.system.run), log });
+  return () => sweepAtStart({ home, boxes, log });
+}
+
 async function loopPasses(project: string, service: boolean, io: Io, settings: PassSettings): Promise<number> {
   const where = { home: settings.home, project };
   const ended = await orchestratorLoop({
@@ -385,6 +400,7 @@ async function loopPasses(project: string, service: boolean, io: Io, settings: P
     pollMinutes: settings.poll,
     service,
     setup: () => checkedSetup(io.env, () => setupNow(project, false, io, settings)),
+    sweep: sweepOf(io, settings.home),
     sleep: sleeper({ ...where, service, timer }),
     log: (line) => io.out(`${line}\n`),
     now: Date.now,

@@ -61,6 +61,11 @@ const PARSE: Readonly<Record<Kind, Parse>> = {
     const why = str(raw, "why");
     return why === BAD ? BAD : { at, kind: "blocked", why };
   },
+  "gate-rerun": (raw, at) => {
+    const head = str(raw, "head");
+    const why = str(raw, "why");
+    return head === BAD || why === BAD ? BAD : { at, kind: "gate-rerun", head, why };
+  },
   held: (raw, at) => {
     const why = str(raw, "why");
     return why === BAD ? BAD : { at, kind: "held", why };

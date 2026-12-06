@@ -1,18 +1,17 @@
 // ci-wait — what a head that is not green at the git host's CI waits on, and whether that wait is past its cap. The
-// clock starts when the head's ready check passed (NaN when it has not: no wait counted). A manual job or a skipped run
-// waits on a person, so it has no cap.
+// clock starts when the head's ready check passed (NaN when it has not: no wait counted). A manual job, a skipped run
+// or a canceled one waits on a person, so it has no cap; a canceled run starts no run (ADR-0030).
 
 import type { Action, Waiting } from "./table.js";
 
 export const DEFAULT_CI_WAIT_MINUTES = 120;
-
-export const RED: ReadonlySet<string> = new Set(["failed", "canceled"]);
 
 const WAITS: Readonly<Record<string, Waiting>> = {
   running: { wait: "ci", why: "CI is running at this head" },
   none: { wait: "ci", why: "no CI result at this head yet" },
   manual: { wait: "manual-ci", why: "a manual CI job waits for a person" },
   skipped: { wait: "ci-skipped", why: "CI skipped this head" },
+  canceled: { wait: "ci-canceled", why: "CI was canceled at this head" },
 };
 
 function minutesSince(since: number, now: number): number {

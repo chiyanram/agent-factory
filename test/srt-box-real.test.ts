@@ -89,7 +89,15 @@ function toolchainProgram(found: Toolchains): Tool | "none" {
 const tool = toolchainProgram(toolchains);
 
 async function inSrt(argv: readonly [string, ...string[]]): Promise<Ran> {
-  const started = await box.start({ image: NO_IMAGE, worktree: CLONE, readOnly: [], env: {}, proxy: "", network: "" });
+  const started = await box.start({
+    image: NO_IMAGE,
+    worktree: CLONE,
+    readOnly: [],
+    env: {},
+    proxy: "",
+    network: "",
+    labels: { project: "real", ticket: "none" },
+  });
   if (started.kind !== "started") {
     throw new Error(started.reason);
   }
