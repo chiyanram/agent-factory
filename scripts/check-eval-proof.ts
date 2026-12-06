@@ -2,7 +2,7 @@
 // branch touches a reviewer input, it must add an evals/reviewer/results/*.json that proves the change:
 //   proof      not partial, no draft case ("proof": true), and no case or run with an error: an errored run on a
 //              clean case reports no finding, so it would read as a clean floor kept (ADR-0021 N11)
-//   inputs     each prompt's git blob SHA is the one the change has (prompts/review-find.md, review-verify.md,
+//   inputs     each prompt's git blob SHA is the one the change has (prompts/review-find.md, roles/verify-pass.md,
 //              eval-judge.md), each model is the one src/core/review/pinned.ts pins (find, rule, logic, judge;
 //              ADR-0015 E9, #213), and the pass ran at a commit on this branch ("head" is an ancestor of HEAD)
 //   hold       recall@act_on is not below evals/reviewer/baseline.json's by more than the noise, and 0 clean-floor
@@ -45,7 +45,7 @@ type Baseline = Bar.Baseline;
 
 export const PROMPTS = {
   find: "prompts/review-find.md",
-  verify: "prompts/review-verify.md",
+  verify: "prompts/roles/verify-pass.md",
   judge: "prompts/eval-judge.md",
 } as const;
 type PromptKey = keyof typeof PROMPTS;
@@ -61,7 +61,7 @@ const RESULTS = /^evals\/reviewer\/results\/[^/]+\.json$/;
 const SHA = /^[0-9a-f]{40}$/;
 
 export function isReviewerInput(file: string): boolean {
-  return /^prompts\/review-[^/]+\.md$/.test(file) || file === PROMPTS.judge;
+  return /^prompts\/review-[^/]+\.md$/.test(file) || file === PROMPTS.verify || file === PROMPTS.judge;
 }
 
 export type Facts = {

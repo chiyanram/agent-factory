@@ -27,6 +27,11 @@
 // build starts with a failing test (testFirst). In the settings the floor is "approval.floor", a locked key fixed to
 // tiny (settings/keys.ts).
 //
+// The review runs what the eval measures (docs/adr/0030-review-runs-what-is-measured.md): one finder below the one-way
+// door, every lens there. The design review runs in feature and one-way door, and in bug only when the spec writes a
+// design ("when-designed"), since a bug's spec writes one only when an interface changes; "none" leaves nothing to
+// review.
+//
 // The one-way-door paths are a project setting, the deny-list key "lanes.oneWayDoor" (#229; settings/keys.ts): every
 // settings layer may add to it, and none may remove from it. oneWayDoorPathsOf reads it, resolved through the layers.
 
@@ -45,11 +50,13 @@ export type LaneCondition = "one-way-door-path" | "doc" | "comments-only" | "con
 
 export type LaneAsks = { readonly conditions: readonly LaneCondition[]; readonly why: string };
 
+export type DesignReview = boolean | "when-designed";
+
 export type LaneProps = {
   readonly name: Lane;
   readonly approval: boolean;
   readonly lenses: LensCount;
-  readonly designReview?: boolean;
+  readonly designReview?: DesignReview;
   readonly testFirst?: boolean;
   readonly asks?: LaneAsks;
 };
@@ -66,8 +73,8 @@ export const DEFAULT_LANES: readonly LaneProps[] = [
       why: "changes only docs, comments or config values",
     },
   },
-  { name: "bug", approval: true, lenses: 3, designReview: true, testFirst: true },
-  { name: "feature", approval: true, lenses: 3, designReview: true, testFirst: false },
+  { name: "bug", approval: true, lenses: 1, designReview: "when-designed", testFirst: true },
+  { name: "feature", approval: true, lenses: 1, designReview: true, testFirst: false },
   {
     name: "one-way door",
     approval: true,
@@ -88,8 +95,13 @@ export function askingLanes(lanes: readonly LaneProps[] = DEFAULT_LANES): readon
     .toSorted((a, b) => Number(above(b.lane, a.lane)) - Number(above(a.lane, b.lane)));
 }
 
-function defaultDesignReview(lane: Lane): boolean {
+function defaultDesignReview(lane: Lane): DesignReview {
   return DEFAULT_LANES.find((l) => l.name === lane)?.designReview ?? true;
+}
+
+function writesDesign(design: string): boolean {
+  const text = design.trim().toLowerCase();
+  return text !== "" && text !== "none";
 }
 
 function defaultTestFirst(lane: Lane): boolean {
@@ -106,8 +118,12 @@ export function needsApproval(lane: Lane, lanes: readonly LaneProps[] = DEFAULT_
   return lane !== FLOOR || (lanes.find((l) => l.name === lane)?.approval ?? true);
 }
 
-export function needsDesignReview(lane: Lane, lanes: readonly LaneProps[] = DEFAULT_LANES): boolean {
-  return lanes.find((l) => l.name === lane)?.designReview ?? defaultDesignReview(lane);
+export function needsDesignReview(
+  spec: Pick<Spec, "lane" | "design">,
+  lanes: readonly LaneProps[] = DEFAULT_LANES,
+): boolean {
+  const review = lanes.find((l) => l.name === spec.lane)?.designReview ?? defaultDesignReview(spec.lane);
+  return review === "when-designed" ? writesDesign(spec.design) : review;
 }
 
 export function needsTestFirst(lane: Lane, lanes: readonly LaneProps[] = DEFAULT_LANES): boolean {

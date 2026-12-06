@@ -62,7 +62,8 @@ repository's checkout (default `.`): its golden set, and the history every `base
   committed on `factory/<case>` and pushed to a bare origin beside it. The spec the review reads is made from `pr.md`:
   its title, its text as the intent, and its numbered `## Acceptance criteria` (or one plain criterion when it has
   none); the operator's approval of the case stands for the spec's approval, in the pass's own home only. Then 3 runs
-  of the real `reviewRound`, each a fresh round 1 against its own fake git host: one find run and a verify run per kind.
+  of the real `reviewRound`, each a fresh round 1 against its own fake git host: one find run and one verify run, as
+  a round below the one-way door runs.
 - **Matching (E4).** Each Act on finding in the same file and within 5 lines of a seed is judged, nearest first and at
   most 3 per seed, by one model run with [prompts/eval-judge.md](../../prompts/eval-judge.md). A match needs "same
   underlying issue" with confidence 0.7 or more, and one finding matches one seed at most.

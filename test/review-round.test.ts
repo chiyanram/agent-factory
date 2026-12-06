@@ -13,6 +13,8 @@ import { reviewRound } from "../src/core/review/round.js";
 import type { ReviewSetup } from "../src/core/review/types.js";
 import { reviewStep, worstCase } from "../src/core/review/step.js";
 import { REVIEW_MODELS } from "../src/core/review/pinned.js";
+import { reviewPrompts } from "../src/core/review/settings.js";
+import { readCard } from "../src/core/process/cards.js";
 import type { RoundPart } from "../src/core/dispatch/spend.js";
 import type { RunInput } from "../src/core/dispatch/steps.js";
 import { approveSpec, changeAt, project, RULEBOOK, specText, writeSpec, type Project } from "./review-repo.js";
@@ -144,7 +146,7 @@ function forge(
 
 const PROMPTS = {
   find: join(import.meta.dirname, "..", "prompts", "review-find.md"),
-  verify: join(import.meta.dirname, "..", "prompts", "review-verify.md"),
+  verify: join(import.meta.dirname, "..", "prompts", "roles", "verify-pass.md"),
 };
 
 const LIMITS = {
@@ -179,11 +181,16 @@ function setup(f: Forge, m: Model, over: Partial<ReviewSetup> = {}): ReviewSetup
 }
 
 const findAnswer = (findings: readonly unknown[]) => ({ findings });
+
+function doorProject(): void {
+  mkdirSync(join(home(), "projects"), { recursive: true });
+  writeFileSync(join(home(), "projects", "ledger.json"), JSON.stringify({ lanes: { oneWayDoor: ["svc/**"] } }));
+}
 const verdicts = (v: readonly unknown[]) => ({ verdicts: v });
 const fresh = (): Log => ({ posts: [], threads: [], labels: [] });
 
 describe("reviewRound", () => {
-  it("runs find once and verify once per kind, each fresh and read-only, then posts threads and one summary", async () => {
+  it("runs one finder and one verify pass on the logic model below the one-way door, then posts threads and one summary", async () => {
     const log = fresh();
     const seen: Seen[] = [];
     const logic = {
@@ -197,8 +204,10 @@ describe("reviewRound", () => {
     const m = model(
       [
         findAnswer([FINDING, logic]),
-        verdicts([{ id: "F1", bucket: "act_on", why: "real" }]),
-        verdicts([{ id: "F2", bucket: "consider", why: "judgment" }]),
+        verdicts([
+          { id: "F1", bucket: "act_on", why: "real" },
+          { id: "F2", bucket: "consider", why: "judgment" },
+        ]),
       ],
       seen,
     );
@@ -207,9 +216,11 @@ describe("reviewRound", () => {
       kind: "ok",
       value: { kind: "posted", round: 1, head: p.head2, counts: { act_on: 1, consider: 1, noted: 0, dismissed: 0 } },
     });
-    expect(seen.map((s) => s.run.model)).toEqual(["sonnet", "sonnet", "opus"]);
+    expect(seen.map((s) => s.run.model)).toEqual(["sonnet", "opus"]);
+    expect(seen.map((s) => s.run.part)).toEqual([{ kind: "finder", lens: "baseline" }, { kind: "verify pass" }]);
+    expect(JSON.parse(seen[1]?.findings ?? "[]").map((f: { id: string }) => f.id)).toEqual(["F1", "F2"]);
     expect(seen.every((s) => s.run.maxUsd === "2" && s.run.name === "reviewer-12")).toBe(true);
-    expect(seen.map((s) => s.run.limit)).toEqual([LIMITS.finder, LIMITS.verify, LIMITS.verify]);
+    expect(seen.map((s) => s.run.limit)).toEqual([LIMITS.finder, LIMITS.verify]);
     expect(log.threads).toHaveLength(2);
     expect(log.threads[0]).toMatch(
       /^svc\/Main\.java:1 \[reviewer\] Act on F1 \(blocker, bug, ERR1\): returns 2\n\n- Fix: return the sum\n- Evidence: walked · add\(1, 1\) returns 2 at svc\/Main\.java:1$/,
@@ -223,6 +234,37 @@ describe("reviewRound", () => {
     expect(summary).toContain("- Standards · Act on F1 svc/Main.java:1 ERR1 (bug): returns 2 (real)");
     expect(summary).toContain("- Spec · Consider F2 svc/Main.java:1 correctness (speculative): AC1 not met (judgment)");
     expect(readdirSync(join(p.root, "runs"))).toEqual([]);
+  });
+
+  it("verifies once per kind on a one-way door: rule findings on the rule model, logic on the logic model", async () => {
+    doorProject();
+    const seen: Seen[] = [];
+    const logic = { ...FINDING, kind: "logic", axis: "spec", rule: "correctness", finding: "AC1 not met", line: 2 };
+    const m = model(
+      [
+        findAnswer([FINDING, logic]),
+        verdicts([{ id: "F1", bucket: "act_on", why: "real" }]),
+        verdicts([{ id: "F2", bucket: "consider", why: "judgment" }]),
+      ],
+      seen,
+    );
+    const out = await reviewRound(setup(forge(fresh()), m));
+    expect(out).toMatchObject({ kind: "ok", value: { counts: { act_on: 1, consider: 1 } } });
+    expect(seen.map((s) => s.run.model)).toEqual(["opus", "sonnet", "opus"]);
+    expect(seen.slice(1).map((s) => JSON.parse(s.findings).map((f: { id: string }) => f.id))).toEqual([["F1"], ["F2"]]);
+  });
+
+  it("gives the verify pass the verify-pass role card's body, the card the design review reads too", async () => {
+    const seen: Seen[] = [];
+    await reviewRound(setup(forge(fresh()), model([findAnswer([FINDING]), verdicts([])], seen)));
+    const card = await readCard("verify-pass");
+    if (card.kind !== "ok") throw new Error(card.reason);
+    const prompt = seen[1]?.run.prompt ?? "";
+    expect(prompt).toContain(card.value.body);
+    expect(prompt).not.toContain("role: verify-pass");
+    expect(prompt).not.toContain("must_not_see:");
+    expect(reviewPrompts({}).verify).toBe(card.value.from);
+    expect(existsSync(join(import.meta.dirname, "..", "prompts", "review-verify.md"))).toBe(false);
   });
 
   it("quotes the approved spec's criterion a Spec finding fails, in its thread and the summary (#219)", async () => {
@@ -555,7 +597,8 @@ describe("reviewRound", () => {
     });
   });
 
-  it("drops a verdict on a finding of the other kind, so the rule pass cannot dismiss a logic finding", async () => {
+  it("drops a verdict on a finding of the other kind on a one-way door, so the rule pass cannot dismiss a logic finding", async () => {
+    doorProject();
     const log = fresh();
     const logic = { ...FINDING, kind: "logic", axis: "spec", rule: "correctness", finding: "AC1 not met" };
     const out = await reviewRound(
@@ -1151,7 +1194,7 @@ describe("reviewStep", () => {
     const lens = (name: string) => ({ name, rubric: { plugin: "rulebook", skill: "code", reference: name } });
     writeFileSync(
       join(home(), "projects", "ledger.json"),
-      JSON.stringify({ review: { lenses: [lens("errors"), lens("smells")] } }),
+      JSON.stringify({ review: { lenses: [lens("errors"), lens("smells")] }, lanes: { oneWayDoor: ["svc/**"] } }),
     );
     const limit = { kind: "limited", until: "2026-11-17T14:00:00Z", said: "Usage limit reached" } as const;
     let calls = 0;
@@ -1269,7 +1312,8 @@ describe("the review step keeps each pass's stream as its trace (#487)", () => {
     expect(text).not.toContain(token);
   });
 
-  it("names both verify passes, rule and logic, apart, even when they end in the same millisecond", async () => {
+  it("names both verify passes of a one-way door, rule and logic, apart, even when they end in the same millisecond", async () => {
+    doorProject();
     const logic = { ...FINDING, kind: "logic", axis: "spec", rule: "correctness", finding: "AC1 not met", line: 2 };
     const m = model([findAnswer([FINDING, logic]), verdicts([]), verdicts([])], []);
     const now = Date.now;
@@ -1294,6 +1338,7 @@ describe("the review step keeps each pass's stream as its trace (#487)", () => {
   });
 
   it("names each run's part, CLI, asked model and the version and model its init event reported", async () => {
+    doorProject();
     const logic = { ...FINDING, kind: "logic", axis: "spec", rule: "correctness", finding: "AC1 not met", line: 2 };
     const m = model([findAnswer([FINDING, logic]), verdicts([]), verdicts([])], []);
     const asked: string[] = [];
@@ -1456,15 +1501,22 @@ describe("one finder per lens (#237)", () => {
     p.git("push", "-q", "origin", "main");
   }
 
-  it("runs the lane's count of lenses, each in its own run with its rubric, on the finder's model", async () => {
+  it("runs one lens below the one-way door, the first in the settings' order, on the finder's model", async () => {
     lenses();
     apiRubric();
     const ran: Ran[] = [];
-    const out = await reviewRound(setup(forge(fresh()), byLens({}, ran)));
-    expect(out).toMatchObject({ kind: "ok", value: { kind: "posted", lenses: { errors: 0, smells: 0, api: 0 } } });
+    const out = await reviewRound(setup(forge(fresh()), byLens({ errors: [FINDING] }, ran)));
+    expect(out).toMatchObject({ kind: "ok", value: { kind: "posted", lenses: { errors: 1 } } });
+    expect(ran.filter((r) => r.lens !== "verify").map((r) => [r.lens, r.model])).toEqual([["errors", "sonnet"]]);
+    expect(ran.filter((r) => r.lens === "verify").map((r) => r.model)).toEqual(["opus"]);
+  });
+
+  it("runs each lens of a one-way door in its own run with its own rubric", async () => {
+    lenses(["svc/**"]);
+    apiRubric();
+    const ran: Ran[] = [];
+    await reviewRound(setup(forge(fresh()), byLens({}, ran)));
     const finders = ran.filter((r) => r.lens !== "verify");
-    expect(finders.map((r) => r.lens).toSorted()).toEqual(["api", "errors", "smells"]);
-    expect(finders.every((r) => r.model === "sonnet")).toBe(true);
     expect(finders.find((r) => r.lens === "api")?.pack).toContain("API-RUBRIC");
     expect(finders.find((r) => r.lens === "errors")?.pack).not.toContain("API-RUBRIC");
   });
@@ -1515,7 +1567,7 @@ describe("one finder per lens (#237)", () => {
   });
 
   it("posts one finding when two lenses report the same file:line and rule, keeping the stronger grade", async () => {
-    lenses();
+    lenses(["svc/**"]);
     apiRubric();
     const log = fresh();
     const ran: Ran[] = [];
@@ -1531,10 +1583,14 @@ describe("one finder per lens (#237)", () => {
       ["smells", ["smells"], "only smells"],
     ]);
     expect(log.threads).toHaveLength(2);
-    expect(out).toMatchObject({ kind: "ok", value: { lenses: { errors: 0, smells: 1, api: 0 } } });
-    expect(log.posts.at(-1)).toContain("- Unique findings per lens: errors 0 · smells 1 · api 0");
+    expect(out).toMatchObject({ kind: "ok", value: { lenses: { errors: 0, smells: 1, api: 0, late: 0 } } });
+    expect(log.posts.at(-1)).toContain("- Unique findings per lens: errors 0 · smells 1 · api 0 · late 0");
     const kept = readFileSync(join(p.root, "records", "12", p.head2, "reviewer-lenses.jsonl"), "utf8");
-    expect(JSON.parse(kept)).toEqual({ lane: "feature", strongest: false, unique: { errors: 0, smells: 1, api: 0 } });
+    expect(JSON.parse(kept)).toEqual({
+      lane: "feature",
+      strongest: true,
+      unique: { errors: 0, smells: 1, api: 0, late: 0 },
+    });
   });
 
   it("runs at most review.maxFinders finders at once; the round is one run with that many model runs", async () => {
@@ -1570,7 +1626,7 @@ describe("one finder per lens (#237)", () => {
   });
 
   it("names each model run's part, each finder's lens and the verify pass, so its spend is split (#337)", async () => {
-    lenses();
+    lenses(["svc/**"]);
     apiRubric();
     const parts: (RoundPart | undefined)[] = [];
     const inner = byLens({ errors: [FINDING] }, []);
@@ -1580,10 +1636,10 @@ describe("one finder per lens (#237)", () => {
     };
     await reviewRound(setup(forge(fresh()), tagged));
     const lensOfPart = (x: RoundPart | undefined): readonly string[] => (x?.kind === "finder" ? [x.lens] : []);
-    expect(parts.flatMap(lensOfPart).toSorted()).toEqual(["api", "errors", "smells"]);
+    expect(parts.flatMap(lensOfPart).toSorted()).toEqual(["api", "errors", "late", "smells"]);
     const verify = parts.filter((x) => x?.kind === "verify pass");
     expect(verify.length).toBeGreaterThan(0);
-    expect(parts).toHaveLength(3 + verify.length);
+    expect(parts).toHaveLength(4 + verify.length);
   });
 
   it("puts a round's worst case at every finder and both verify passes at the per-run cap", () => {
@@ -1592,7 +1648,7 @@ describe("one finder per lens (#237)", () => {
   });
 
   it("refuses the round when a picked lens's rubric cannot be read, and runs no finder", async () => {
-    lenses();
+    lenses(["svc/**"]);
     const ran: Ran[] = [];
     const out = await reviewRound(setup(forge(fresh()), byLens({}, ran)));
     expect(out).toMatchObject({ kind: "failed", reason: expect.stringContaining("the rubric of the lens api") });

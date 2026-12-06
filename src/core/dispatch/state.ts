@@ -281,7 +281,7 @@ async function designDue(setup: TickSetup, ticket: string, said: Said): Promise<
     return "off";
   }
   const spec = await currentSpec(ticketAt(setup, ticket));
-  return spec.kind === "spec" && needsDesignReview(spec.spec.lane, setup.lanes) ? spec : "off";
+  return spec.kind === "spec" && needsDesignReview(spec.spec, setup.lanes) ? spec : "off";
 }
 
 type DesignReads = { readonly events: readonly Event[]; readonly again: ReviewAgainRecord | "none" };

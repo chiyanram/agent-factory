@@ -62,10 +62,17 @@ describe("pickLenses: the blast radius (#237)", () => {
     expect(p.strongest).toBe(true);
   });
 
-  it("adds the test-integrity lens whenever an existing test file changed, on top of the count", () => {
+  it("runs one finder below the one-way door, even when an existing test file changed", () => {
     const touched = [...code, { path: "test/a.test.ts", existed: true }];
-    expect(names(pick("tiny", 1, touched))).toEqual(["standards", TEST_INTEGRITY]);
+    for (const lane of ["tiny", "bug", "feature"]) {
+      expect(names(pick(lane, 1, touched))).toEqual(["standards"]);
+    }
+  });
+
+  it("adds the test-integrity lens on the strongest model when an existing test file changed, on top of every lens", () => {
+    const touched = [...code, { path: "test/a.test.ts", existed: true }];
     expect(names(pick("one-way door", "all", touched))).toContain(TEST_INTEGRITY);
+    expect(names(pick("bug", 1, [...touched, { path: "db/V3__add.sql", existed: false }]))).toContain(TEST_INTEGRITY);
   });
 
   it("leaves the test-integrity lens out for a new test file, or no test at all", () => {

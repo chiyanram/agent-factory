@@ -74,9 +74,9 @@ function facts(over: Partial<Facts> = {}): Facts {
 }
 
 describe("isReviewerInput", () => {
-  it("is the find and verify prompts and the judge, not the writer's prompts", () => {
+  it("is the find prompt, the verify-pass card both reviews read, and the judge, not the writer's prompts", () => {
     expect(
-      ["prompts/review-find.md", "prompts/review-verify.md", "prompts/eval-judge.md"].map(isReviewerInput),
+      ["prompts/review-find.md", "prompts/roles/verify-pass.md", "prompts/eval-judge.md"].map(isReviewerInput),
     ).toEqual([true, true, true]);
     expect(["prompts/writer.md", "src/core/review/round.ts", "evals/reviewer/cases.md"].map(isReviewerInput)).toEqual([
       false,
@@ -293,7 +293,7 @@ describe("check-eval-proof, the script", () => {
     const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
     const commit = (m: string) => git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", m);
     git("init", "-q", "-b", "main");
-    for (const p of ["prompts/review-find.md", "prompts/review-verify.md", "prompts/eval-judge.md"]) {
+    for (const p of ["prompts/review-find.md", "prompts/roles/verify-pass.md", "prompts/eval-judge.md"]) {
       put(p, `${p}\n`);
     }
     const { judge, ...review } = MODELS;
@@ -317,7 +317,7 @@ describe("check-eval-proof, the script", () => {
     const blob = (p: string) => git("hash-object", p);
     const prompts = {
       find: blob("prompts/review-find.md"),
-      verify: blob("prompts/review-verify.md"),
+      verify: blob("prompts/roles/verify-pass.md"),
       judge: blob("prompts/eval-judge.md"),
     };
     const head = git("rev-parse", "HEAD");

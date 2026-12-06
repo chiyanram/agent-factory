@@ -6,6 +6,10 @@ Status: accepted 2026-10-20 (#18), detailed 2026-10-23 (#22)
 
 Amended by [ADR-0011](0011-crq-pipeline-in-the-factory.md).
 
+The 2026-11-09 amendment's lens count, test-integrity lens and verify pass per kind are amended by
+[ADR-0030](0030-review-runs-what-is-measured.md): below the one-way door one finder and one verify pass run, and both
+reviews read the verify-pass role card.
+
 ## Context
 
 Review was costly and noisy: the architecture review cost 130–180k tokens a run, about 6 a day; a docs-only change
@@ -75,7 +79,8 @@ report the same `file:line` and rule are merged in code before the verify pass: 
 lower ID. Each lens's unique verified findings go in the round's summary, beside the head's pass answers and in the
 run record's `review-ended` line.
 
-**Today:** the find and verify instructions are still the engine's `prompts/review-*.md`, not the role cards: a change
+**Today:** the find instructions are still the engine's `prompts/review-find.md`, not the finder role card: a change
 to them needs an eval pass that proves it ([ADR-0021](0021-keep-a-change-only-by-experiment.md),
 `scripts/check-eval-proof.ts`), so a finder learns its lens from the pack and its grade and evidence from the JSON
-schema. The floor is sent with every pass. Running them from the role cards has no open ticket yet (#674).
+schema. The verify pass reads the verify-pass role card ([ADR-0030](0030-review-runs-what-is-measured.md)). The floor
+is sent with every pass. Running the finder from its role card has no open ticket yet (#674).

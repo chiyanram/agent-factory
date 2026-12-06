@@ -8,12 +8,14 @@
 //     writer made no progress, and the change goes to the human (ADR-0011 D14). An empty change goes there too.
 //   3 After 3 posted rounds the change goes to the human; a reused verdict is no round. The orchestrator
 //     counts the same rounds from its records against the same cap (table.ts).
-//   4 FIND, one fresh finder run per lens the blast radius picks, in parallel (lenses.ts, finders.ts): the lane's lens
-//     count from the process, every lens on the strongest model (the logic model) for a one-way door, and the
-//     test-integrity lens when an existing test changed. Their findings merge by file:line and rule, then VERIFY once
-//     per kind (rule findings on one model, logic on another). Each is a fresh read-only run in a folder that holds
-//     only its pack and the code with every rule file removed (code.ts, model.ts). Each lens's unique verified
-//     findings are kept with the head and posted in the summary, so a lens that adds none can be retired (#237).
+//   4 FIND, one fresh finder run per lens the blast radius picks, in parallel (lenses.ts, finders.ts): one finder
+//     below the one-way door, and for a one-way door every lens on the strongest model (the logic model), with the
+//     test-integrity lens when an existing test changed. Their findings merge by file:line and rule, then VERIFY:
+//     one pass on the logic model below the one-way door, once per kind for a one-way door (verify.ts). The verify
+//     instructions are the verify-pass role card, the one the design review reads too. Each is a fresh read-only run
+//     in a folder that holds only its pack and the code with every rule file removed (code.ts, model.ts). Each lens's
+//     unique verified findings are kept with the head and posted in the summary, so a lens that adds none can be
+//     retired.
 //   5 Before anything is posted, the head must still be the reviewed one; else MOVED, and nothing is posted.
 //   6 One thread per Act on and Consider finding at its file:line; then the status box (status.ts) labels needs-human for
 //     a protected file not listed before; then one summary note, last, since it marks the round done. The verdict is
@@ -228,12 +230,11 @@ async function inputs(ctx: Ctx, pack: Pack, plan: Plan): Promise<Result<Inputs>>
 }
 
 async function throughVerify(ctx: Ctx, run: string, plan: Plan, finders: readonly Finder[]): Promise<Result<Reviewed>> {
-  const sorted = await verifyAll(
-    ctx,
-    run,
-    finders.map((f) => f.answer),
-    mergeFindings(finders),
-  );
+  const sorted = await verifyAll(ctx, run, {
+    found: finders.map((f) => f.answer),
+    findings: mergeFindings(finders),
+    perKind: plan.strongest,
+  });
   if (sorted.kind === "failed") {
     return sorted;
   }
