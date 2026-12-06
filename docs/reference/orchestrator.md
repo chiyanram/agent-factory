@@ -37,7 +37,10 @@ edge is not exact: a run that exits as the window closes may still read as hung.
 The implementer streams its output (`--output-format stream-json`). A run with no valid report that prints nothing for
 the stall time (`FACTORY_WRITER_STALL_MINUTES`, 5 minutes) is stopped and `blocked`, so it goes to `needs-human`;
 its note shows its last five output lines, each cleaned by `post.ts` (#228). Time the machine spends asleep does not
-count: each 5 s poll adds at most 10 s of silence.
+count: each 5 s poll adds at most 10 s of silence. While a Bash call runs in the foreground, the CLI prints a
+`tool_progress` line every 30 s; past the call's timeout it moves the call to the background, and a run that waits on
+it prints nothing. So the implementer's environment sets `BASH_DEFAULT_TIMEOUT_MS` and `BASH_MAX_TIMEOUT_MS` to
+15 minutes: a build that long stays in the foreground and is heard.
 The host reads the stream's last line, the result event, for the run's cost and tokens (`total_cost_usd` and every
 `usage` token, cache reads and writes too), and keeps them as `spend` on the run's `writer-ended` record; a review
 round's `review-ended` record keeps what its passes spent the same way (#131). A run stopped before its result event

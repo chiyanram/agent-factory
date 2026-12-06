@@ -736,6 +736,12 @@ describe("the stall stop (#228)", () => {
     expect(lastLines(NO_TAIL)).toEqual([]);
   });
 
+  it("keeps a long build in the foreground, where the CLI is heard: no Bash call is moved to the background before 15 minutes", async () => {
+    const fake = fakeBox({ runs: [{ kind: "exited", code: 0, stdout: "", stderr: "" }] });
+    await run(setup(writer(fake, { commit: true, report: DONE, exit: 0 }, []), forge(), []), FIX);
+    expect(started(fake).env).toMatchObject({ BASH_DEFAULT_TIMEOUT_MS: "900000", BASH_MAX_TIMEOUT_MS: "900000" });
+  });
+
   it("is 5 minutes unless FACTORY_WRITER_STALL_MINUTES lowers it; it can never be raised", () => {
     expect(stallOf({})).toEqual({ kind: "ok", value: 300_000 });
     expect(stallOf({ FACTORY_WRITER_STALL_MINUTES: "2" })).toEqual({ kind: "ok", value: 120_000 });

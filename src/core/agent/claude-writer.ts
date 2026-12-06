@@ -8,9 +8,13 @@
 // Skip-all reads no allow rule, but every deny rule and hook still holds ("Deny rules block in every mode, including
 // bypassPermissions", Claude Code's permission modes). The runner is the wall; these are the second line.
 //
-// The writer's environment turns off update checks and telemetry, so the egress list holds api.anthropic.com alone. A
-// deny rule with // is absolute, because inside the srt runner ~ is the run's private HOME, not the person's.
+// The writer's environment turns off update checks and telemetry, so the egress list holds api.anthropic.com alone. It
+// keeps a Bash call in the foreground for up to BASH_CEILING_MS, with or without a timeout asked. In the foreground
+// the CLI prints a tool_progress line every 30 s. Past the call's timeout (2 minutes unless set) the CLI moves it to the
+// background, and a turn that waits on it prints nothing, so the host would stop a long build as a stall (writer/run.ts).
+// A deny rule with // is absolute, because inside the srt runner ~ is the run's private HOME, not the person's.
 // https://code.claude.com/docs/en/permissions#read-and-edit
+// https://code.claude.com/docs/en/settings#environment-variables
 
 import type { BoxPlace } from "../box/types.js";
 import type { GuardrailId } from "../process/guardrails.js";
@@ -78,7 +82,11 @@ export function writerArgv(bin: string, call: WriterCall, place: BoxPlace): Argv
   ];
 }
 
+const BASH_CEILING_MS = 15 * 60_000;
+
 export const WRITER_ENV: Readonly<Record<string, string>> = {
+  BASH_DEFAULT_TIMEOUT_MS: String(BASH_CEILING_MS),
+  BASH_MAX_TIMEOUT_MS: String(BASH_CEILING_MS),
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
   DISABLE_AUTOUPDATER: "1",
   ...MODEL_RUN_MARK,
