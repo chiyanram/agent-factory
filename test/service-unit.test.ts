@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  DOOR,
+  doorUnit,
   launchAgent,
+  logFile,
   projectOf,
   servesHome,
   systemdUnit,
@@ -155,5 +158,46 @@ describe("the unit that runs a project's orchestrator loop as a service (#1023)"
     }
     expect(projectOf("darwin", "agent-factory-ledger.service")).toBe("none");
     expect(projectOf("linux", "dev.agent-factory.ledger.plist")).toBe("none");
+  });
+});
+
+describe("the unit that runs the Discord door as a service of the factory user (ADR-0032 V4)", () => {
+  const DOOR_UNIT = doorUnit({ node: UNIT.node, cli: UNIT.cli, home: "/home/factory/.factory", path: UNIT.path });
+
+  it("runs `door discord`, starts again a minute after a failed exit, never after a usage error, and logs beside its people.json", () => {
+    expect(systemdUnit(DOOR_UNIT)).toBe(
+      [
+        "[Unit]",
+        "Description=agent-factory Discord door",
+        "",
+        "[Service]",
+        'ExecStart="/opt/node/bin/node" "/opt/agent-factory/dist/cli.js" door discord',
+        'Environment="FACTORY_HOME=/home/factory/.factory"',
+        'Environment="PATH=/opt/node/bin:/usr/bin:/bin"',
+        "Restart=on-failure",
+        "RestartSec=60",
+        "RestartPreventExitStatus=64",
+        "StandardOutput=append:/home/factory/.factory/door/discord/door.log",
+        "StandardError=append:/home/factory/.factory/door/discord/door.log",
+        "",
+        "[Install]",
+        "WantedBy=default.target",
+        "",
+      ].join("\n"),
+    );
+    expect(logFile(DOOR_UNIT)).toBe("/home/factory/.factory/door/discord/door.log");
+  });
+
+  it("is a LaunchAgent that runs `door discord` on macOS", () => {
+    const plist = launchAgent(DOOR_UNIT);
+    expect(plist).toContain("<key>Label</key>\n  <string>dev.agent-factory.door-discord</string>");
+    expect(plist).toContain("    <string>door</string>\n    <string>discord</string>\n  </array>");
+    expect(plist).toContain("<key>ThrottleInterval</key>\n  <integer>60</integer>");
+  });
+
+  it("is named apart from every project's unit, and no project is read back from its file", () => {
+    expect(unitName(DOOR)).toBe("agent-factory-door-discord.service");
+    expect(projectOf("linux", "agent-factory-door-discord.service")).toBe("none");
+    expect(projectOf("darwin", "dev.agent-factory.door-discord.plist")).toBe("none");
   });
 });

@@ -5,7 +5,9 @@
 // in the box a pass starts.
 //
 // A human's command starts dispatch, never cron or launchd; a dry run is one pass, because it acts on nothing. The
-// loop, and only the loop, removes what a dead run left when it starts (core/dispatch/sweep.ts).
+// loop, and only the loop, removes what a dead run left when it starts (core/dispatch/sweep.ts). It refuses to start
+// while the coordinator's wall is missing or loose, and, when coordinator.user names the coordinator's OS user, while
+// that user can write the approvals (approval-reach.ts).
 
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -15,6 +17,8 @@ import type { Result } from "./core/forge/api.js";
 import { boxCapsOf, hostDocker, srtBox, vmBox } from "./core/box/index.js";
 import { locatePrograms } from "./core/box/srt-programs.js";
 import { locateToolchains } from "./core/box/srt-toolchains.js";
+import { othersOnHost } from "./core/box/people.js";
+import { guardApprovals, guardRefusal, type Guard } from "./core/approval-reach.js";
 import { openEgress } from "./core/egress/index.js";
 import { STEPS_TODAY, type Steps } from "./core/dispatch/steps.js";
 import type { Gate } from "./core/dispatch/table.js";
@@ -96,6 +100,7 @@ export async function hostBoxPlan(io: Io, home: string, project: string): Promis
             packageDir: packageDir(),
           }),
           toolchains: await locateToolchains({ env: io.env, home: homedir(), factoryHome: home }),
+          others: await othersOnHost(io.system.uid),
         },
         egress,
         caName: settingName("egress.caCerts"),
@@ -315,11 +320,24 @@ async function onePass(project: string, dryRun: boolean, io: Io, settings: PassS
 
 async function dispatchReady(io: Io): Promise<DispatchSettings> {
   const settings = dispatchSettings(io.env);
+  if ("kind" in settings) {
+    return settings;
+  }
+  const reached = await approvalsRefusal(io, settings.home);
+  if (reached !== "") {
+    return { kind: "refused", reason: `refused: ${reached}` };
+  }
   const places = placesOf(io);
   const wall = places.kind === "ok" ? await checkWall(places.value) : places;
-  return wall.kind === "failed" && !("kind" in settings)
-    ? { kind: "refused", reason: `refused: ${wall.reason}` }
-    : settings;
+  return wall.kind === "failed" ? { kind: "refused", reason: `refused: ${wall.reason}` } : settings;
+}
+
+export async function approvalsGuard(io: Io, home: string): Promise<Guard> {
+  return guardApprovals({ home, name: settingOf(io.env, "coordinator.user"), run: io.system.run, env: io.env });
+}
+
+async function approvalsRefusal(io: Io, home: string): Promise<string> {
+  return guardRefusal(await approvalsGuard(io, home));
 }
 
 type DispatchArgs = {

@@ -68,10 +68,15 @@ after a change.
 sudo -u factory -H agent-factory door discord
 ```
 
-It connects out to Discord and opens no port. Keep it running under your service manager, for example a systemd unit
-with `User=factory`, `ExecStart=agent-factory door discord` and `Restart=on-failure` *(to check)*. It exits 1 only
-when Discord refuses its token or intent; a dropped connection, or Discord out of reach, is tried again every 5
-seconds.
+It connects out to Discord and opens no port. It exits 1 only when Discord refuses its token or intent; a dropped
+connection, or Discord out of reach, is tried again every 5 seconds. To keep it running, install it as a service of
+the `factory` user ([Install on a Linux VM](install-on-a-vm.md#8-install-the-services)):
+
+```sh
+agent-factory setup service door-discord
+```
+
+The unit starts it again a minute after a failed exit, and logs to `<factory home>/door/discord/door.log`.
 
 ## 5. Use it *(to check)*
 
