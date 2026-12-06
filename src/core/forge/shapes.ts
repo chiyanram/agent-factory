@@ -158,14 +158,20 @@ export function lineFindingOf(r: Reader, value: unknown): LineFinding {
   return { file: r.text(value, "file"), line: r.int(value, "line") };
 }
 
+function jobLogOf(r: Reader, j: unknown): FailedJob["log"] {
+  return r.word(j, "log.kind", ["tail", "none"]) === "tail"
+    ? { kind: "tail", text: r.text(j, "log.text") }
+    : { kind: "none", why: r.text(j, "log.why") };
+}
+
+function failedJobOf(r: Reader, j: unknown): FailedJob {
+  const name = r.text(j, "name");
+  const log = jobLogOf(r, j);
+  return r.absent(j, "reason") ? { name, log } : { name, reason: r.text(j, "reason"), log };
+}
+
 export function failedJobsOf(r: Reader, value: unknown): readonly FailedJob[] {
-  return r.list(value, "").map((j) => ({
-    name: r.text(j, "name"),
-    log:
-      r.word(j, "log.kind", ["tail", "none"]) === "tail"
-        ? { kind: "tail", text: r.text(j, "log.text") }
-        : { kind: "none", why: r.text(j, "log.why") },
-  }));
+  return r.list(value, "").map((j) => failedJobOf(r, j));
 }
 
 export function numbersOf(r: Reader, value: unknown): readonly number[] {

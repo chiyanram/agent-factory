@@ -256,6 +256,7 @@ function forge(jobs: readonly FailedJob[] = []): Told {
     },
     changes: async () => unused("changes"),
     failedJobs: async () => ({ kind: "ok", value: jobs }),
+    retryJobs: async () => ({ kind: "failed", reason: "not used" }),
   };
   return { log, opened, forge: f };
 }

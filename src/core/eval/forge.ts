@@ -63,5 +63,6 @@ export function evalForge(change: Change, login: string): Forge {
     setBody: async () => unused("setBody"),
     changes: async () => unused("changes"),
     failedJobs: async () => unused("failedJobs"),
+    retryJobs: async () => unused("retryJobs"),
   };
 }

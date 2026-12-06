@@ -304,6 +304,7 @@ function statusForge(posted: CommitStatus[], noted: Post[] = []): Forge {
     claimed: notUsed,
     changes: notUsed,
     failedJobs: notUsed,
+    retryJobs: notUsed,
     status: async (s) => (posted.push(s), { kind: "ok" }),
   };
 }

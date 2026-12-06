@@ -554,6 +554,41 @@ describe("failedJobs (#171)", () => {
   });
 });
 
+describe("a red gate's sort and re-run (#873)", () => {
+  it("failedJobs carries each failed job's failure_reason, as GitLab gives it", async () => {
+    const f = fake("gitlab", [
+      headOf("aaaa1111", 900),
+      ok([{ id: 51, name: "test", failure_reason: "runner_system_failure" }]),
+      ok("ERROR: Job failed: system failure"),
+    ]);
+    expect(await gitlab(f.client, project).failedJobs({ number: 7, head: "aaaa1111" })).toEqual({
+      kind: "ok",
+      value: [
+        {
+          name: "test",
+          reason: "runner_system_failure",
+          log: { kind: "tail", text: "ERROR: Job failed: system failure" },
+        },
+      ],
+    });
+  });
+
+  it("retryJobs retries the failed jobs of the head pipeline GitLab gives for the merge request's head", async () => {
+    const f = fake("gitlab", [headOf("aaaa1111", 900), ok({ id: 900, status: "pending" })]);
+    expect(await gitlab(f.client, project).retryJobs({ number: 7, head: "aaaa1111" })).toEqual({ kind: "ok" });
+    expect([f.calls[1]?.args[2], f.calls[1]?.args[4]]).toEqual([`${base}/pipelines/900/retry`, "POST"]);
+  });
+
+  it("retryJobs retries nothing when the merge request's head moved or has no pipeline", async () => {
+    const moved = fake("gitlab", [headOf("bbbb2222", 900)]);
+    expect(await gitlab(moved.client, project).retryJobs({ number: 7, head: "aaaa1111" })).toEqual({
+      kind: "failed",
+      reason: "gitlab: no pipeline at aaaa1111 on !7 to retry",
+    });
+    expect(moved.calls).toHaveLength(1);
+  });
+});
+
 describe("branchExists (#227)", () => {
   it("searches the whole name and checks the list for it exactly", async () => {
     const f = fake("gitlab", [ok([{ name: "factory/T-1" }]), ok([])]);

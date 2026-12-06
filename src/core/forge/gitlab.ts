@@ -517,7 +517,12 @@ export function gitlab(client: Client, project: string): Forge {
     });
   }
 
-  type Job = { readonly id: number; readonly name: string };
+  type Job = { readonly id: number; readonly name: string; readonly reason?: string };
+
+  function jobOf(r: ReturnType<typeof reader>, j: unknown): Job {
+    const job = { id: r.int(j, "id"), name: r.text(j, "name") };
+    return r.absent(j, "failure_reason") ? job : { ...job, reason: r.text(j, "failure_reason") };
+  }
 
   async function failedOf(id: number): Promise<Result<readonly Job[]>> {
     const path = `${base}/pipelines/${id}/jobs?scope[]=failed&per_page=100`;
@@ -526,7 +531,7 @@ export function gitlab(client: Client, project: string): Forge {
       return answer;
     }
     const r = reader("gitlab jobs");
-    return r.done(r.list(answer.value, "").map((j): Job => ({ id: r.int(j, "id"), name: r.text(j, "name") })));
+    return r.done(r.list(answer.value, "").map((j) => jobOf(r, j)));
   }
 
   async function headPipelineOf(input: { readonly number: number; readonly head: string }): Promise<Result<number>> {
@@ -557,12 +562,19 @@ export function gitlab(client: Client, project: string): Forge {
     if (jobs.kind === "failed") {
       return jobs;
     }
-    const traced = await withLogs(
-      jobs.value,
-      (j) => j.name,
-      async (j) => logOf(await restText(client, `${base}/jobs/${j.id}/trace`)),
-    );
+    const traced = await withLogs(jobs.value, async (j) => logOf(await restText(client, `${base}/jobs/${j.id}/trace`)));
     return { kind: "ok", value: traced };
+  }
+
+  // https://docs.gitlab.com/api/pipelines/#retry-jobs-in-a-pipeline
+  async function retryJobs(input: { readonly number: number; readonly head: string }): Promise<Done> {
+    const headId = await headPipelineOf(input);
+    if (headId.kind === "failed" || headId.value === 0) {
+      return headId.kind === "failed"
+        ? headId
+        : { kind: "failed", reason: `gitlab: no pipeline at ${input.head.slice(0, 8)} on !${input.number} to retry` };
+    }
+    return done(await rest(client, { path: `${base}/pipelines/${headId.value}/retry`, method: "POST", body: none }));
   }
 
   return {
@@ -576,6 +588,7 @@ export function gitlab(client: Client, project: string): Forge {
     change,
     landed: landedOf,
     failedJobs,
+    retryJobs,
     // ci_config_path is empty for .gitlab-ci.yml, path@group/project for a file in another project, or a URL.
     // https://docs.gitlab.com/ci/pipelines/settings/
     async ciConfig() {
