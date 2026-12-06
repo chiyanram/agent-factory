@@ -37,7 +37,7 @@ Two rules follow from this:
  human gates      START · approve (hash-bound) · merge             only a human; denied to the coordinator
  orchestrator     fixed decision table, caps, stops                code, no model
  runner           srt (laptop) · Sysbox container (VM)             no git host login, private HOME, egress allow-list
- host push        CI files · agent settings · .factory · fast-forward only     refuses, never asks
+ host push        CI files · agent settings · .factory · model token · fast-forward only   refuses, never asks
  checks           ready check re-runs evidence · test checks S1–S4 · automated review · gate
  posting          every note through one template                  agent text cannot ping, link, close or run a command
 ```
@@ -49,6 +49,7 @@ Two rules follow from this:
 | runner, vm | the same, in a container under Sysbox; `--internal` network, one Squid proxy per project | Enforced (#113, #130) | `src/core/box/`, `src/core/egress/` |
 | egress allow-list | reaching any host not on the list; the git host always refused | Enforced by host name only | `src/core/egress/allowlist.ts` |
 | host push guards | a run changing CI, its own settings or `.factory` | Enforced (#115, #110) | `src/core/ci-files.ts`, `src/core/agent-settings.ts` |
+| secret scan | a run pushing or posting its model token; any other secret's shape is only logged | Enforced for a model token, observe for the rest | `src/core/secret-scan.ts` |
 | hostGit | a repo's own git config running a planted program on the host | Enforced (#87) | `src/core/git.ts` |
 | coordinator deny list | the AI running `approve`, `start`, `waive`, `eval`, `onboard`, `plugin`, `init`, `gh`, `git push` | Enforced as rules; **Today:** not a wall on a laptop, an accepted risk while a person reviews every merge (#674) | `src/core/coordinator.ts:50-100` |
 | posting template | agent text that pings, links, closes or quick-acts | Enforced (#126, #335) | `src/core/post.ts`, `src/core/pr-body.ts` |
@@ -109,6 +110,14 @@ Two rules follow from this:
   instruction files lists them in its summary and labels the PR `needs-human`, once per file (ADR-0012 S10, #117).
 - **No progress stops the loop.** When an implementer round leaves the change empty, or the patch unchanged while its
   last verdict still has Act on findings, `agent-factory review` reuses the verdict and labels the PR `needs-human`.
+- **Enforced: a run never pushes or posts its model token.** The token sits in the runner's environment, and
+  `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` does not stop a Bash command from reading it in `/proc/$PPID/environ`. Before
+  each push the host scans the lines each new commit adds and each commit message, and the implementer's PR body
+  (`src/core/secret-scan.ts`). The run's own token, by its value, or the shape of a Claude or Copilot token refuses the
+  push, the PR body is neither posted nor kept, and the run ends blocked with the commit, file and line named, never
+  the token. Any other shape `src/core/scrub.ts` replaces is only logged on the orchestrator's stderr (the observe
+  rung), and the push goes on. **Today:** a token written encoded, split across lines or in a binary file passes, and
+  the rungs are fixed in the code until checks take a mode setting (#802).
 - **Enforced: an agent never changes CI.** The host push refuses CI-file changes
   ([review 8](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6682922264), #115).
 - **Enforced: the implementer loads no settings from the branch, and never changes them** (#110). Its `claude -p` runs

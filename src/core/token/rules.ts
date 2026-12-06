@@ -156,6 +156,8 @@ export type BoxToken =
 
 export const RENEW = "renew it: claude setup-token, then agent-factory setup claude";
 
+export const MODEL_TOKEN_VARIABLES = ["CLAUDE_CODE_OAUTH_TOKEN", "COPILOT_GITHUB_TOKEN"] as const;
+
 // CLAUDE_CODE_SUBPROCESS_ENV_SCRUB strips the token from Bash commands, hooks and stdio MCP servers
 // https://code.claude.com/docs/en/env-vars
 export function boxToken(input: { readonly token: Secret; readonly meta: Meta; readonly now: Date }): BoxToken {
