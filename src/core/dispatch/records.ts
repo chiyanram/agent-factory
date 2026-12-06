@@ -441,7 +441,7 @@ const STEPS: Steps = {
     failedRuns: endedRun(s, "review"),
     parked: UNPARKED,
     lastReview: { kind: "ended", head: e.head, actOn: e.actOn },
-    reviewRounds: s.reviewRounds + 1,
+    reviewRounds: s.reviewRounds + Number(e.unposted !== true),
     reviewFailures: s.reviewFailures + Number(e.actOn > 0),
     nextTry: nextTryView(e.nextTry),
     spent: addSpend(s.spent, e.spend ?? NO_SPEND),

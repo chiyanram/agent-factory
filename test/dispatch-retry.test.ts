@@ -38,6 +38,7 @@ function state(events: readonly Event[], now: number, gate: TicketState["gate"] 
     runs: summarize({ events, since: APPROVED_AT }),
     now,
     quietMinutes: 30,
+    ciWaitMinutes: 120,
     waiver: { kind: "none" },
     caps: NO_CAPS,
     design: { kind: "off" },

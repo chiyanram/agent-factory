@@ -17,6 +17,7 @@ import { locateToolchains } from "./core/box/srt-toolchains.js";
 import { openEgress } from "./core/egress/index.js";
 import { STEPS_TODAY, type Steps } from "./core/dispatch/steps.js";
 import type { Gate } from "./core/dispatch/table.js";
+import { DEFAULT_CI_WAIT_MINUTES } from "./core/dispatch/ci-wait.js";
 import { boxPlan, type PlanRead } from "./core/ready/plan.js";
 import type { Identity } from "./core/identity.js";
 import { writerSetup } from "./core/writer/setup.js";
@@ -188,10 +189,23 @@ export function dispatchSettings(env: NodeJS.ProcessEnv): DispatchSettings {
   }
   return quiet === "bad"
     ? { kind: "refused", reason: `${settingName("quietMinutes")} must be a whole number of minutes` }
-    : { home: home.path, quiet, poll: every, caps: caps.value };
+    : withCiWait(env, { home: home.path, quiet, poll: every, caps: caps.value });
 }
 
-type PassSettings = { readonly home: string; readonly quiet: number; readonly poll: number; readonly caps: Caps };
+function withCiWait(env: NodeJS.ProcessEnv, settings: Omit<PassSettings, "ciWait">): DispatchSettings {
+  const ciWait = minutesOf(env, "ciWaitMinutes", DEFAULT_CI_WAIT_MINUTES);
+  return ciWait === "bad"
+    ? { kind: "refused", reason: `${settingName("ciWaitMinutes")} must be a whole number of minutes` }
+    : { ...settings, ciWait };
+}
+
+type PassSettings = {
+  readonly home: string;
+  readonly quiet: number;
+  readonly poll: number;
+  readonly ciWait: number;
+  readonly caps: Caps;
+};
 
 async function passSetup(
   project: string,
@@ -219,6 +233,7 @@ async function passSetup(
       ...planned.value,
       now: () => Date.now(),
       quietMinutes: settings.quiet,
+      ciWaitMinutes: settings.ciWait,
       pollMinutes: settings.poll,
       caps: settings.caps,
       repo: settingOf(io.env, "gitHostProject") ?? "",

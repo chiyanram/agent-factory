@@ -218,6 +218,21 @@ describe("the closed reason on every line that ends a run", () => {
     });
   });
 
+  it("counts a review round only when it was posted; a line from before the field counts as posted (#1004)", () => {
+    const round = (over: object) => ({ at, kind: "review-ended", head, actOn: 0, reason: "done", ...over }) as Event;
+    const events = [round({}), round({ unposted: true }), round({ posted: true }), round({ unposted: true })];
+    expect(summarize({ events, since: "1970-01-01T00:00:00Z" }).reviewRounds).toBe(2);
+  });
+
+  it("reads back an unposted review round, and drops the field when it is not true (#1004)", async () => {
+    const reused = { at, kind: "review-ended", head, actOn: 0, reason: "done", unposted: true } as const;
+    written([reused, { ...reused, unposted: "yes" }]);
+    expect(await readRecords(where())).toEqual({
+      kind: "ok",
+      value: [reused, { at, kind: "review-ended", head, actOn: 0, reason: "done" }],
+    });
+  });
+
   it("reads a failed run's spent line that has no spend", async () => {
     const unmeasured = { at, kind: "spent", phase: "verify", head, reason: "unknown" } as const;
     written([unmeasured]);

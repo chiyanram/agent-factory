@@ -87,6 +87,7 @@ export type TickSetup = {
   readonly readyPrograms?: readonly string[];
   readonly now: () => number;
   readonly quietMinutes: number;
+  readonly ciWaitMinutes?: number;
   readonly pollMinutes: number;
   readonly repo: string;
   readonly dryRun: boolean;

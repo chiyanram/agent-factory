@@ -340,6 +340,13 @@ export const MACHINE_KEYS = [
     "how long an open question may sit",
     wholeNumber(999_999),
   ),
+  machine(
+    "ciWaitMinutes",
+    "FACTORY_CI_WAIT_MINUTES",
+    "preference",
+    "how long a head may wait for its CI before it goes to a person",
+    wholeNumber(999_999),
+  ),
 ] as const;
 
 export type MachineId = (typeof MACHINE_KEYS)[number]["id"];

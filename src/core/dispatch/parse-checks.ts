@@ -212,6 +212,10 @@ export function timelineParts(
   return parts.includes(BAD) ? BAD : Object.assign({}, ...parts);
 }
 
+function unpostedIn(raw: unknown): { readonly unposted?: true } {
+  return prop(raw, "unposted") === true ? { unposted: true } : {};
+}
+
 export function reviewEndedOf(raw: unknown, at: string): Event | Bad {
   const head = str(raw, "head");
   const actOn = prop(raw, "actOn");
@@ -237,6 +241,7 @@ export function reviewEndedOf(raw: unknown, at: string): Event | Bad {
         actOn: Number(actOn),
         ...Object.assign({}, ...good),
         ...runsIn(raw),
+        ...unpostedIn(raw),
         ...reason,
       };
 }

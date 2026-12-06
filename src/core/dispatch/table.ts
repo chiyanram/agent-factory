@@ -52,8 +52,11 @@
 //   ready check failed at this head, and what it ran is not     ready check again: the writer's rework changed
 //   what it would run now: other evidence rows, or other        its rows, not its code, or the project file changed
 //   allowed programs                                           the programs; each run counts towards the 3 failures
-//   ready check passed, no review at this head                 reviewer            3 rounds → needs-human
-//   Act on findings                                            writer again        3 rounds → needs-human
+//   git-host CI gate, ready check passed, CI not green yet     wait for CI; red → writer again (2 CI rounds), with
+//                                                              no review spent; still running past the CI-wait cap
+//                                                              → needs-human
+//   ready check passed (and CI green), no review at this head  reviewer            3 posted rounds → needs-human
+//   Act on findings                                            writer again        3 posted rounds → needs-human
 //   CI red                                                     writer again        2 CI rounds → needs-human
 //   local gate, no verifier run at this head                   local verifier (it also posts a commit status)
 //   local gate, the verifier failed, or a forge check is red   writer again        2 CI rounds → needs-human
@@ -94,6 +97,7 @@ import type { DesignView } from "./design.js";
 import type { DesignStep } from "./records.js";
 import type { Answer } from "../answers.js";
 import type { Evidence } from "../report.js";
+import { ciWait, RED } from "./ci-wait.js";
 
 export type ApprovalView =
   | { readonly kind: "approved"; readonly at: string; readonly lane: Lane; readonly testFirst: boolean }
@@ -126,6 +130,7 @@ export type TicketState = {
   readonly runs: Summary;
   readonly now: number;
   readonly quietMinutes: number;
+  readonly ciWaitMinutes: number;
   readonly caps: Caps;
   readonly design: DesignView;
   readonly blockers?: BlockersView;
@@ -620,15 +625,6 @@ const review: Rule = (s) => {
     : { kind: "writer", task: { kind: "act-on", head: writerHead(s) }, why: `${actOn} Act on finding(s)` };
 };
 
-const WAITS: Readonly<Record<string, Waiting>> = {
-  running: { wait: "ci", why: "CI is running at this head" },
-  none: { wait: "ci", why: "no CI result at this head yet" },
-  manual: { wait: "manual-ci", why: "a manual CI job waits for a person" },
-  skipped: { wait: "ci-skipped", why: "CI skipped this head" },
-};
-
-const RED = new Set(["failed", "canceled"]);
-
 function red(s: TicketState, failed: "forge" | "verifier"): Action {
   const head = writerHead(s);
   if (s.runs.ciRounds >= MAX_CI_ROUNDS) {
@@ -670,15 +666,30 @@ function forgeRed(s: TicketState): boolean {
   return line !== "none" && RED.has(line.pipeline.kind);
 }
 
-const gate: Rule = (s) => {
+function pipelineOf(s: TicketState): string {
   const line = open(s);
-  const pipeline = line === "none" ? "none" : line.pipeline.kind;
-  if (RED.has(pipeline)) {
-    return red(s, "forge");
-  }
-  return pipeline === "success"
-    ? green(s)
-    : { kind: "wait", ...(WAITS[pipeline] ?? { wait: "ci", why: "waiting for CI" }) };
+  return line === "none" ? "none" : line.pipeline.kind;
+}
+
+function readyAt(s: TicketState): number {
+  const r = s.runs.lastReady;
+  return r.kind === "ended" && r.head === writerHead(s) ? Date.parse(r.at) : Number.NaN;
+}
+
+function notGreen(s: TicketState, pipeline: string): Action {
+  const head = writerHead(s);
+  const cap = s.ciWaitMinutes;
+  return RED.has(pipeline) ? red(s, "forge") : ciWait({ pipeline, head, readyAt: readyAt(s), now: s.now, cap });
+}
+
+const ciFirst: Rule = (s) => {
+  const pipeline = pipelineOf(s);
+  return s.gate !== "forge-ci" || pipeline === "success" ? "next" : notGreen(s, pipeline);
+};
+
+const gate: Rule = (s) => {
+  const pipeline = pipelineOf(s);
+  return pipeline === "success" ? green(s) : notGreen(s, pipeline);
 };
 
 const RULES: readonly Rule[] = [
@@ -701,6 +712,7 @@ const RULES: readonly Rule[] = [
   conflict,
   laneRaised,
   ready,
+  ciFirst,
   review,
   localGate,
   gate,
@@ -747,7 +759,7 @@ function once(state: TicketState, action: Action): Action {
     : action;
 }
 
-const KEEPS_CLAIM: ReadonlySet<WaitKind> = new Set(["usage-limit", "claimed-elsewhere"]);
+const KEEPS_CLAIM: ReadonlySet<WaitKind> = new Set(["usage-limit", "claimed-elsewhere", "ci"]);
 
 function releasable(action: Action): action is Extract<Action, { kind: "wait" }> {
   return action.kind === "wait" && !KEEPS_CLAIM.has(action.wait);

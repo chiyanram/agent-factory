@@ -102,6 +102,7 @@ export type Steps = {
               readonly skillsMissing?: readonly string[];
               readonly traces?: readonly string[];
               readonly runs?: readonly RunNamed[];
+              readonly unposted?: true;
             }>
           | FailedSpent
         >;
