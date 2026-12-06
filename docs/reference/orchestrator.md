@@ -29,6 +29,10 @@ report, any other field, a non-zero exit, a timeout, a stall or a failed runner 
 reason never quotes the report. Its record line also names how it ended (see
 [How a run record says why the run ended](#how-a-run-record-says-why-the-run-ended)). The host decides from the report only after the runner has stopped, never through a
 symlink, and refuses to push when any new commit touches `.factory` (`excludeFactory` keeps it out of `git add`).
+It also refuses to push when a new commit's added lines or message, or the implementer's `.factory/pr.md`, hold the
+run's model token or a Claude or Copilot token's shape; that `pr.md` is neither posted nor kept, and the run is
+`blocked` with the place named. Any other secret's shape is a `secret scan, observe:` line on stderr, and the push goes
+on (`src/core/secret-scan.ts`).
 While the implementer runs, the host looks for a report the schema accepts every 5 s; once one is there, the
 implementer has a 60 s completion window. An implementer still running at its end (a child such as `gh` or an MCP
 server can keep it from exiting) is stopped, and the run is decided from its report, read again after the stop; its

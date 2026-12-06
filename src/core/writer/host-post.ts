@@ -4,10 +4,14 @@
 // commits gets one empty commit, so its draft change opens and its questions, and their answers, live there. Any
 // other run that added no commit pushes nothing. It also turns what the run ended with into what the step hands the dispatcher (outOf), and
 // hands a task the host cannot read to a person on the open change (handOver).
+//
+// Every push and PR body is scanned first (secret-scan.ts), with the run's own model token known to the scan. A PR body
+// that holds a model token refuses the push and is neither posted nor kept; the run ends blocked with the place named.
 
 import { finishFirst, finishRun, fastForwardOnly, seatOnEvery, type Next } from "../finish.js";
 import type { Done, Result } from "../forge/api.js";
-import type { PushRequest } from "../push.js";
+import type { Guard, PushRequest } from "../push.js";
+import { knownTokens, LOG_OBSERVED, prVerdict, type Scan } from "../secret-scan.js";
 import { CLEAN, type Outcome } from "../report.js";
 import type { BodyPost, PrBody } from "../post.js";
 import { keepText, readKept, recordsDirOf } from "../kept.js";
@@ -97,7 +101,25 @@ function parkedField(outcome: Outcome): { readonly parked?: { readonly until: st
   return outcome.kind === "parked" ? { parked: { until: outcome.until, said: whyText(outcome.said) } } : {};
 }
 
-function pushOf(setup: WriterSetup, p: Prepared, clone: Clone, tip: string): PushRequest {
+type Scanned = { readonly scan: Scan; readonly guards: readonly Guard[] };
+
+function scannedPr(p: Prepared, ended: Ended): { readonly ended: Ended; readonly scanned: Scanned } {
+  const scan = { known: knownTokens(p.login), observe: LOG_OBSERVED };
+  const said = ended.pr === undefined ? ({ kind: "ok" } as const) : prVerdict(ended.pr, scan);
+  if (said.kind === "ok") {
+    return { ended, scanned: { scan, guards: [] } };
+  }
+  const { pr: _held, ...rest } = ended;
+  return { ended: rest, scanned: { scan, guards: [async () => said] } };
+}
+
+function pushOf(
+  setup: WriterSetup,
+  p: Prepared,
+  clone: Clone,
+  run: { readonly tip: string; readonly scanned: Scanned },
+): PushRequest {
+  const { tip, scanned } = run;
   return {
     ...setup.push,
     repo: clone.repo,
@@ -105,7 +127,11 @@ function pushOf(setup: WriterSetup, p: Prepared, clone: Clone, tip: string): Pus
     commit: tip,
     lease: p.start.kind === "branch" ? { kind: "sha", sha: clone.start } : { kind: "absent" },
     protectedBranches: [p.base],
-    guards: [fastForwardOnly(setup.push.env), seatOnEvery(setup.push.env, { since: clone.start, seat: "writer" })],
+    guards: [
+      ...scanned.guards,
+      fastForwardOnly(setup.push.env),
+      seatOnEvery(setup.push.env, { since: clone.start, seat: "writer" }),
+    ],
   };
 }
 
@@ -147,7 +173,13 @@ async function onChange(
   setup: WriterSetup,
   input: Input,
   p: Prepared,
-  run: { readonly push: PushRequest; readonly ended: Ended; readonly number: number; readonly mode: RunMode },
+  run: {
+    readonly push: PushRequest;
+    readonly ended: Ended;
+    readonly number: number;
+    readonly mode: RunMode;
+    readonly scan: Scan;
+  },
 ): Promise<Result<WriterOut>> {
   const { ended, number } = run;
   const next = await finishRun({
@@ -158,6 +190,7 @@ async function onChange(
     push: run.push,
     pusher: setup.pusher,
     questions: setup.settings.questions,
+    scan: run.scan,
   });
   if (next.kind === "failed") {
     return next;
@@ -175,16 +208,18 @@ export async function finished(
   p: Prepared,
   run: { readonly clone: Clone; readonly ended: Ended; readonly mode: RunMode },
 ): Promise<Result<WriterOut>> {
-  const { clone, ended, mode } = run;
+  const { clone, mode } = run;
+  const { ended, scanned } = scannedPr(p, run.ended);
   if (input.change.kind === "open") {
-    const push = pushOf(setup, p, clone, ended.tip);
-    return onChange(setup, input, p, { push, ended, number: input.change.line.number, mode });
+    const push = pushOf(setup, p, clone, { tip: ended.tip, scanned });
+    const number = input.change.line.number;
+    return onChange(setup, input, p, { push, ended, number, mode, scan: scanned.scan });
   }
   const tip = await firstTip(setup, clone, ended);
   if (tip === "none") {
     return { kind: "ok", value: unpushed(ended) };
   }
-  return tip.kind === "ok" ? firstChange(setup, p, { clone, mode, ended: { ...ended, tip: tip.value } }) : tip;
+  return tip.kind === "ok" ? firstChange(setup, p, { clone, mode, scanned, ended: { ...ended, tip: tip.value } }) : tip;
 }
 
 function unpushed(ended: Ended): WriterOut {
@@ -248,16 +283,17 @@ function gitSaid(result: Exclude<GitResult, { kind: "ok" }>): string {
 async function firstChange(
   setup: WriterSetup,
   p: Prepared,
-  run: { readonly clone: Clone; readonly ended: Ended; readonly mode: RunMode },
+  run: { readonly clone: Clone; readonly ended: Ended; readonly mode: RunMode; readonly scanned: Scanned },
 ): Promise<Result<WriterOut>> {
-  const { clone, ended, mode } = run;
+  const { clone, ended, mode, scanned } = run;
   const first = await finishFirst({
     outcome: ended.outcome,
     ending: ended.ending,
     forge: setup.forge,
-    push: pushOf(setup, p, clone, ended.tip),
+    push: pushOf(setup, p, clone, { tip: ended.tip, scanned }),
     pusher: setup.pusher,
     questions: setup.settings.questions,
+    scan: scanned.scan,
     open: openFor(setup, p, clone.branch, prBodyOf(setup, mode, ended)),
   });
   if (first.kind === "failed") {

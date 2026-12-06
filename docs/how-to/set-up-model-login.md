@@ -12,8 +12,10 @@ its own token ([Copilot](#copilot)).
 | 4 | developer | When `status` warns (7 days before expiry), repeat steps 1 and 2. | The token lasts one year. |
 
 The implementer step reads it before each run and passes it as `CLAUDE_CODE_OAUTH_TOKEN` with
-`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, which keeps it out of Bash, hooks and MCP servers. No other secret goes onto the
-runner: no git host token, no `PATH` or `HOME` of yours.
+`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, which keeps it out of the environment of Bash, hooks and MCP servers. A Bash
+command can still read it from `/proc/$PPID/environ`, so the host refuses to push a commit, or to post a PR body,
+that holds it or a model token's shape ([safety](../explanation/safety.md#every-guardrail)). No other secret goes onto
+the runner: no git host token, no `PATH` or `HOME` of yours.
 The vm runner takes each value through the docker CLI's environment (`docker exec --env NAME`), never its command line.
 
 ## Copilot
