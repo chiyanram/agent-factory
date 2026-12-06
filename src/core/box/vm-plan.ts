@@ -7,18 +7,26 @@
 //   user box, the host owner's uid     every command runs as box, never as root; files keep their owner on both sides
 //   docker exec --env NAME             a value goes in through the docker CLI's environment, never its argv, so a token
 //                                      never shows in a process list
+//   --memory --memory-swap --cpus      the box caps (limits.ts), on the box's cgroup, so the box's own Docker and
+//   --pids-limit                       everything it runs share them; Sysbox nests its containers inside that cgroup
+//   --tmpfs HOME size=                 HOME is in memory and counts against the cap, so it has a size of its own
+//   GRADLE_USER_HOME /cache/gradle     Gradle's cache goes on a volume on disk, not in HOME's memory; docker rm
+//                                      --volumes removes it with the box
 //
 // A `timeout` exit counts as a timeout only when the time really ran out, so a command that exits 124 on its own is
-// still read as its exit.
+// still read as its exit. A command that did not exit 0 is read as oomKilled when docker says the box's cgroup saw an
+// OOM kill (.State.OOMKilled), since the exit code alone cannot tell the kernel's kill from any other SIGKILL.
 
 import { join } from "node:path";
 import type { Exit } from "../forge/api.js";
+import type { BoxCaps } from "./limits.js";
 import type { BoxSpec, Command, PinnedImage, Probe, Ran } from "./types.js";
 
 export const RUNTIME = "sysbox-runc";
 export const WORKDIR = "/work";
 export const USER = "box";
 export const HOME = "/home/box";
+export const GRADLE_HOME = "/cache/gradle";
 const ENGINE_WAIT_SECONDS = 60;
 const KILL_AFTER_SECONDS = 10;
 // `timeout` exits 124 when the time ran out, and 137 when the command had to be killed after it
@@ -123,8 +131,25 @@ export function readProbe(input: {
   return check.kind === "ok" ? { kind: "ready" } : { kind: "missing", reason: check.reason };
 }
 
-export function runArgs(input: { readonly name: string; readonly spec: PinnedSpec }): readonly string[] {
-  const { name, spec } = input;
+export function capArgs(caps: BoxCaps): readonly string[] {
+  return [
+    "--memory",
+    `${caps.memoryMiB}m`,
+    "--memory-swap",
+    `${caps.memoryMiB + caps.swapMiB}m`,
+    "--cpus",
+    String(caps.cpus),
+    "--pids-limit",
+    String(caps.pids),
+  ];
+}
+
+export function runArgs(input: {
+  readonly name: string;
+  readonly spec: PinnedSpec;
+  readonly caps: BoxCaps;
+}): readonly string[] {
+  const { name, spec, caps } = input;
   const mounts = [
     `type=bind,src=${spec.worktree},dst=${WORKDIR}`,
     ...spec.readOnly.map((p) => `type=bind,src=${join(spec.worktree, p)},dst=${WORKDIR}/${p},readonly`),
@@ -140,11 +165,19 @@ export function runArgs(input: { readonly name: string; readonly spec: PinnedSpe
     "--network",
     spec.network,
     ...mounts.flatMap((m) => ["--mount", m]),
+    ...capArgs(caps),
     "--mount",
     "type=volume,dst=/var/lib/docker",
+    "--mount",
+    `type=volume,dst=${GRADLE_HOME}`,
     "--tmpfs",
-    `${HOME}:rw,nosuid,nodev,mode=0700`,
-    ...[`HTTP_PROXY=${spec.proxy}`, `HTTPS_PROXY=${spec.proxy}`, `NO_PROXY=${LOCAL}`].flatMap((e) => ["--env", e]),
+    `${HOME}:rw,nosuid,nodev,mode=0700,size=${caps.homeMiB}m`,
+    ...[
+      `HTTP_PROXY=${spec.proxy}`,
+      `HTTPS_PROXY=${spec.proxy}`,
+      `NO_PROXY=${LOCAL}`,
+      `GRADLE_USER_HOME=${GRADLE_HOME}`,
+    ].flatMap((e) => ["--env", e]),
     spec.image.ref,
   ];
 }
@@ -154,7 +187,7 @@ export function setupArgs(name: string, owner: Owner): readonly (readonly string
   return [
     asRoot("groupmod", "--non-unique", "--gid", String(owner.gid), USER),
     asRoot("usermod", "--non-unique", "--uid", String(owner.uid), "--gid", String(owner.gid), USER),
-    asRoot("chown", `${USER}:${USER}`, HOME),
+    asRoot("chown", `${USER}:${USER}`, HOME, GRADLE_HOME),
     asRoot("timeout", String(ENGINE_WAIT_SECONDS), "sh", "-c", "until docker info >/dev/null 2>&1; do sleep 1; done"),
   ];
 }
@@ -197,6 +230,12 @@ export function readRan(input: {
   return TIMEOUT_CODES.has(exit.code) && elapsedSeconds >= timeoutSeconds
     ? { kind: "timedOut", seconds: timeoutSeconds }
     : { kind: "exited", code: exit.code, stdout: exit.stdout, stderr: exit.stderr };
+}
+
+export const oomArgs = (name: string): readonly string[] => ["inspect", "--format", "{{.State.OOMKilled}}", name];
+
+export function readOom(exit: Exit): boolean {
+  return exit.code === 0 && exit.stdout.trim() === "true";
 }
 
 export function readRemoved(exit: Exit): Check {

@@ -140,7 +140,7 @@ Each line that ends a run names how it ended in `reason`, one value from a close
 | `stalled` | printed nothing for the stall time |
 | `usage_limit` | was refused by the provider and parked |
 | `output_invalid` | gave an answer or a report that is missing or fails its schema |
-| `oom_killed` | went over its runner's memory cap |
+| `oom_killed` | went over its runner's memory cap (`FACTORY_BOX_MEMORY_MIB`), and the kernel killed it: docker's `OOMKilled` on `vm`, the systemd scope's `oom-kill` result on `srt` on Linux |
 | `stopped` | was stopped by a person |
 | `unknown` | ended in a way nothing classifies, or is an old line that cannot be told apart |
 
@@ -159,6 +159,9 @@ Each line that ends a run names how it ended in `reason`, one value from a close
   review, ready or verify start with no end, and an implementer start whose claim label the git host refused, which a
   `setup-refused` line ends. A review round or design run the provider refused at its usage limit writes `parked` in
   place of its `spent` or failed `design-ended` line, which ends its start with no failure counted.
+- A ready check or local verifier whose runner went over its memory cap is a failed run, not a red: it writes `spent`
+  with `oom_killed` and runs again in code as above, and no implementer run starts for it. An implementer run that
+  went over the cap ends `blocked` with `oom_killed` and goes to a person.
 - A step that cannot run writes `{"kind": "setup-refused", "phase", "why"}`, once per cause: not again while the
   ticket's newest refusal since its last `started` line names the same phase and why. A step held by a cap or the run
   hours writes none. The pass tries the step again as before.
@@ -172,7 +175,7 @@ Each line that ends a run names how it ended in `reason`, one value from a close
 **Rollback:** before older code reads the ledger again, remove every `setup-refused` line and every `spent` line
 without `spend` from `$FACTORY_HOME/runs/*/*.jsonl`. Older code refuses both, and it reads past `reason`.
 
-**Today:** nothing writes `oom_killed` (#855) or `stopped` (#770).
+**Today:** nothing writes `stopped` (#770).
 
 ## Answers
 
@@ -429,7 +432,11 @@ not block until it expires.
 The order is fixed: implementer done → ready check → git host CI → automated review → human, so a head CI rejects costs no review (ADR-0029); a project whose gate is `local` keeps implementer done → ready check → automated review → local verifier → human ([gap 2](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6681560750)).
 A head waits for its CI at most `FACTORY_CI_WAIT_MINUTES` (default 120) after its ready check passed; past that, it goes to a person.
 Limits: one run per PR, at most `FACTORY_MAX_RUNS` at once, and at most one
-heavy run (a build, an IT suite or a deploy) per machine.
+heavy run per machine: an implementer run, a ready check or a local verifier starts only while its pass holds
+`$FACTORY_HOME/heavy.lock`, for every project on the machine. While another process holds it, the pass starts no heavy
+run, logs `wait: another heavy run (pid N) is running on this machine` and writes no record, and the next pass tries
+again; a review or a design run takes no slot (`src/core/dispatch/heavy.ts`). Every runner also runs under the runner caps
+(`FACTORY_BOX_MEMORY_MIB` and the keys after it in [settings](settings.md)).
 
 ## The table
 

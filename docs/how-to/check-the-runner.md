@@ -107,3 +107,9 @@ policy never allows `/tmp` itself (srt keeps only its own `/tmp/claude` writable
 fails every Bash call with `EPERM` (#62).
 A program kept elsewhere under your home cannot be read inside `srt`: put its manager's real install folder on `PATH`,
 or add its folder to `srt.readOnly`.
+
+On Linux each `srt` command runs inside a systemd user scope with the runner caps (`systemd-run --user --scope` with
+`MemoryMax=`, `MemorySwapMax=`, `CPUQuota=`, `TasksMax=` and `OOMPolicy=stop`; the keys are in
+[settings](../reference/settings.md)). The probe makes one such scope around `true`, and refuses the runner when it
+cannot: a session with no user manager or no user bus (`XDG_RUNTIME_DIR`). A command the scope's memory cap killed
+ends the run `oom_killed`. macOS has no cgroup, so there `srt` runs with no cap.

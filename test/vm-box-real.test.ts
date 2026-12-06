@@ -1,6 +1,7 @@
 // The vm box on a real docker (#181; ADR-0012 S6, S15): the box-contract canary proves what the box hands the docker
 // CLI; this proves what the process inside the box actually sees. It needs Sysbox and a built box image, so it runs on
-// the VM and is skipped elsewhere, always with the reason:
+// the VM and is skipped elsewhere, always with the reason. It also proves the box caps hold under Sysbox: a command that
+// allocates past a small memory cap reads as oomKilled, from docker's own OOMKilled:
 //
 //   FACTORY_TEST_BOX_IMAGE=<the image ID from agent-factory box build> npx vitest run test/vm-box-real.test.ts
 
@@ -10,6 +11,7 @@ import { pinImage } from "../src/core/box/choose.js";
 import { hostDocker } from "../src/core/box/docker.js";
 import type { Box, BoxSpec, PinnedImage } from "../src/core/box/types.js";
 import { vmBox } from "../src/core/box/vm.js";
+import { DEFAULT_BOX_CAPS } from "../src/core/box/limits.js";
 import { runProcess } from "../src/core/forge/api.js";
 import { fakeToken } from "./planted.js";
 
@@ -43,12 +45,14 @@ function pinned(ref: string): PinnedImage {
   return image;
 }
 
-async function opened(ref: string): Promise<Opened> {
+const SMALL = { memoryMiB: 256, swapMiB: 0, cpus: 1, pids: 256, homeMiB: 64 };
+
+async function opened(ref: string, caps = DEFAULT_BOX_CAPS): Promise<Opened> {
   if (ref === "") {
     return { kind: "skip", why: "set FACTORY_TEST_BOX_IMAGE to an image ID from agent-factory box build to run this" };
   }
   const image = pinned(ref);
-  const box = vmBox({ docker: hostDocker(host, runProcess), image: image.ref, owner: OWNER });
+  const box = vmBox({ docker: hostDocker(host, runProcess), image: image.ref, owner: OWNER, caps });
   const probe = await box.probe();
   return probe.kind === "ready"
     ? { kind: "ready", box, image }
@@ -101,5 +105,32 @@ describe("the vm box on a real docker (#181)", () => {
     expect(names.filter((n) => n === "FACTORY_CANARY" || n === "GH_TOKEN")).toEqual([]);
     expect([planted.canary, planted.ghToken].filter((v) => stdout.includes(v))).toEqual([]);
     expect(names.filter((n) => SECRET_LIKE.test(n) && !Object.hasOwn(spec.env, n))).toEqual([]);
+  });
+
+  it("reads a command past the box's memory cap as oomKilled, and the box's HOME has its size", async (ctx) => {
+    const found = await opened(process.env.FACTORY_TEST_BOX_IMAGE ?? "", SMALL);
+    if (found.kind === "skip") {
+      ctx.skip(found.why);
+    }
+    if (found.kind !== "ready") return;
+    const made = await dockerCli(["network", "create", "--internal", network]);
+    expect(made).toMatchObject({ code: 0 });
+    const spec: BoxSpec = {
+      image: found.image,
+      worktree: process.cwd(),
+      readOnly: [],
+      env: {},
+      proxy: "http://factory-egress-canary:3128",
+      network,
+    };
+    const started = await found.box.start(spec);
+    if (started.kind !== "started") throw new Error(started.reason);
+    const run = (argv: readonly [string, ...string[]]) =>
+      found.box.run({ session: started.session, command: { argv, stdin: { kind: "none" }, timeoutSeconds: 120 } });
+    const home = await run(["df", "--output=size", "-m", "/home/box"]);
+    const grow = await run(["node", "-e", "const a = []; for (;;) a.push(Buffer.alloc(1 << 20, 1));"]);
+    await found.box.stop(started.session);
+    expect(home).toMatchObject({ kind: "exited", code: 0, stdout: expect.stringMatching(/\b64\b/) });
+    expect(grow).toEqual({ kind: "oomKilled" });
   });
 });

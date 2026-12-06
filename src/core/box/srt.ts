@@ -7,6 +7,10 @@
 // The temp folder goes by its real path, so srt's rule and the sockets srt makes there name one folder. stop removes
 // both. A command that outlives its timeout, or a stop, gets SIGTERM and then SIGKILL, sent to srt's whole process
 // group, so the sandboxed agent and everything it started go with it.
+//
+// On Linux each command runs inside a systemd user scope with the box caps (srt-scope.ts), and a command that did not
+// exit 0 is read as oomKilled when its scope ended on an OOM kill. The probe refuses a Linux host where no such scope
+// can be made.
 
 import { randomUUID } from "node:crypto";
 import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -27,7 +31,31 @@ import {
   type SrtEgress,
   type SrtHost,
 } from "./srt-plan.js";
-import type { Box, BoxSpec, Command, Copy, Done, Probe, Ran, Session } from "./types.js";
+import { DEFAULT_BOX_CAPS, type BoxCaps } from "./limits.js";
+import {
+  busEnv,
+  ctlEnv,
+  probeArgs,
+  readResult,
+  readScopeProbe,
+  resetArgs,
+  resultArgs,
+  SCOPE_BIN,
+  scopeArgs,
+  scoped,
+  SYSTEMCTL_BIN,
+} from "./srt-scope.js";
+import {
+  cleanExit,
+  type Box,
+  type BoxSpec,
+  type Command,
+  type Copy,
+  type Done,
+  type Probe,
+  type Ran,
+  type Session,
+} from "./types.js";
 
 export type SrtBoxSetup = {
   readonly run: Runner;
@@ -37,6 +65,7 @@ export type SrtBoxSetup = {
   readonly egress: SrtEgress;
   readonly caName: string;
   readonly runsDir: string;
+  readonly caps?: BoxCaps;
   readonly newName?: () => string;
   readonly tmpRoot?: string;
 };
@@ -50,6 +79,7 @@ type Live = {
   readonly policy: string;
   readonly env: Readonly<Record<string, string>>;
   readonly running: Set<AbortController>;
+  ran: number;
 };
 
 type Output = Pick<Call, "watch" | "keep">;
@@ -88,9 +118,42 @@ async function runTmp(root: string): Promise<Result<string>> {
   return made;
 }
 
+type Launch = { readonly bin: string; readonly args: readonly string[]; readonly env: NodeJS.ProcessEnv };
+
 export function srtBox(setup: SrtBoxSetup): Box {
   const newName = setup.newName ?? (() => `factory-srt-${randomUUID()}`);
   const live = new Map<string, Live>();
+  const caps = setup.caps ?? DEFAULT_BOX_CAPS;
+  const inScope = scoped(setup.host.platform);
+  const ctl = (args: readonly string[]): Promise<Exit> =>
+    setup.run({ bin: SYSTEMCTL_BIN, args, stdin: "", env: ctlEnv(setup.env) });
+
+  const launch = (runner: Live, command: Command, unit: string): Launch => {
+    const args = srtArgs(runner.policy, command);
+    return inScope
+      ? {
+          bin: SCOPE_BIN,
+          args: scopeArgs({ unit, caps, bin: setup.bin, args }),
+          env: { ...runner.env, ...busEnv(setup.env) },
+        }
+      : { bin: setup.bin, args, env: runner.env };
+  };
+
+  const oomChecked = async (unit: string, ran: Ran): Promise<Ran> => {
+    if (!inScope || cleanExit(ran)) {
+      return ran;
+    }
+    const result = readResult(await ctl(resultArgs(unit)));
+    if (result !== "clean") {
+      await ctl(resetArgs(unit));
+    }
+    return result === "oom" ? { kind: "oomKilled" } : ran;
+  };
+
+  const scopeProbe = async (version: Probe): Promise<Probe> =>
+    version.kind === "ready" && inScope
+      ? readScopeProbe(await setup.run({ bin: SCOPE_BIN, args: probeArgs(caps), stdin: "", env: ctlEnv(setup.env) }))
+      : version;
 
   const unknown = (session: Session): Failed => ({
     kind: "failed",
@@ -130,7 +193,7 @@ export function srtBox(setup: SrtBoxSetup): Box {
       ca: { name: setup.caName, file: setup.egress.caCerts },
       spec: spec.env,
     });
-    return { spec, dir, tmp: tmp.value, policy, env, running: new Set() };
+    return { spec, dir, tmp: tmp.value, policy, env, running: new Set(), ran: 0 };
   };
 
   const remove = async (name: string, runner: Live): Promise<Done> => {
@@ -162,12 +225,14 @@ export function srtBox(setup: SrtBoxSetup): Box {
     place: "srt",
 
     probe: async (): Promise<Probe> =>
-      readSrtProbe({
-        platform: setup.host.platform,
-        programs: setup.host.programs,
-        refused: setup.host.toolchains.refused,
-        version: await setup.run({ bin: setup.bin, args: VERSION_ARGS, stdin: "", env: setup.env }),
-      }),
+      scopeProbe(
+        readSrtProbe({
+          platform: setup.host.platform,
+          programs: setup.host.programs,
+          refused: setup.host.toolchains.refused,
+          version: await setup.run({ bin: setup.bin, args: VERSION_ARGS, stdin: "", env: setup.env }),
+        }),
+      ),
 
     start: async (spec) => {
       if (!spec.worktree.startsWith("/")) {
@@ -197,18 +262,18 @@ export function srtBox(setup: SrtBoxSetup): Box {
       }
       const stop = new AbortController();
       runner.running.add(stop);
+      runner.ran += 1;
+      const unit = `${session.id}-${runner.ran}`;
       const exit = setup.run({
-        bin: setup.bin,
-        args: srtArgs(runner.policy, command),
+        ...launch(runner, command, unit),
         stdin: command.stdin.kind === "text" ? command.stdin.text : "",
-        env: runner.env,
         cwd: runner.spec.worktree,
         stop: stop.signal,
         ...outputOf(command),
       });
       const ran = await timed(exit, stop, command.timeoutSeconds);
       runner.running.delete(stop);
-      return ran;
+      return oomChecked(unit, ran);
     },
 
     copyIn: (c) => copy(c, (inClone) => [c.host, inClone]),
