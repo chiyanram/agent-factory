@@ -100,6 +100,8 @@ export function runEnd(ran: Ran): RunEnd {
       return { kind: "exited", code: ran.code };
     case "timedOut":
       return { kind: "timedOut", seconds: ran.seconds };
+    case "oomKilled":
+      return { kind: "oomKilled" };
     case "failed":
       return { kind: "failed", reason: ran.reason };
   }

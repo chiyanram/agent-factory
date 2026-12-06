@@ -43,6 +43,9 @@ with `testFirst`; the engine reads that property, never the lane's name (#417).
   Bash call runs in the foreground, the agent CLI prints a progress line every 30 s, so the implementer's environment
   keeps each Bash call in the foreground for up to 15 minutes (`src/core/agent/claude-writer.ts`): a long, quiet build
   is heard, not stopped.
+- **Runner caps:** every runner has a memory, swap, CPU and process cap, and at most one heavy run (an implementer run,
+  a ready check or a local verifier) runs per machine. A ready check or verifier the memory cap killed ends
+  `oom_killed` and runs again with no implementer run (`src/core/box/limits.ts`, `src/core/dispatch/heavy.ts`).
 - **Backoff:** a failed step waits 10 s, doubling, at most 5 minutes. The next-try time is kept in the run record.
 - **Rounds:** 3 rework rounds, then a human.
 

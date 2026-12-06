@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { DEFAULT_CLAIM_LABEL } from "./core/poll.js";
 import type { Forge } from "./core/forge/types.js";
 import type { Result } from "./core/forge/api.js";
-import { hostDocker, srtBox, vmBox } from "./core/box/index.js";
+import { boxCapsOf, hostDocker, srtBox, vmBox } from "./core/box/index.js";
 import { locatePrograms } from "./core/box/srt-programs.js";
 import { locateToolchains } from "./core/box/srt-toolchains.js";
 import { openEgress } from "./core/egress/index.js";
@@ -61,13 +61,19 @@ type Planned = {
 
 export type Project = { readonly forge: Forge; readonly identity: Identity };
 
-export function hostBoxPlan(io: Io, home: string, project: string): Promise<PlanRead> {
+export async function hostBoxPlan(io: Io, home: string, project: string): Promise<PlanRead> {
   const docker = hostDocker(io.env, io.system.run);
+  const caps = boxCapsOf(io.env);
+  if (caps.kind === "failed") {
+    return caps;
+  }
   return boxPlan({
     env: io.env,
     home,
     project,
-    boxesFor: (image) => [vmBox({ docker, image: image.ref, owner: { uid: io.system.uid, gid: io.system.gid } })],
+    boxesFor: (image) => [
+      vmBox({ docker, image: image.ref, owner: { uid: io.system.uid, gid: io.system.gid }, caps: caps.value }),
+    ],
     openEgress: (o) => openEgress({ ...o, dir: join(home, "egress"), docker }),
     srtFor: async (egress) =>
       srtBox({
@@ -90,6 +96,7 @@ export function hostBoxPlan(io: Io, home: string, project: string): Promise<Plan
         egress,
         caName: settingName("egress.caCerts"),
         runsDir: join(home, "srt-runs"),
+        caps: caps.value,
       }),
   });
 }

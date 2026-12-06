@@ -10,8 +10,7 @@
 // usage_limit belongs to the parked line alone. The pair types refuse any other pair at compile time, and agrees
 // refuses it at read time.
 //
-// **Today:** nothing writes `oom_killed` (#855) or `stopped` (#770); both are on the list so a line that names them
-// reads.
+// **Today:** nothing writes `stopped` (#770); it is on the list so a line that names it reads.
 
 export const END_REASONS = [
   "done",

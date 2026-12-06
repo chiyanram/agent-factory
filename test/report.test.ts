@@ -106,6 +106,15 @@ describe("endReasonOf: how a writer run ended", () => {
     expect(reasonFor(stalled, file(DONE))).toBe("stalled");
     expect(reasonFor({ kind: "failed", reason: "docker is not running" }, file(DONE))).toBe("launch_failed");
     expect(reasonFor({ kind: "exited", code: 2 }, file(DONE))).toBe("launch_failed");
+    expect(reasonFor({ kind: "oomKilled" }, file(DONE))).toBe("oom_killed");
+  });
+
+  it("blocks a run its box's memory cap killed, for the host, and says so", () => {
+    expect(decide({ end: { kind: "oomKilled" }, file: file(DONE) })).toEqual({
+      kind: "blocked",
+      by: "host",
+      reason: "the run went over its box's memory cap, and the kernel killed it",
+    });
   });
 
   it("calls a missing, unreadable or malformed report invalid output", () => {

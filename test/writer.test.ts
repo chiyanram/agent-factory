@@ -845,6 +845,11 @@ describe("a writer run that stops says why, even before a change exists (#62)", 
     expect(valueOf(await run(setup(silent.box, forge(), []), FIX))).toMatchObject({ reason: "output_invalid" });
     const broken = fakeBox({ runs: [{ kind: "failed", reason: "docker is not running" }] });
     expect(valueOf(await run(setup(broken.box, forge(), []), FIX))).toMatchObject({ reason: "launch_failed" });
+    const killed = fakeBox({ runs: [{ kind: "oomKilled" }] });
+    expect(valueOf(await run(setup(killed.box, forge(), []), FIX))).toMatchObject({
+      outcome: "blocked",
+      reason: "oom_killed",
+    });
   });
 
   it("a blocked report: why is the writer's blocker, and no output is kept", async () => {

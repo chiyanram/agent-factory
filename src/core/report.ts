@@ -76,6 +76,7 @@ export type RunEnd =
   | { readonly kind: "hungAfterReport"; readonly windowSeconds: number }
   | { readonly kind: "timedOut"; readonly seconds: number }
   | { readonly kind: "stalled"; readonly seconds: number; readonly last: readonly string[] }
+  | { readonly kind: "oomKilled" }
   | { readonly kind: "failed"; readonly reason: string };
 
 export type Ending =
@@ -399,6 +400,8 @@ function ended(end: RunEnd): string {
       return `the run was stopped after ${end.seconds}s`;
     case "stalled":
       return `the run printed nothing for ${spoken(end.seconds)}; the host stopped it`;
+    case "oomKilled":
+      return "the run went over its box's memory cap, and the kernel killed it";
     case "failed":
       return `the box failed: ${end.reason}`;
   }
@@ -425,6 +428,7 @@ export function decide(input: { readonly end: RunEnd; readonly file: ReportFile 
 const STOPPED: Readonly<Record<Exclude<RunEnd["kind"], "exited" | "hungAfterReport">, EndReason>> = {
   timedOut: "timed_out",
   stalled: "stalled",
+  oomKilled: "oom_killed",
   failed: "launch_failed",
 };
 
