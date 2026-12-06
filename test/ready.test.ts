@@ -95,6 +95,7 @@ function plan(
       repo: p.clone,
       env: { ...p.env, GITHUB_TOKEN: "host-only", ...more },
       runsDir: join(p.root, "box-runs"),
+      project: "ledger",
     },
   };
 }
@@ -172,6 +173,7 @@ describe("the ready check (#91, #138)", () => {
       image: { kind: "pinned" },
       proxy: "http://factory-egress-ledger:3128",
       network: "factory-int-ledger",
+      labels: { project: "ledger", ticket: "PROJ-12" },
     });
     const env = start?.op === "start" ? start.spec.env : {};
     expect(Object.keys(env)).not.toContain("GITHUB_TOKEN");
@@ -416,6 +418,9 @@ describe("the local verifier (#91)", () => {
       ["success", VERIFY_CONTEXT, head, "feat/x"],
     ]);
     expect(fake.calls.flatMap((c) => (c.op === "run" ? [c.command.argv] : []))).toEqual([["make", "verify"]]);
+    expect(fake.calls.flatMap((c) => (c.op === "start" ? [c.spec.labels] : []))).toEqual([
+      { project: "ledger", ticket: "PROJ-12" },
+    ]);
     expect(existsSync(join(p.root, "planted"))).toBe(false);
   });
 
