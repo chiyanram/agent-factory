@@ -801,6 +801,28 @@ describe("a writer run that stops says why, even before a change exists (#62)", 
     expect(kept).toContain("[scrubbed]");
   });
 
+  it("a first run that asks before it commits opens its draft change on an empty commit and asks there (#1003)", async () => {
+    const asked = { status: "asked", questions: [{ question: "Which loan?", choices: ["A", "B"], recommended: 0 }] };
+    const box = writer(
+      fakeBox({ runs: [{ kind: "exited", code: 0, stdout: "", stderr: "" }] }),
+      { commit: false, report: asked, exit: 0 },
+      [],
+    );
+    const told = forge();
+    const pushes: { lease: string; branch: string }[] = [];
+    const out = valueOf(await run(setup(box, told, pushes), FIX));
+    expect(out).toMatchObject({ outcome: "asked", reason: "asked" });
+    expect(pushes).toEqual([{ lease: "absent", branch: "factory/PROJ-1" }]);
+    expect(told.opened.map((o) => o.branch)).toEqual(["factory/PROJ-1"]);
+    expect(told.log.filter((l) => l.startsWith("note 41"))).toHaveLength(1);
+    const head = origin("refs/heads/factory/PROJ-1");
+    expect(origin(`${head}^`)).toBe(origin("refs/heads/main"));
+    const git = (...args: string[]): string =>
+      execFileSync("git", args, { cwd: join(p.root, "origin.git"), encoding: "utf8" });
+    expect(git("log", "-1", "--format=%an%n%B", head)).toMatch(/^agent-factory writer\n[^\n]+\n\nAgent: writer\n/);
+    expect(git("diff", "--stat", `${head}^`, head)).toBe("");
+  });
+
   it("names how the run ended: asked, no report, a box that failed", async () => {
     const asked = { status: "asked", questions: [{ question: "Which loan?", choices: ["A", "B"], recommended: 0 }] };
     const askedBox = writer(

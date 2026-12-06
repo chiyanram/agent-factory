@@ -1,7 +1,8 @@
 // host-post — the host's push and post once a writer run ends (ADR-0012 S3, S13). On an open change it pushes on top
 // (finish.ts) and shows the run's PR body, or a cleanup run's deferred items, on the change; on a first run it pushes,
-// opens the change ready, claims it and keeps the PR body under the change's records. A run that added no
-// commit pushes nothing. It also turns what the run ended with into what the step hands the dispatcher (outOf), and
+// opens the change ready, claims it and keeps the PR body under the change's records. A first run that asks before it
+// commits gets one empty commit, so its draft change opens and its questions, and their answers, live there. Any
+// other run that added no commit pushes nothing. It also turns what the run ended with into what the step hands the dispatcher (outOf), and
 // hands a task the host cannot read to a person on the open change (handOver).
 
 import { finishFirst, finishRun, fastForwardOnly, seatOnEvery, type Next } from "../finish.js";
@@ -10,7 +11,9 @@ import type { PushRequest } from "../push.js";
 import { CLEAN, type Outcome } from "../report.js";
 import type { BodyPost, PrBody } from "../post.js";
 import { keepText, readKept, recordsDirOf } from "../kept.js";
-import type { Clone } from "./clone.js";
+import { AUTHOR, type Clone } from "./clone.js";
+import { hostGit, type GitResult } from "../git.js";
+import { agentTrailer } from "../notes.js";
 import type { FailedSpent, Spend } from "../dispatch/spend.js";
 import type { WriterRan } from "../dispatch/steps.js";
 import type { BlockedReason, EndReason } from "../end-reason.js";
@@ -173,31 +176,86 @@ export async function finished(
   run: { readonly clone: Clone; readonly ended: Ended; readonly mode: RunMode },
 ): Promise<Result<WriterOut>> {
   const { clone, ended, mode } = run;
-  const push = pushOf(setup, p, clone, ended.tip);
-  const { outcome } = ended;
   if (input.change.kind === "open") {
+    const push = pushOf(setup, p, clone, ended.tip);
     return onChange(setup, input, p, { push, ended, number: input.change.line.number, mode });
   }
-  if (ended.tip === clone.start) {
-    return {
-      kind: "ok",
-      value: {
-        head: ended.tip,
-        ...ranOf(outcome, ended.reason),
-        patch: "",
-        evidence: [],
-        hung: ended.ending.kind === "hung",
-        ...spendField(ended.spend),
-        ...whyField(whyOf(outcome, ended.said)),
-        ...traceField(ended.trace),
-      },
-    };
+  const tip = await firstTip(setup, clone, ended);
+  if (tip === "none") {
+    return { kind: "ok", value: unpushed(ended) };
   }
+  return tip.kind === "ok" ? firstChange(setup, p, { clone, mode, ended: { ...ended, tip: tip.value } }) : tip;
+}
+
+function unpushed(ended: Ended): WriterOut {
+  return {
+    head: ended.tip,
+    ...ranOf(ended.outcome, ended.reason),
+    patch: "",
+    evidence: [],
+    hung: ended.ending.kind === "hung",
+    ...spendField(ended.spend),
+    ...whyField(whyOf(ended.outcome, ended.said)),
+    ...traceField(ended.trace),
+  };
+}
+
+async function firstTip(setup: WriterSetup, clone: Clone, ended: Ended): Promise<Result<string> | "none"> {
+  if (ended.tip !== clone.start) {
+    return { kind: "ok", value: ended.tip };
+  }
+  return ended.outcome.kind === "asked" ? askingCommit(setup, clone) : "none";
+}
+
+export const ASKING_SUBJECT = "chore: open the change for the writer's questions";
+
+const WRITER_IDENTITY = {
+  GIT_AUTHOR_NAME: AUTHOR.name,
+  GIT_AUTHOR_EMAIL: AUTHOR.email,
+  GIT_COMMITTER_NAME: AUTHOR.name,
+  GIT_COMMITTER_EMAIL: AUTHOR.email,
+};
+
+const ASKING_ARGS = (start: string): readonly string[] => [
+  "-c",
+  "commit.gpgsign=false",
+  "commit-tree",
+  `${start}^{tree}`,
+  "-p",
+  start,
+  "-m",
+  ASKING_SUBJECT,
+  "-m",
+  agentTrailer({ seat: "writer" }),
+];
+
+async function askingCommit(setup: WriterSetup, clone: Clone): Promise<Result<string>> {
+  const made = await hostGit({
+    args: ASKING_ARGS(clone.start),
+    repo: { kind: "repo", path: clone.repo },
+    env: { ...setup.box.env, ...WRITER_IDENTITY },
+    stdin: { kind: "none" },
+  });
+  return made.kind === "ok"
+    ? { kind: "ok", value: made.stdout.trim() }
+    : { kind: "failed", reason: `the empty commit for the questions was not made: ${gitSaid(made)}` };
+}
+
+function gitSaid(result: Exclude<GitResult, { kind: "ok" }>): string {
+  return result.kind === "refused" ? result.reason : result.stderr.trim();
+}
+
+async function firstChange(
+  setup: WriterSetup,
+  p: Prepared,
+  run: { readonly clone: Clone; readonly ended: Ended; readonly mode: RunMode },
+): Promise<Result<WriterOut>> {
+  const { clone, ended, mode } = run;
   const first = await finishFirst({
-    outcome,
+    outcome: ended.outcome,
     ending: ended.ending,
     forge: setup.forge,
-    push,
+    push: pushOf(setup, p, clone, ended.tip),
     pusher: setup.pusher,
     questions: setup.settings.questions,
     open: openFor(setup, p, clone.branch, prBodyOf(setup, mode, ended)),

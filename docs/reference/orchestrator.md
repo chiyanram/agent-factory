@@ -13,7 +13,9 @@ and exits: `status` `done` with `evidence` rows (criterion, command, result), `a
 
 - `done` → push, post the evidence, run the ready check.
 - `asked` → push, post the questions in one `[writer] OPEN:` note, wait (the answers that close it, and how the next
-  run receives them, are under [Answers](#answers)). A note that would not read back as written (a question cut at
+  run receives them, are under [Answers](#answers)). A first run that asks before it commits gets one empty commit
+  from the host (`chore: open the change for the writer's questions`, with the `Agent: writer` trailer), so its
+  draft change opens and the questions and their answers live there. A note that would not read back as written (a question cut at
   500 characters, or split by a ` · ` or ` A) ` in its text) is never posted as `OPEN:`: the change gets
   `needs-human` and one `[coordinator] blocked:` note naming the question, with the questions as written listed.
 - `blocked` → label `needs-human` first, push the work in progress only on top of the branch, post `blocked: <reason>`
