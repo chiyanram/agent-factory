@@ -2,7 +2,9 @@
 // a START record, an approval record, or a factory/<ticket> PR, less each one whose merge is recorded and that the git
 // host lists no change for (reconciled.ts). For each one it reads the human's word (START, approval, waiver,
 // review-again), the run records, the PR and its quarantined checks, the design review's state and the blockers, and
-// hands that TicketState to the table (table.ts). A ticket it cannot read is "broken", never skipped.
+// hands that TicketState to the table (table.ts). A ticket it cannot read is "broken", never skipped. A red head's
+// failed jobs are read once: a quarantine that holds every one reads as passed; else they are sorted (red-gate.ts),
+// and a read that fails leaves the red unsorted, so it goes to the implementer as before.
 
 import { heldBy, quarantineLine, type Held, type Quarantined } from "../process/quarantine.js";
 import { readdir } from "node:fs/promises";
@@ -24,7 +26,8 @@ import { readReviewAgain, type ReviewAgainRecord } from "../review-again.js";
 import { readRecords, summarize, type Event, type Summary } from "./records.js";
 import { type HeldLock } from "../lock.js";
 import { blockersView, withIssue, type Blocker, type BlockersView, type BlockerState } from "./blockers.js";
-import type { BranchState } from "../forge/types.js";
+import type { BranchState, FailedJob } from "../forge/types.js";
+import { sortRed, UNSORTED, type RedSort } from "./red-gate.js";
 import { designView, type DesignView } from "./design.js";
 import { needsDesignReview } from "../lane.js";
 import { approvalKey, legacyKey } from "./shared.js";
@@ -192,32 +195,46 @@ function changeOf(ticket: string, lines: readonly (OpenLine | MergedLine)[]): Ch
   return only.kind === "open" ? { kind: "open", line: only } : { kind: "merged", line: only };
 }
 
-async function quarantined(setup: TickSetup, ticket: string, change: ChangeView): Promise<ChangeView> {
-  const list = setup.quarantine ?? [];
-  if (!redOpen(change) || list.length === 0) {
-    return change;
+type Gated = { readonly change: ChangeView; readonly red?: RedSort };
+
+async function gated(setup: TickSetup, ticket: string, change: ChangeView): Promise<Gated> {
+  if (!redOpen(change)) {
+    return { change };
   }
-  const held = await heldAt(setup, change.line, list);
+  const jobs = await setup.forge.failedJobs({ number: change.line.number, head: change.line.head });
+  return jobs.kind === "ok" ? redRead(setup, ticket, change, jobs.value) : { change, red: UNSORTED };
+}
+
+function redRead(
+  setup: TickSetup,
+  ticket: string,
+  change: Extract<ChangeView, { kind: "open" }>,
+  jobs: readonly FailedJob[],
+): Gated {
+  const held = heldAt(setup, jobs, setup.quarantine ?? []);
   if (held.kind === "blocks") {
-    return change;
+    return { change, red: sortRed(jobs, setup.infraExit ?? []) };
   }
   setup.log(`${ticket}: ${quarantineLine(held.shown)}`);
-  return { kind: "open", line: { ...change.line, pipeline: { kind: "success" }, quarantined: held.shown } };
+  return { change: { kind: "open", line: { ...change.line, pipeline: { kind: "success" }, quarantined: held.shown } } };
 }
 
 function redOpen(change: ChangeView): change is Extract<ChangeView, { kind: "open" }> {
   return change.kind === "open" && change.line.pipeline.kind === "failed";
 }
 
-async function heldAt(setup: TickSetup, line: OpenLine, list: readonly Quarantined[]): Promise<Held> {
-  const jobs = await setup.forge.failedJobs({ number: line.number, head: line.head });
-  return jobs.kind === "ok"
-    ? heldBy(
-        jobs.value.map((j) => j.name),
+function heldAt(setup: TickSetup, jobs: readonly FailedJob[], list: readonly Quarantined[]): Held {
+  return list.length === 0
+    ? { kind: "blocks" }
+    : heldBy(
+        jobs.map((j) => j.name),
         list,
         setup.now(),
-      )
-    : { kind: "blocks" };
+      );
+}
+
+function redField(red: RedSort | undefined): { readonly red?: RedSort } {
+  return red === undefined ? {} : { red };
 }
 
 async function waiverOf(setup: TickSetup, ticket: string): Promise<Result<WaiverView>> {
@@ -426,7 +443,7 @@ async function stateOf(
   }
   const { waiver, again } = words.value;
   const since = goAt(said.value.view) || "1970-01-01T00:00:00Z";
-  const change = await quarantined(setup, ticket, changeOf(ticket, lines));
+  const { change, red } = await gated(setup, ticket, changeOf(ticket, lines));
   const approved = said.value.record;
   const known = withSeen({ events: events.value, change, approved, since });
   const runs = summarize({ events: known, since });
@@ -449,6 +466,7 @@ async function stateOf(
         design,
         ...blockersField(blockers),
         ...programsField(setup),
+        ...redField(red),
       },
       approved,
       again,

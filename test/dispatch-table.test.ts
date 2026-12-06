@@ -507,10 +507,6 @@ describe("decide: one row each", () => {
       kind: "needs-human",
       why: expect.stringContaining("CI rounds"),
     });
-    expect(decide(state({ change: { kind: "open", line: line({ pipeline: { kind: "canceled" } }) } }))).toMatchObject({
-      kind: "writer",
-      task: { kind: "ci-red", head: H },
-    });
   });
 
   it("CI running, not there yet, or a manual job: wait", () => {
@@ -1286,5 +1282,75 @@ describe("blocked by (#494)", () => {
       kind: "wait",
       why: expect.stringContaining("blocked by"),
     });
+  });
+});
+
+describe("a red gate is sorted before any implementer run (#873)", () => {
+  const red = { kind: "open", line: line({ pipeline: { kind: "failed" } }) } as const;
+  const infra = { kind: "infra", why: "test failed with runner_system_failure, not a script failure" } as const;
+
+  it("an infra red at a git-host CI gate runs the gate again once, with no implementer run", () => {
+    expect(decide(state({ change: red, red: infra, runs: wrote(readyOk) }))).toEqual({
+      kind: "rerun",
+      head: H,
+      why: `the gate is red from the infrastructure (${infra.why}); it runs again once, with no implementer run`,
+    });
+    expect(decide(state({ change: red, red: infra }))).toMatchObject({ kind: "rerun", head: H });
+    expect(inFlight(state({ change: red, red: infra }))).toBe(true);
+  });
+
+  it("a second infra red at the same head reaches the person with the evidence, and no CI round is spent", () => {
+    const again = state({ change: red, red: infra, runs: wrote({ ...reviewed(0), gateRerun: H }) });
+    expect(decide(again)).toEqual({
+      kind: "needs-human",
+      why: `the gate is red from the infrastructure again after one re-run at ${H.slice(0, 8)}: ${infra.why}`,
+    });
+    expect(again.runs.ciRounds).toBe(0);
+  });
+
+  it("a code red and an unsorted red go to the implementer as before", () => {
+    for (const sort of [{ kind: "code" } as const, undefined]) {
+      expect(decide(state({ change: red, ...(sort === undefined ? {} : { red: sort }) }))).toMatchObject({
+        kind: "writer",
+        task: { kind: "ci-red", head: H },
+      });
+    }
+  });
+
+  it("a canceled pipeline waits and starts no run, at either gate", () => {
+    const canceled = { kind: "open", line: line({ pipeline: { kind: "canceled" } }) } as const;
+    const wait = { kind: "wait", wait: "ci-canceled", why: "CI was canceled at this head" };
+    expect(decide(state({ change: canceled }))).toEqual(wait);
+    expect(decide(state({ change: canceled, runs: wrote(readyOk) }))).toEqual(wait);
+    const passed = wrote({ ...reviewed(0), lastVerify: { kind: "ended", head: H, passed: true } });
+    expect(decide(state({ gate: "local", change: canceled, runs: passed }))).toEqual(wait);
+    expect(nextStep(decide(state({ change: canceled })))).toMatchObject({ who: "person" });
+  });
+
+  it("a local verifier killed for memory runs again once, then goes to the person", () => {
+    const oom = { kind: "ended", head: H, passed: false, oomKilled: true } as const;
+    expect(decide(state({ gate: "local", runs: wrote({ ...reviewed(0), lastVerify: oom }) }))).toMatchObject({
+      kind: "rerun",
+      head: H,
+    });
+    const rerun = wrote({ ...reviewed(0), gateRerun: H });
+    expect(decide(state({ gate: "local", runs: rerun }))).toEqual({ kind: "verify", head: H });
+    expect(decide(state({ gate: "local", runs: { ...rerun, lastVerify: oom } }))).toMatchObject({
+      kind: "needs-human",
+      why: expect.stringContaining("oom_killed"),
+    });
+  });
+
+  it("a local gate with a forge check red sorts that red too", () => {
+    const passed = wrote({ ...reviewed(0), lastVerify: { kind: "ended", head: H, passed: true } });
+    expect(decide(state({ gate: "local", change: red, runs: passed, red: infra }))).toMatchObject({ kind: "rerun" });
+  });
+
+  it("a red pipeline after the merge is outside the factory: the merge is reconciled", () => {
+    const merged: TicketState["change"] = {
+      kind: "merged",
+      line: { kind: "merged", number: 12, branch: "factory/PROJ-1", fork: false },
+    };
+    expect(decide(state({ change: merged, red: infra }))).toEqual({ kind: "reconcile" });
   });
 });

@@ -12,6 +12,8 @@
 //              acted on, per rule ID (review-ended acted); a row kept before #488 has no rule ID: "unrecorded"
 //   spend      what each run kind spent (usage.ts); a run that was not measured is counted in unmeasured
 //   rescues    each hand-over a person took back with a START or an approval (touches.ts), and the hand-over's why
+//   infraReruns  the gate re-runs the factory made for an infrastructure red (red-gate.ts), counted apart from the CI
+//              rounds; a line with none leaves it out
 //
 // **Today:** a rescue is a hand-over only: a waiver or a person's own push to the branch is not in the run records yet,
 // so it is not counted (#614).
@@ -99,5 +101,11 @@ export function timelineOf(
     acted: actedSum(events),
     ...spendSum(events),
     rescues: rescuesOf(events),
+    ...infraRerunsOf(events),
   };
+}
+
+function infraRerunsOf(events: readonly Event[]): { readonly infraReruns?: number } {
+  const n = events.filter((e) => e.kind === "gate-rerun").length;
+  return n === 0 ? {} : { infraReruns: n };
 }

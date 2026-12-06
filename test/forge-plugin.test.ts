@@ -244,8 +244,12 @@ describe("the forge as a plugin (#134 PR C)", () => {
       expect(await forge.failedJobs({ number: 5, head: sha })).toEqual({
         kind: "ok",
         value: [
-          { name: "lint", log: { kind: "tail", text: "step 1\nFAIL lint" } },
-          { name: "external", log: { kind: "none", why: "not a GitHub Actions job: its log is on its own site" } },
+          { name: "lint", reason: "failure", log: { kind: "tail", text: "step 1\nFAIL lint" } },
+          {
+            name: "external",
+            reason: "failure",
+            log: { kind: "none", why: "not a GitHub Actions job: its log is on its own site" },
+          },
         ],
       });
       const calls = await fakes.calls();
@@ -253,6 +257,27 @@ describe("the forge as a plugin (#134 PR C)", () => {
         `repos/chiyanram/ledger/commits/${sha}/check-runs?filter=latest&per_page=100`,
         `repos/chiyanram/ledger/commits/${sha}/status?per_page=100`,
         "repos/chiyanram/ledger/actions/jobs/7/logs",
+      ]);
+    } finally {
+      await fakes.remove();
+    }
+  });
+
+  it("re-runs a red Actions job through the plugin, as a write (#873)", async () => {
+    const sha = "b".repeat(40);
+    const { setup, fakes } = await bundled([
+      http("200 OK", {
+        check_runs: [{ id: 7, name: "lint", conclusion: "startup_failure", app: { slug: "github-actions" } }],
+      }),
+      http("201 Created", {}),
+    ]);
+    try {
+      const forge = pluginForge({ setup, plugin: "github", forge: "github", project: "chiyanram/ledger" });
+      expect(await forge.retryJobs({ number: 5, head: sha })).toEqual({ kind: "ok" });
+      const calls = await fakes.calls();
+      expect(calls.map((c) => c.argv[2])).toEqual([
+        `repos/chiyanram/ledger/commits/${sha}/check-runs?filter=latest&per_page=100`,
+        "repos/chiyanram/ledger/actions/jobs/7/rerun",
       ]);
     } finally {
       await fakes.remove();

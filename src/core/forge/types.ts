@@ -71,7 +71,7 @@ export type CiConfig =
 
 export type StatusState = "pending" | "success" | "failed";
 export type JobLog = { readonly kind: "tail"; readonly text: string } | { readonly kind: "none"; readonly why: string };
-export type FailedJob = { readonly name: string; readonly log: JobLog };
+export type FailedJob = { readonly name: string; readonly reason?: string; readonly log: JobLog };
 
 export type CommitStatus = {
   readonly sha: string;
@@ -113,4 +113,5 @@ export type Forge = {
   openChange(input: ChangeRequest): Promise<Result<number>>;
   changes(input: { readonly label: string }): Promise<Result<Changes>>;
   failedJobs(input: { readonly number: number; readonly head: string }): Promise<Result<readonly FailedJob[]>>;
+  retryJobs(input: { readonly number: number; readonly head: string }): Promise<Done>;
 };

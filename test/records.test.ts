@@ -370,3 +370,46 @@ describe("the closed reason on every line that ends a run", () => {
     expect(verifyRun.after.failedRuns).toEqual({ kind: "failed", phase: "verify", head, at: [at], why: "unknown" });
   });
 });
+
+describe("a gate re-run and an oom-killed verifier in the records (#873)", () => {
+  const where = () => ({ home, project: "ledger", ticket: "PROJ-1" });
+  const at = "2026-11-23T09:00:00Z";
+  const head = "a".repeat(40);
+  const since = "1970-01-01T00:00:00Z";
+  const rerun = { at, kind: "gate-rerun", head, why: "runner lost" } as const;
+  const oom = { at, kind: "verify-ended", head, passed: false, reason: "oom_killed" } as const;
+
+  it("reads back a gate-rerun line and a verify-ended line whose reason is oom_killed", async () => {
+    for (const line of [rerun, oom] as const) {
+      expect(await record({ where: where(), event: line })).toEqual({ kind: "ok" });
+    }
+    expect(await readRecords(where())).toEqual({ kind: "ok", value: [rerun, oom] });
+  });
+
+  it("refuses an oom_killed verifier that passed, and a gate-rerun with no head", async () => {
+    mkdirSync(join(home, "runs", "ledger"), { recursive: true });
+    const file = join(home, "runs", "ledger", "PROJ-1.jsonl");
+    for (const bad of [
+      { ...oom, passed: true },
+      { at, kind: "gate-rerun", why: "x" },
+    ]) {
+      writeFileSync(file, `${JSON.stringify(bad)}\n`);
+      expect(await readRecords(where())).toMatchObject({ kind: "failed" });
+    }
+  });
+
+  it("the summary keeps the head of the last re-run, marks an oom-killed verifier, and a re-run clears that verifier run", () => {
+    expect(summarize({ events: [oom], since }).lastVerify).toEqual({
+      kind: "ended",
+      head,
+      passed: false,
+      oomKilled: true,
+    });
+    const after = summarize({ events: [oom, rerun], since });
+    expect(after.gateRerun).toBe(head);
+    expect(after.lastVerify).toEqual({ kind: "none" });
+    expect(after.ciRounds).toBe(0);
+    expect(EMPTY.gateRerun).toBe("");
+    expect(isActivity(rerun)).toBe(true);
+  });
+});

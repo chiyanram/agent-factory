@@ -145,10 +145,17 @@ there.
   quarantined, `{"quarantine": {"checks": [{"check": "e2e-firefox", "owner": "ram", "added": "2026-11-11", "expires":
   "2026-11-25", "ticket": "#512"}], "maxDays": 14}}`. Every field is required, and `expires` may be at most
   `maxDays` after `added`. A red head whose every failed job is quarantined and unexpired does not block: each pass
-  logs it, and the ping that the gate is green names each check and its expiry. The factory never re-runs a red
-  check. A team or user file, a branch or the rules pack cannot set it. **Today:** an entry names a CI job, as the git
-  host reports its failed jobs; the engine reads no test report, so it cannot quarantine one test inside a job, and a
-  job-wide entry also hides a new real failure in that job until it expires.
+  logs it, and the ping that the gate is green names each check and its expiry. The factory never re-runs a code
+  red (an infra red runs again once: `infraExit` below). A team or user file, a branch or the rules pack cannot set
+  it. **Today:** an entry names a CI job, as the git host reports its failed jobs; the engine reads no test report, so
+  it cannot quarantine one test inside a job, and a job-wide entry also hides a new real failure in that job until it
+  expires.
+- `infraExit` (locked, the project file only; default none): the exit codes, 1 to 255, a person lists as
+  infrastructure, `{"infraExit": [137, 75]}`. A failed CI job whose runner's last exit line names one sorts as an infra
+  red: the gate runs again once at that head with no implementer run, and a second infra red goes to a person
+  ([ADR-0030](../adr/0030-sort-a-red-gate.md)). A project whose CI waits for a service, or has a setup step that can
+  time out, makes that step exit with its own code and lists it here. A team or user file, a branch or the rules pack
+  cannot set it.
 - `work`: `true` marks a work project. Once a layer sets it, no lower layer unsets it, and `specStore` must stay
   `local`.
 - `repoCommits`: `true` lets the factory commit the spec, the brief and the glossary to the product repo (P9 in
@@ -222,7 +229,7 @@ Every key has a class, fixed in code (`src/core/settings/keys.ts`):
 | cap | the lowest value wins | `ready.timeoutMinutes`, `policy.<write>.cap`, `caps.*`, `eval.judgeUsdPerRun`, `implementer.minutes`, `implementer.stallMinutes`, `review.maxFinders`, `runHours`, `quarantine.maxDays` |
 | allow-list | the team's entries stay; a lower layer adds only where the team marks the key `open` | `ready.programs`, `egress.allow`, `srt.readOnly` |
 | deny-list | all layers add | `ready.testFiles`, `ready.judgeFiles`, `lanes.oneWayDoor` |
-| locked | the highest layer that sets it wins | `gate`, `verify`, `connectors`, `plugins`, `approval.floor`, `gitHost`, `gitHostName`, `identity`, `quarantine.checks`, `review.lenses`, `review.findPrompt`, `review.verifyPrompt`, `egress.image`, `rulebook` |
+| locked | the highest layer that sets it wins | `gate`, `verify`, `connectors`, `plugins`, `approval.floor`, `gitHost`, `gitHostName`, `identity`, `quarantine.checks`, `infraExit`, `review.lenses`, `review.findPrompt`, `review.verifyPrompt`, `egress.image`, `rulebook` |
 | preference | the lowest layer wins | the models, `claimLabel`, `quietMinutes`, `ciWaitMinutes`, `questions`, `poll.minutes`, `window.hours`, `egress.upstreamProxy`, `egress.caCerts`, `gitHostProject` and `clone` (the project file only) |
 
 - A lower layer that loosens a safety key (any class but preference) stops the read, and so the run, with the key, the

@@ -110,6 +110,12 @@ const RUN: Readonly<Record<ForgeOp, Run>> = {
       (r, v) => ({ number: r.int(v, "number"), head: r.text(v, "head") }),
       async (x) => value(await f.failedJobs(x)),
     ),
+  retryJobs: (f, i) =>
+    withInput(
+      i,
+      (r, v) => ({ number: r.int(v, "number"), head: r.text(v, "head") }),
+      async (x) => done(await f.retryJobs(x)),
+    ),
   addLabel: (f, i) => withInput(i, labelOf, async (x) => done(await f.addLabel(x))),
   removeLabel: (f, i) => withInput(i, labelOf, async (x) => done(await f.removeLabel(x))),
   note: (f, i) =>

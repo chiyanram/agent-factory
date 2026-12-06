@@ -170,5 +170,6 @@ export function pluginForge(target: PluginTarget): Forge {
     openChange: (i) => opened(target, { ...i, title: scrubSecrets(i.title), body: cleanedPost(i.body) }),
     changes: (i): Promise<Result<Changes>> => read(target, "changes", i, changesOf),
     failedJobs: (i): Promise<Result<readonly FailedJob[]>> => read(target, "failedJobs", i, failedJobsOf),
+    retryJobs: (i) => written(target, "retryJobs", i),
   };
 }

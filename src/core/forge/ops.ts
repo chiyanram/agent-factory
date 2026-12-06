@@ -31,6 +31,7 @@ export const FORGE_OPS = {
   lineFinding: "forge.write",
   status: "forge.write",
   openChange: "forge.write",
+  retryJobs: "forge.write",
 } as const satisfies Readonly<Record<string, "forge.read" | "forge.write">>;
 
 export type ForgeOp = keyof typeof FORGE_OPS;

@@ -54,6 +54,7 @@ function forge(claimed: readonly number[] | "down"): Forge {
       claimed === "down" ? { kind: "failed", reason: "gh is down" } : { kind: "ok", value: claimed },
     changes: async () => ({ kind: "ok", value: { team: [], open: [], merged: [] } }),
     failedJobs: notUsed,
+    retryJobs: notUsed,
     addLabel: notUsed,
     removeLabel: notUsed,
     note: notUsed,

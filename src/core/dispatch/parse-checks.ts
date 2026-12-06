@@ -14,6 +14,7 @@ import {
   str,
   runsIn,
   onlyReason,
+  reasonOr,
   spendField,
   spendIn,
   splitField,
@@ -79,11 +80,17 @@ export function readyEndedOf(raw: unknown, at: string): Event | Bad {
   return typeof passed === "boolean" ? { at, kind: "ready-ended", head, passed, ...end, ...extras } : BAD;
 }
 
+function verifyReason(raw: unknown, passed: unknown): { readonly reason: "done" | "oom_killed" } | Bad {
+  return passed === false && reasonOr(raw, "done") === "oom_killed"
+    ? { reason: "oom_killed" }
+    : onlyReason(raw, "done");
+}
+
 export function verifyEndedOf(raw: unknown, at: string): Event | Bad {
   const head = str(raw, "head");
   const passed = prop(raw, "passed");
   const next = nextTryField(raw);
-  const reason = onlyReason(raw, "done");
+  const reason = verifyReason(raw, passed);
   return head === BAD || next === BAD || reason === BAD || typeof passed !== "boolean"
     ? BAD
     : { at, kind: "verify-ended", head, passed, ...next, ...reason };
@@ -194,6 +201,14 @@ function countsIn(raw: unknown): { readonly rounds: number; readonly unmeasured:
   return isCount(rounds) && isCount(unmeasured) ? { rounds: Number(rounds), unmeasured: Number(unmeasured) } : BAD;
 }
 
+function infraRerunsIn(raw: unknown): { readonly infraReruns?: number } | Bad {
+  const n = prop(raw, "infraReruns");
+  if (n === undefined) {
+    return {};
+  }
+  return isCount(n) ? { infraReruns: Number(n) } : BAD;
+}
+
 export function timelineParts(
   raw: unknown,
 ): Omit<Extract<Event, { kind: "timeline" }>, "at" | "kind" | "number"> | Bad {
@@ -201,6 +216,7 @@ export function timelineParts(
   const parts = [
     found === BAD ? BAD : { found: found.found ?? {} },
     countsIn(raw),
+    infraRerunsIn(raw),
     ...(
       [
         ["acted", recordOf(prop(raw, "acted"), actedCountsOf)],

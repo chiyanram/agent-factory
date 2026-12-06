@@ -248,12 +248,13 @@ export type Summary = {
       };
   readonly lastVerify:
     | { readonly kind: "none" }
-    | { readonly kind: "ended"; readonly head: string; readonly passed: boolean };
+    | { readonly kind: "ended"; readonly head: string; readonly passed: boolean; readonly oomKilled?: true };
   readonly reviewRounds: number;
   readonly lastReview:
     | { readonly kind: "none" }
     | { readonly kind: "ended"; readonly head: string; readonly actOn: number };
   readonly ciRounds: number;
+  readonly gateRerun: string;
   readonly reviewFailures: number;
   readonly verifyFailures: number;
   readonly nextTry: { readonly kind: "none" } | ({ readonly kind: "set" } & NextTry);
@@ -299,6 +300,7 @@ export const EMPTY: Summary = {
   reviewRounds: 0,
   lastReview: { kind: "none" },
   ciRounds: 0,
+  gateRerun: "",
   reviewFailures: 0,
   verifyFailures: 0,
   nextTry: { kind: "none" },
@@ -451,7 +453,12 @@ const STEPS: Steps = {
     interrupted: { kind: "none" },
     failedRuns: endedRun(s, "verify"),
     parked: UNPARKED,
-    lastVerify: { kind: "ended", head: e.head, passed: e.passed },
+    lastVerify: {
+      kind: "ended",
+      head: e.head,
+      passed: e.passed,
+      ...(e.reason === "oom_killed" ? { oomKilled: true } : {}),
+    },
     verifyFailures: s.verifyFailures + Number(!e.passed),
     nextTry: nextTryView(e.nextTry),
   }),
@@ -475,6 +482,11 @@ const STEPS: Steps = {
   parked: parkedStep,
   "design-noted": (s) => ({ ...s, ...seedTurn(s, "needs-you") }),
   pinged: (s, e) => ({ ...s, ...seedTurn(s, "ready-to-merge"), pingedAt: e.head }),
+  "gate-rerun": (s, e) => ({
+    ...s,
+    gateRerun: e.head,
+    lastVerify: s.lastVerify.kind === "ended" && s.lastVerify.head === e.head ? { kind: "none" } : s.lastVerify,
+  }),
   turn: (s, e) => ({ ...s, turn: e.to, turnRead: true }),
   waiting: (s) => s,
   blocked: (s, e) => ({ ...s, ...seedTurn(s, "needs-you"), blocked: [...s.blocked, e.why] }),

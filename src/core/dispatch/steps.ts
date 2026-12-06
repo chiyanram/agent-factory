@@ -107,7 +107,7 @@ export type Steps = {
           | FailedSpent
         >;
       };
-  readonly verify: Step<RunInput, { readonly passed: boolean }>;
+  readonly verify: Step<RunInput, { readonly passed: boolean; readonly oomKilled?: boolean }>;
   readonly designReview: Step<
     DesignInput,
     DesignRan<{ readonly findings: readonly DesignFinding[] }>,

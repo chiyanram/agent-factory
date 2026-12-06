@@ -20,8 +20,11 @@
 // with no record, which would look like someone else's.
 //
 // A pass records first and then pings, so each ping goes once; a line that cannot be written sends no ping, and the
-// next pass tries again. A ping only informs: one that fails is printed, and the pass goes on. The factory never
-// re-runs a red check: a check a person quarantined reads as passed, and any other goes back to the implementer.
+// next pass tries again. A ping only informs: one that fails is printed, and the pass goes on. A check a person
+// quarantined reads as passed. A red from the infrastructure (red-gate.ts) is run again once: the pass records the
+// "gate-rerun" line first, then asks the git host to retry the failed jobs (a local gate's verifier just runs again),
+// so a rerun the host refuses is never asked twice; the next infra red at that head goes to a person. Any other red
+// goes back to the implementer.
 //
 // A lock file keeps two passes from running at once (a pass by hand while the orchestrator loop runs, a run of an
 // hour); src/core/lock.ts takes it, and of two passes that find one stale lock only one keeps it. No
@@ -99,6 +102,7 @@ export type TickSetup = {
   readonly caps: Caps;
   readonly specs?: SpecStore;
   readonly quarantine?: readonly Quarantined[];
+  readonly infraExit?: readonly number[];
   readonly passLock?: HeldLock;
 };
 
@@ -189,10 +193,23 @@ async function mergeOf(
   return kept.kind === "ok" ? { kind: "ok", value: { number: n, at: landed.value.at } } : kept;
 }
 
+async function rerun(setup: TickSetup, state: TicketState, a: Extract<Action, { kind: "rerun" }>): Promise<Done> {
+  const event = { at: at(setup), kind: "gate-rerun", head: a.head, why: a.why } as const;
+  const kept = await record({ where: where(setup, state), event });
+  const n = number(state);
+  if (kept.kind === "failed" || state.gate === "local") {
+    return kept;
+  }
+  return n === "none"
+    ? { kind: "failed", reason: "no open change to run CI again on" }
+    : setup.forge.retryJobs({ number: n, head: a.head });
+}
+
 const FORGE: Handler<Promise<Done> | "none"> = {
   "needs-human": (setup, state, a) => handOverRun(setup, state, a.why, a.run),
   release: (setup, state, a) => releaseClaim(setup, state, a.why),
   ping: (setup, state, a) => ping(setup, state, a.head),
+  rerun: (setup, state, a) => rerun(setup, state, a),
   "design-note": (setup, state, a) => designNote(setup, state, a),
   held: (setup, state, a) => holdRecorded(setup, state, a),
   "blockers-unread": (setup, state, a) =>
@@ -244,6 +261,7 @@ const RUN: Handler<Promise<Logged | Unavailable> | "none"> = {
   "needs-human": () => "none",
   release: () => "none",
   ping: () => "none",
+  rerun: () => "none",
   "design-note": () => "none",
   held: () => "none",
   "blockers-unread": () => "none",
@@ -267,6 +285,7 @@ const DESCRIBE: Describe = {
   verify: (a) => `local verifier at ${a.head.slice(0, 8)}`,
   design: (a) => `${a.step === "review" ? "design review" : "design verify pass"} at spec ${a.spec.slice(0, 8)}`,
   ping: (a) => `ping at ${a.head.slice(0, 8)}`,
+  rerun: (a) => `rerun the gate at ${a.head.slice(0, 8)}: ${a.why}`,
   "design-note": (a) => `design note: ${a.why}`,
   held: (a) => `wait: ${a.why}${a.ping ? " (the person is told)" : ""}`,
   "blockers-unread": (a) => `wait: the git host did not answer for a blocker: ${a.why}`,

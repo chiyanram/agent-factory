@@ -71,11 +71,18 @@ describe("prompts/coordinator.md (#486)", () => {
     expect(flat).toContain("Keep no ticket's facts");
   });
 
-  it("says a red check is never re-run by the factory, here and in the orchestrator reference", () => {
+  it("says a red is sorted first: only an infra red runs again once, any other is a fail (ADR-0030)", () => {
     for (const text of [prompt, reference]) {
+      const flat = text.replace(/\s+/g, " ");
       expect(text).not.toMatch(/flaky job gets a rerun|not rerun yet/);
+      expect(flat).toContain("ADR-0030");
+      expect(flat).toMatch(
+        /infrastructure runs the gate again once with no implementer run|An infra red runs the gate again once at its head with no implementer run/,
+      );
     }
-    expect(reference).toContain("A red check is a fail: the factory\nnever re-runs it");
+    expect(reference.replace(/\s+/g, " ")).toContain(
+      "A code or unknown red is a fail: it sends the implementer back as a CI round.",
+    );
   });
 
   it("names none of the old loop commands: the orchestrator claims, releases and reconciles (#766)", () => {

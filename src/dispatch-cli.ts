@@ -1,6 +1,6 @@
 // dispatch-cli — `agent-factory dispatch <project>`: the orchestrator loop, or one pass with --once, and the setup of
 // each pass on this host: the settings, the notifier, the spec store and the steps a pass runs (the box plan, the
-// plugins, the engine's process and quarantine, and the writer, ready, review, verify and design steps). board,
+// plugins, the engine's process, quarantine and infraExit, and the writer, ready, review, verify and design steps). board,
 // handoff and waiting read a dry pass from the same setup. egress reads the same box plan, because its live checks run
 // in the box a pass starts.
 //
@@ -27,6 +27,7 @@ import { hashesOf, runPlugins, type PluginHash } from "./core/process/use.js";
 import { ENGINE_PROCESS, type Process } from "./core/process/read.js";
 import type { LaneProps } from "./core/lane.js";
 import { readQuarantine, type Quarantined } from "./core/process/quarantine.js";
+import { readInfraExit } from "./core/process/infra-exit.js";
 import { readyPrograms, readyStep, verifyStep, type BoxPlan } from "./core/ready/steps.js";
 import { designSteps } from "./core/design/step.js";
 import { designSetup } from "./core/design/settings.js";
@@ -57,6 +58,7 @@ type Planned = {
   readonly plugins: readonly PluginHash[];
   readonly lanes: readonly LaneProps[];
   readonly quarantine: readonly Quarantined[];
+  readonly infraExit: readonly number[];
 };
 
 export type Project = { readonly forge: Forge; readonly identity: Identity };
@@ -97,11 +99,15 @@ export function hostBoxPlan(io: Io, home: string, project: string): Promise<Plan
 async function processAndQuarantine(
   home: string,
   project: string,
-): Promise<Result<Process & { readonly quarantine: readonly Quarantined[] }>> {
+): Promise<Result<Process & { readonly quarantine: readonly Quarantined[]; readonly infraExit: readonly number[] }>> {
   const quarantine = await readQuarantine({ home, project, now: Date.now() });
-  return quarantine.kind === "ok"
-    ? { kind: "ok", value: { ...ENGINE_PROCESS, quarantine: quarantine.value } }
-    : quarantine;
+  const infraExit = await readInfraExit({ home, project });
+  if (quarantine.kind === "failed") {
+    return quarantine;
+  }
+  return infraExit.kind === "ok"
+    ? { kind: "ok", value: { ...ENGINE_PROCESS, quarantine: quarantine.value, infraExit: infraExit.value } }
+    : infraExit;
 }
 
 export async function stepsFor(io: Io, opened: Project, home: string, project: string): Promise<Result<Planned>> {
@@ -156,6 +162,7 @@ export async function stepsFor(io: Io, opened: Project, home: string, project: s
       plugins: hashesOf(used.value.plugins),
       lanes: own.value.lanes,
       quarantine: own.value.quarantine,
+      infraExit: own.value.infraExit,
       ...programsOf(plan),
     },
   };

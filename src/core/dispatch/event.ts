@@ -124,7 +124,7 @@ export type Event =
       readonly head: string;
       readonly passed: boolean;
       readonly nextTry?: NextTry;
-      readonly reason: "done";
+      readonly reason: "done" | "oom_killed";
     }
   | {
       readonly at: string;
@@ -198,6 +198,7 @@ export type Event =
       readonly why: string;
     }
   | { readonly at: string; readonly kind: "pinged"; readonly head: string }
+  | { readonly at: string; readonly kind: "gate-rerun"; readonly head: string; readonly why: string }
   | { readonly at: string; readonly kind: "turn"; readonly to: TurnLane }
   | { readonly at: string; readonly kind: "waiting"; readonly since: string }
   | { readonly at: string; readonly kind: "blocked"; readonly why: string }
@@ -231,6 +232,7 @@ export type Event =
       readonly spend: Readonly<Partial<Record<RunKind, Spend>>>;
       readonly unmeasured: number;
       readonly rescues: readonly Rescue[];
+      readonly infraReruns?: number;
     };
 
 export type EventMap = { readonly [E in Event as E["kind"]]: E };
