@@ -169,15 +169,21 @@ export function liveChecks(input: CheckInput): readonly LiveCheck[] {
   ];
 }
 
-export function answerOf(ran: Ran): Answer {
+function unanswered(ran: Exclude<Ran, { readonly kind: "exited" }>): string {
   switch (ran.kind) {
     case "failed":
-      return { kind: "none", reason: `the runner could not run it: ${ran.reason}` };
+      return `the runner could not run it: ${ran.reason}`;
     case "timedOut":
-      return { kind: "none", reason: `no answer in ${ran.seconds} s` };
-    case "exited":
-      return jsonOf(ran.stdout.trim().split("\n").at(-1) ?? "", ran);
+      return `no answer in ${ran.seconds} s`;
+    case "oomKilled":
+      return "the runner went over its memory cap";
   }
+}
+
+export function answerOf(ran: Ran): Answer {
+  return ran.kind === "exited"
+    ? jsonOf(ran.stdout.trim().split("\n").at(-1) ?? "", ran)
+    : { kind: "none", reason: unanswered(ran) };
 }
 
 function jsonOf(line: string, ran: Extract<Ran, { readonly kind: "exited" }>): Answer {

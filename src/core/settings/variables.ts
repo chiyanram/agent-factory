@@ -76,6 +76,19 @@ const DRY: readonly string[] = ["0", "1"];
 
 export const RUNNERS = ["none", "srt", "vm"] as const;
 
+export const BOX_CAP_RANGES = {
+  memoryMiB: [256, 1_048_576],
+  swapMiB: [0, 1_048_576],
+  cpus: [1, 256],
+  pids: [64, 4_194_304],
+  homeMiB: [16, 65_536],
+} as const;
+
+const boxCap = (cap: keyof typeof BOX_CAP_RANGES): Check => {
+  const [least, most] = BOX_CAP_RANGES[cap];
+  return wholeFrom(least, most);
+};
+
 const absolutePath: Check = (value) =>
   typeof value === "string" && value.startsWith("/") && !value.includes("\u0000") ? "" : "an absolute file path";
 
@@ -160,6 +173,35 @@ export const MACHINE_KEYS = [
     "allow-list",
     "the srt runner: more folders under your home it allows back read-only, such as a toolchain no known manager holds (#371)",
     folders,
+  ),
+  machine(
+    "box.memoryMiB",
+    "FACTORY_BOX_MEMORY_MIB",
+    "cap",
+    "each runner's memory in MiB, its HOME and its own Docker included; past it the kernel kills a process in the runner (default 8192)",
+    boxCap("memoryMiB"),
+  ),
+  machine(
+    "box.swapMiB",
+    "FACTORY_BOX_SWAP_MIB",
+    "cap",
+    "each runner's swap on top of its memory, in MiB (default 0)",
+    boxCap("swapMiB"),
+  ),
+  machine("box.cpus", "FACTORY_BOX_CPUS", "cap", "the CPUs each runner may use (default 4)", boxCap("cpus")),
+  machine(
+    "box.pids",
+    "FACTORY_BOX_PIDS",
+    "cap",
+    "the processes and threads each runner may hold (default 4096)",
+    boxCap("pids"),
+  ),
+  machine(
+    "box.homeMiB",
+    "FACTORY_BOX_HOME_MIB",
+    "cap",
+    "the size of a vm runner's HOME, a tmpfs in its memory, in MiB (default 1024)",
+    boxCap("homeMiB"),
   ),
   machine("egress.image", "FACTORY_EGRESS_IMAGE", "locked", "the egress proxy's image, pinned by digest"),
   machine("egress.upstreamProxy", "FACTORY_UPSTREAM_PROXY", "preference", "at work: the company proxy, host:port"),

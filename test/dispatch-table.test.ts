@@ -1327,17 +1327,11 @@ describe("a red gate is sorted before any implementer run (#873)", () => {
     expect(nextStep(decide(state({ change: canceled })))).toMatchObject({ who: "person" });
   });
 
-  it("a local verifier killed for memory runs again once, then goes to the person", () => {
-    const oom = { kind: "ended", head: H, passed: false, oomKilled: true } as const;
-    expect(decide(state({ gate: "local", runs: wrote({ ...reviewed(0), lastVerify: oom }) }))).toMatchObject({
-      kind: "rerun",
-      head: H,
-    });
-    const rerun = wrote({ ...reviewed(0), gateRerun: H });
-    expect(decide(state({ gate: "local", runs: rerun }))).toEqual({ kind: "verify", head: H });
-    expect(decide(state({ gate: "local", runs: { ...rerun, lastVerify: oom } }))).toMatchObject({
-      kind: "needs-human",
-      why: expect.stringContaining("oom_killed"),
+  it("a failed local verifier is never rerun as infra: it goes to the implementer", () => {
+    const failed = wrote({ ...reviewed(0), gateRerun: "", lastVerify: { kind: "ended", head: H, passed: false } });
+    expect(decide(state({ gate: "local", runs: failed, red: infra }))).toMatchObject({
+      kind: "writer",
+      task: { kind: "verify-failed", head: H },
     });
   });
 

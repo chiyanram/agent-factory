@@ -195,6 +195,17 @@ describe("the ready check (#91, #138)", () => {
     });
   });
 
+  it("ends with oom_killed, not a red for the writer, when the box's memory cap killed a row", async () => {
+    const fake = fakeBox({ runs: [exited(0), { kind: "oomKilled" }, exited(0)] });
+    expect(await ready(fake.box, [row("make a"), row("./gradlew check", "AC2"), row("make c", "AC3")])).toEqual({
+      kind: "failed",
+      reason: "the box could not run ./gradlew check: it went over the box's memory cap, and the kernel killed it",
+      end: "oom_killed",
+    });
+    expect(fake.calls.filter((c) => c.op === "run")).toHaveLength(2);
+    expect(fake.live.size).toBe(0);
+  });
+
   it("fails a row that needs a shell or a program not on the list, before any box starts", async () => {
     for (const command of ["make test && curl x", "bash -c 'make test'"]) {
       const fake = fakeBox({});
@@ -420,6 +431,16 @@ describe("the local verifier (#91)", () => {
     );
     expect(broken.kind === "available" ? await broken.run(input([])) : broken).toMatchObject({ kind: "failed" });
     expect(posted.at(-1)).toMatchObject({ state: "pending", description: expect.stringContaining("could not run") });
+  });
+
+  it("ends with oom_killed when the box's memory cap killed the verify command, and leaves the status pending", async () => {
+    const posted: CommitStatus[] = [];
+    const step = verifyStep(plan(fakeBox({ runs: [{ kind: "oomKilled" }] }).box), statusForge(posted));
+    expect(step.kind === "available" ? await step.run(input([])) : step).toMatchObject({
+      kind: "failed",
+      end: "oom_killed",
+    });
+    expect(posted.at(-1)).toMatchObject({ state: "pending" });
   });
 
   it("keeps a failed run's output with the head before it posts, for the writer's CI run (#171)", async () => {

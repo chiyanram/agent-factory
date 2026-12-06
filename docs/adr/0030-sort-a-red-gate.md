@@ -19,8 +19,8 @@ signals: the host or the runner wrote them, not the code under test.
 
 | # | decision |
 |---|---|
-| G1 | **A red is sorted before any implementer run, on hard signals only.** `infra`: every failed job failed for the infrastructure: its host failure reason is not a script failure, or the runner's own last exit line names an exit the project file lists in `infraExit`, or the local verifier's record says `oom_killed`. `code`: a failed job is a script failure with an exit not listed. `unknown`: anything else (no reason, an unknown failure, a timeout once the script ran). The words of a test's output never sort a red. |
-| G2 | **An infra red runs the gate again once, with no implementer run.** The factory records the re-run, then asks the git host to retry the failed jobs (a local gate's verifier runs again). It spends no CI round. A second infra red at the same head goes to the person, with the evidence. |
+| G1 | **A red is sorted before any implementer run, on hard signals only.** `infra`: every failed job failed for the infrastructure: its host failure reason is not a script failure, or the runner's own last exit line names an exit the project file lists in `infraExit`. `code`: a failed job is a script failure with an exit not listed. `unknown`: anything else (no reason, an unknown failure, a timeout once the script ran). The words of a test's output never sort a red. |
+| G2 | **An infra red runs the gate again once, with no implementer run.** The factory records the re-run, then asks the git host to retry the failed jobs. It spends no CI round. A second infra red at the same head goes to the person, with the evidence. |
 | G3 | **Code and unknown go to the implementer as before.** ADR-0024 R2 and R5 hold for them: a CI round with the log, and 2 CI rounds end in `needs-human`. |
 | G4 | **A canceled pipeline waits for a person.** It starts no run. |
 | G5 | **`infraExit` lives in the project file alone**, a list of exit codes from 1 to 255, none by default, like a quarantine (R3): no branch, team file, user file or rules pack chooses how its own red is sorted. A service that never turned healthy, or a timeout before any test ran, has no host signal of its own: the project's CI exits with a code it lists. |
@@ -30,8 +30,8 @@ signals: the host or the runner wrote them, not the code under test.
 The rules are built in `src/core/dispatch/red-gate.ts`, `src/core/dispatch/table.ts`, `src/core/dispatch/tick.ts`
 and `src/core/process/infra-exit.ts`; the git hosts' `retryJobs` is in `src/core/forge/`.
 
-**Today:** the box does not report an OOM kill to the local verifier yet, so no verifier record says `oom_killed`
-until #1012 lands; the table already sorts one that does.
+A runner the memory cap killed (an `oom_killed` end on a ready check or the local verifier) is not sorted here: that
+run failed, and the step runs again in code after its backoff, with no implementer run (retry.ts).
 
 ## Considered
 

@@ -60,7 +60,8 @@
 //   CI red from the infrastructure (red-gate.ts)               run the gate again, no writer; again → needs-human
 //   CI red, code or unknown                                    writer again        2 CI rounds → needs-human
 //   local gate, no verifier run at this head                   local verifier (it also posts a commit status)
-//   local gate, the verifier failed, or a forge check is red   sorted the same way as CI red
+//   local gate, the verifier failed                            writer again        2 CI rounds → needs-human
+//   local gate, a forge check is red                           sorted the same way as CI red
 //   local gate, the verifier passed                            ping the human once
 //   CI running, none yet, or a manual job                      wait
 //   gate green                                                 ping the human once; never merge
@@ -99,7 +100,7 @@ import type { DesignStep } from "./records.js";
 import type { Answer } from "../answers.js";
 import type { Evidence } from "../report.js";
 import { ciWait } from "./ci-wait.js";
-import { gateRed, MAX_CI_ROUNDS, UNSORTED, verifierSort, type RedSort } from "./red-gate.js";
+import { gateRed, MAX_CI_ROUNDS, UNSORTED, type RedSort } from "./red-gate.js";
 
 export { MAX_CI_ROUNDS };
 
@@ -632,7 +633,7 @@ const review: Rule = (s) => {
 };
 
 function red(s: TicketState, failed: "forge" | "verifier"): Action {
-  const sort = failed === "forge" ? (s.red ?? UNSORTED) : verifierSort(s.runs.lastVerify);
+  const sort = failed === "forge" ? (s.red ?? UNSORTED) : UNSORTED;
   return gateRed({ failed, head: writerHead(s), sort, rerun: s.runs.gateRerun, ciRounds: s.runs.ciRounds });
 }
 

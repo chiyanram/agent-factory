@@ -106,7 +106,7 @@ describe("finishRun", () => {
     });
     expect(next).toEqual({ kind: "ok", value: { kind: "ready-check", head: B, evidence } });
     expect(log).toEqual([
-      "push bbbb guards=3",
+      "push bbbb guards=4",
       "note [writer] done at bbbbbbbb\n\n- AC1 refuses a reserved loan · make test · 142 passed",
     ]);
   });
@@ -179,7 +179,7 @@ describe("finishRun", () => {
 
     function blockedAt(n: number, items: readonly string[]): Log {
       return [
-        "push bbbb guards=3",
+        "push bbbb guards=4",
         `label ${NEEDS_HUMAN}`,
         [`note [coordinator] blocked: question ${n} ${WHY}`, "", ...items.map((i) => `- ${i}`)].join("\n"),
       ];
@@ -227,7 +227,7 @@ describe("finishRun", () => {
       pusher: pusher(log),
     });
     expect(next).toEqual({ kind: "ok", value: { kind: "needs-human", reason: "the run exited 2" } });
-    expect(log).toEqual([`label ${NEEDS_HUMAN}`, "push bbbb guards=4", "note [coordinator] blocked: the run exited 2"]);
+    expect(log).toEqual([`label ${NEEDS_HUMAN}`, "push bbbb guards=5", "note [coordinator] blocked: the run exited 2"]);
   });
 
   it("parked: pushes the work in progress on top of the branch only, with no label and no note (#707)", async () => {
@@ -244,7 +244,7 @@ describe("finishRun", () => {
       kind: "ok",
       value: { kind: "parked", head: B, until: "2026-11-17T15:00:00Z", said: "You've hit your limit" },
     });
-    expect(log).toEqual(["push bbbb guards=4"]);
+    expect(log).toEqual(["push bbbb guards=5"]);
   });
 
   it("parked: a push that fails goes to a person, as a blocked run does (#707)", async () => {
@@ -266,7 +266,7 @@ describe("finishRun", () => {
       },
     });
     expect(log).toEqual([
-      "push bbbb guards=4",
+      "push bbbb guards=5",
       `label ${NEEDS_HUMAN}`,
       "note [coordinator] blocked: the provider's usage limit stopped the run; its work in progress was not pushed: refused: touches CI config",
     ]);
@@ -300,7 +300,7 @@ describe("finishRun", () => {
       value: { kind: "needs-human", reason: "the push failed: the branch feat/x moved since the run started" },
     });
     expect(log).toEqual([
-      "push bbbb guards=3",
+      "push bbbb guards=4",
       `label ${NEEDS_HUMAN}`,
       "note [coordinator] blocked: the push failed: the branch feat/x moved since the run started",
     ]);

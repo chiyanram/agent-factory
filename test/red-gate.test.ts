@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exitCodeOf, gateRed, MAX_CI_ROUNDS, sortRed, UNSORTED, verifierSort } from "../src/core/dispatch/red-gate.js";
+import { exitCodeOf, gateRed, MAX_CI_ROUNDS, sortRed, UNSORTED } from "../src/core/dispatch/red-gate.js";
 import type { FailedJob } from "../src/core/forge/types.js";
 
 const H = "1".repeat(40);
@@ -63,17 +63,6 @@ describe("sortRed: a red gate sorted on hard signals only", () => {
       why: "e2e failed with runner_system_failure, not a script failure; lint failed with runner_system_failure, not a script failure",
     });
     expect(sortRed([], [])).toEqual(UNSORTED);
-  });
-});
-
-describe("verifierSort: the local verifier's record", () => {
-  it("an oom_killed verifier run is infra; any other failed run is unknown", () => {
-    expect(verifierSort({ kind: "ended", head: H, passed: false, oomKilled: true })).toEqual({
-      kind: "infra",
-      why: "the local verifier was killed for memory (oom_killed)",
-    });
-    expect(verifierSort({ kind: "ended", head: H, passed: false })).toEqual(UNSORTED);
-    expect(verifierSort({ kind: "none" })).toEqual(UNSORTED);
   });
 });
 

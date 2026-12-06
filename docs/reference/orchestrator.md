@@ -29,6 +29,10 @@ report, any other field, a non-zero exit, a timeout, a stall or a failed runner 
 reason never quotes the report. Its record line also names how it ended (see
 [How a run record says why the run ended](#how-a-run-record-says-why-the-run-ended)). The host decides from the report only after the runner has stopped, never through a
 symlink, and refuses to push when any new commit touches `.factory` (`excludeFactory` keeps it out of `git add`).
+It also refuses to push when a new commit's added lines or message, or the implementer's `.factory/pr.md`, hold the
+run's model token or a Claude or Copilot token's shape; that `pr.md` is neither posted nor kept, and the run is
+`blocked` with the place named. Any other secret's shape is a `secret scan, observe:` line on stderr, and the push goes
+on (`src/core/secret-scan.ts`).
 While the implementer runs, the host looks for a report the schema accepts every 5 s; once one is there, the
 implementer has a 60 s completion window. An implementer still running at its end (a child such as `gh` or an MCP
 server can keep it from exiting) is stopped, and the run is decided from its report, read again after the stop; its
@@ -136,7 +140,7 @@ Each line that ends a run names how it ended in `reason`, one value from a close
 | `stalled` | printed nothing for the stall time |
 | `usage_limit` | was refused by the provider and parked |
 | `output_invalid` | gave an answer or a report that is missing or fails its schema |
-| `oom_killed` | went over its runner's memory cap |
+| `oom_killed` | went over its runner's memory cap (`FACTORY_BOX_MEMORY_MIB`), and the kernel killed it: docker's `OOMKilled` on `vm`, the systemd scope's `oom-kill` result on `srt` on Linux |
 | `stopped` | was stopped by a person |
 | `unknown` | ended in a way nothing classifies, or is an old line that cannot be told apart |
 
@@ -155,6 +159,9 @@ Each line that ends a run names how it ended in `reason`, one value from a close
   review, ready or verify start with no end, and an implementer start whose claim label the git host refused, which a
   `setup-refused` line ends. A review round or design run the provider refused at its usage limit writes `parked` in
   place of its `spent` or failed `design-ended` line, which ends its start with no failure counted.
+- A ready check or local verifier whose runner went over its memory cap is a failed run, not a red: it writes `spent`
+  with `oom_killed` and runs again in code as above, and no implementer run starts for it. An implementer run that
+  went over the cap ends `blocked` with `oom_killed` and goes to a person.
 - A step that cannot run writes `{"kind": "setup-refused", "phase", "why"}`, once per cause: not again while the
   ticket's newest refusal since its last `started` line names the same phase and why. A step held by a cap or the run
   hours writes none. The pass tries the step again as before.
@@ -168,7 +175,7 @@ Each line that ends a run names how it ended in `reason`, one value from a close
 **Rollback:** before older code reads the ledger again, remove every `setup-refused` line and every `spent` line
 without `spend` from `$FACTORY_HOME/runs/*/*.jsonl`. Older code refuses both, and it reads past `reason`.
 
-**Today:** nothing writes `oom_killed` (#855) or `stopped` (#770).
+**Today:** nothing writes `stopped` (#770).
 
 ## Answers
 
@@ -421,9 +428,9 @@ otherwise it names `agent-factory dispatch <project>` while a change is claimed.
 implementer run ([ADR-0030](../adr/0030-sort-a-red-gate.md)), on the git host's failure reason for each failed job and
 the runner's last exit line: `infra` when every failed job failed for the infrastructure (a reason that is not a script
 failure, such as GitLab's `runner_system_failure` or GitHub's `startup_failure`; an exit the project file lists in
-`infraExit`; a local verifier record that says `oom_killed`), `code` for a script failure, `unknown` for anything else.
+`infraExit`), `code` for a script failure, `unknown` for anything else.
 An infra red runs the gate again once at its head with no implementer run and no CI round spent: the pass records a
-`gate-rerun` line, then asks the git host to retry the failed jobs (a local gate's verifier runs again); a second infra
+`gate-rerun` line, then asks the git host to retry the failed jobs; a second infra
 red at that head goes to a person with the evidence. A code or unknown red is a fail: it sends the implementer back as
 a CI round. A canceled pipeline starts no run and waits for a person. Only a person re-runs a code red, or quarantines
 a CI job in the project file's `quarantine.checks` (owner, added, expiry at most `quarantine.maxDays` later, ticket): a
@@ -432,7 +439,11 @@ timeline line counts the infra re-runs apart, as `infraReruns`.
 The order is fixed: implementer done → ready check → git host CI → automated review → human, so a head CI rejects costs no review (ADR-0029); a project whose gate is `local` keeps implementer done → ready check → automated review → local verifier → human ([gap 2](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6681560750)).
 A head waits for its CI at most `FACTORY_CI_WAIT_MINUTES` (default 120) after its ready check passed; past that, it goes to a person.
 Limits: one run per PR, at most `FACTORY_MAX_RUNS` at once, and at most one
-heavy run (a build, an IT suite or a deploy) per machine.
+heavy run per machine: an implementer run, a ready check or a local verifier starts only while its pass holds
+`$FACTORY_HOME/heavy.lock`, for every project on the machine. While another process holds it, the pass starts no heavy
+run, logs `wait: another heavy run (pid N) is running on this machine` and writes no record, and the next pass tries
+again; a review or a design run takes no slot (`src/core/dispatch/heavy.ts`). Every runner also runs under the runner caps
+(`FACTORY_BOX_MEMORY_MIB` and the keys after it in [settings](settings.md)).
 
 ## The table
 
@@ -450,7 +461,7 @@ runs none of these steps (its settings deny `dispatch`, `review` and `setup`).
 | the gate is red from the infrastructure (every failed job: a host reason that is not a script failure, or an exit listed in `infraExit`) | the pass records a `gate-rerun` and asks the git host to retry the failed jobs, once per head, with no implementer run and no CI round; a second infra red at that head: label `needs-human` with the evidence |
 | the pipeline at the head was canceled | wait: a person runs CI again or pushes; no run starts |
 | the evidence fails at the head | the orchestrator loop starts a rework run; after 3 failures, label `needs-human` |
-| the project's gate is `local` and the verifier has not run at this head | the local verifier runs `verify` on a runner and posts `agent-factory/verify` at the head; it failing is sorted as red CI is: an `oom_killed` record runs it again once, any other failure sends the implementer back |
+| the project's gate is `local` and the verifier has not run at this head | the local verifier runs `verify` on a runner and posts `agent-factory/verify` at the head; it failing sends the implementer back, as a code red does; a verifier run the memory cap killed runs again in code |
 | the gate is green and no Act on is open | assign a maintainer, `status "ready"`, ping the human; **never merge**: only a human merges, and zero findings is not a pass ([Q5b](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6681168344)) |
 | the PR is merged | reconcile the claim; a retro runs only when a person starts it (#488) |
 | the project is at its day cap or its window share | the pass starts no run and sends one notice; the ticket keeps its records and goes on when the cap allows |

@@ -1891,7 +1891,7 @@ describe("tick", () => {
     expect(second.find((l) => l.startsWith("note #12")) ?? "").toContain("infrastructure again after one re-run");
   });
 
-  it("a local verifier killed for memory is run again once: the rerun is only recorded, nothing asks the git host (#873)", async () => {
+  it("a local gate whose forge check is red from the infrastructure asks the git host to retry it once (#873)", async () => {
     await approved();
     const where = { home, project: "ledger", ticket: "PROJ-1" };
     const events: readonly Event[] = [
@@ -1908,22 +1908,33 @@ describe("tick", () => {
       },
       { at: "2026-11-07T09:05:00Z", kind: "ready-ended", reason: "done", head: H, passed: true, why: "" },
       { at: "2026-11-07T09:10:00Z", kind: "review-ended", reason: "done", head: H, actOn: 0 },
-      { at: "2026-11-07T09:20:00Z", kind: "verify-ended", reason: "oom_killed", head: H, passed: false },
+      { at: "2026-11-07T09:20:00Z", kind: "verify-ended", reason: "done", head: H, passed: true },
     ];
     for (const event of events) {
       await record({ where, event });
     }
-    const changes = { team, open: [open({ pipeline: { kind: "none" } })], merged: [] };
+    const changes = { team, open: [open({ pipeline: { kind: "failed" } })], merged: [] };
     const log: string[] = [];
-    await tick({ ...setup(changes, log), gate: "local" });
+    await tick({
+      ...setup(changes, log),
+      gate: "local",
+      forge: {
+        ...forge(changes, log),
+        failedJobs: async () => ({
+          kind: "ok",
+          value: [{ name: "sonar", reason: "runner_system_failure", log: { kind: "none", why: "x" } }],
+        }),
+        retryJobs: async ({ number }) => {
+          log.push(`retry #${number}`);
+          return { kind: "ok" };
+        },
+      },
+    });
+    expect(log.filter((l) => l.startsWith("retry"))).toEqual(["retry #12"]);
     const read = await readRecords(where);
     expect(read.kind === "ok" ? read.value.filter((e) => e.kind === "gate-rerun") : read).toMatchObject([
       { kind: "gate-rerun", head: H },
     ]);
-    expect(log.some((l) => l.includes("not used"))).toBe(false);
-    const next: string[] = [];
-    await tick({ ...setup(changes, next), gate: "local", dryRun: true });
-    expect(next).toContain(`log PROJ-1: local verifier at ${H.slice(0, 8)} (dry run)`);
   });
 
   it("a rerun the git host refuses fails the pass's action and starts no implementer run (#873)", async () => {
@@ -4286,5 +4297,104 @@ describe("a session that waits for the operator", () => {
       const ran = await waitingPass(waitingOn({ kind: "failed", reason: "github: 502" }, [], []));
       expect(ran).toEqual({ kind: "failed", reason: "the waiting:operator label was not read: github: 502" });
     });
+  });
+});
+
+describe("the box's memory cap and the machine's one heavy run", () => {
+  const where = () => ({ home, project: "ledger", ticket: "PROJ-1" });
+  const writerDone = {
+    at: "2026-11-07T09:00:00Z",
+    kind: "writer-ended",
+    mode: "fix",
+    head: H,
+    outcome: "done",
+    reason: "done",
+    patch: "p",
+    evidence: [],
+    hung: false,
+  } as const;
+  const at = (time: string) => () => Date.parse(time);
+
+  it("a ready check the memory cap killed ends with oom_killed and runs again in code, with no implementer run", async () => {
+    await approved();
+    await record({ where: where(), event: writerDone });
+    const oom = {
+      kind: "available",
+      run: async () => ({
+        kind: "failed" as const,
+        reason: "it went over the box's memory cap",
+        end: "oom_killed" as const,
+      }),
+    } as const;
+    const steps: Steps = { ...STEPS_TODAY, ready: oom };
+    const changes = { team, open: [open()], merged: [] };
+    await tick(setup(changes, [], { steps, now: at("2026-11-07T10:00:00Z") }));
+    await tick(setup(changes, [], { steps, now: at("2026-11-07T10:05:00Z") }));
+    const read = await readRecords(where());
+    const events = read.kind === "ok" ? read.value : [];
+    const runs = events.filter((e) => e.kind === "started" || e.kind === "spent" || e.kind === "setup-refused");
+    expect(runs.map((e) => [e.kind, "phase" in e ? e.phase : "", "reason" in e ? e.reason : ""])).toEqual([
+      ["started", "ready", ""],
+      ["spent", "ready", "oom_killed"],
+      ["started", "ready", ""],
+      ["spent", "ready", "oom_killed"],
+    ]);
+  });
+
+  it("starts no ready check or implementer run while another process holds the machine's heavy-run slot", async () => {
+    await approved();
+    await record({ where: where(), event: writerDone });
+    let readyRuns = 0;
+    const steps: Steps = {
+      ...STEPS_TODAY,
+      ready: {
+        kind: "available",
+        run: async () => {
+          readyRuns += 1;
+          return { kind: "ok", value: { passed: true, why: "", human: false } };
+        },
+      },
+    };
+    const held = await takeLock(join(home, "heavy.lock"));
+    if (held.kind !== "held") throw new Error("the heavy-run slot was not free");
+    const log: string[] = [];
+    await tick(setup({ team, open: [open()], merged: [] }, log, { steps }));
+    expect(readyRuns).toBe(0);
+    expect(log).toContainEqual(
+      expect.stringMatching(/PROJ-1: wait: another heavy run \(pid \d+\) is running on this machine/),
+    );
+    const read = await readRecords(where());
+    const kinds = read.kind === "ok" ? read.value.map((e) => e.kind) : [];
+    expect(kinds).not.toContain("started");
+    expect(kinds).not.toContain("setup-refused");
+    await held.release();
+    await tick(setup({ team, open: [open()], merged: [] }, [], { steps }));
+    expect(readyRuns).toBe(1);
+    expect(existsSync(join(home, "heavy.lock"))).toBe(false);
+  });
+
+  it("a review is no heavy run: it starts while the slot is held", async () => {
+    await approved();
+    await record({ where: where(), event: writerDone });
+    await record({
+      where: where(),
+      event: { at: "2026-11-07T09:05:00Z", kind: "ready-ended", reason: "done", head: H, passed: true, why: "" },
+    });
+    let reviews = 0;
+    const steps: Steps = {
+      ...STEPS_TODAY,
+      review: {
+        kind: "available",
+        run: async () => {
+          reviews += 1;
+          return { kind: "failed", reason: "not needed here" };
+        },
+      },
+    };
+    const held = await takeLock(join(home, "heavy.lock"));
+    if (held.kind !== "held") throw new Error("the heavy-run slot was not free");
+    await tick(setup({ team, open: [open()], merged: [] }, [], { steps }));
+    await held.release();
+    expect(reviews).toBe(1);
   });
 });

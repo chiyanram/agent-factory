@@ -1,20 +1,20 @@
-// red-gate — what a red gate does, sorted before any implementer run (ADR-0030, which amends ADR-0024 R2). Pure. A red
-// is sorted on hard signals only, never on a guess from a log's words:
+// red-gate — what a red CI check does, sorted before any implementer run (ADR-0030, which amends ADR-0024 R2). Pure. A
+// red is sorted on hard signals only, never on a guess from what a test printed:
 //
 //   infra     every failed job failed for the infrastructure: the git host's failure reason for the job is not a
 //             script failure (GitLab's runner_system_failure, stuck_or_timeout_failure, a job never picked up; GitHub's
 //             startup_failure), or the runner's own last exit line names an exit the project file lists in infraExit
 //             (a service that never turned healthy, or a timeout before any test ran, is the project's own exit to
-//             list), or the local verifier's record says oom_killed
+//             list)
 //   code      a failed job is a script failure whose exit is not listed
 //   unknown   anything else: no reason, an unknown failure, a timeout once the script ran, a job no log or reason names
 //
 // An infra red runs the gate again once at its head, with no implementer run and no CI round spent; a second infra red
 // at the same head goes to the person, with the evidence. Code and unknown go to the implementer as a CI round, as
-// before, and 2 CI rounds end in needs-human. A canceled pipeline is no red: it waits for a person (ci-wait.ts).
+// before, and 2 CI rounds end in needs-human. A canceled pipeline is no red: it waits for a person (ci-wait.ts). A
+// local verifier the memory cap killed is no red either: its run failed, and retry.ts runs it again in code.
 
 import type { FailedJob, JobLog } from "../forge/types.js";
-import type { Summary } from "./records.js";
 import type { Action } from "./table.js";
 
 export const MAX_CI_ROUNDS = 2;
@@ -78,12 +78,6 @@ export function sortRed(jobs: readonly FailedJob[], infraExit: readonly number[]
   }
   const why = infraWhy(sorts);
   return why === "" ? UNSORTED : { kind: "infra", why };
-}
-
-export function verifierSort(v: Summary["lastVerify"]): RedSort {
-  return v.kind === "ended" && v.oomKilled === true
-    ? { kind: "infra", why: "the local verifier was killed for memory (oom_killed)" }
-    : UNSORTED;
 }
 
 function infraAction(why: string, head: string, rerun: string): Action {

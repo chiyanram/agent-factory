@@ -26,6 +26,7 @@ export { vmBox, type Docker, type VmBoxSetup } from "./vm.js";
 export { srtBox, type SrtBoxSetup } from "./srt.js";
 export { SRT_VERSION, srtPolicy, type SrtEgress, type SrtHost } from "./srt-plan.js";
 export { hostDocker } from "./docker.js";
+export { boxCapsOf, DEFAULT_BOX_CAPS, type BoxCaps } from "./limits.js";
 export { buildBox, readBoxFile, type Built } from "./built.js";
 export type { Owner } from "./vm-plan.js";
 

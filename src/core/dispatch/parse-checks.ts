@@ -14,7 +14,6 @@ import {
   str,
   runsIn,
   onlyReason,
-  reasonOr,
   spendField,
   spendIn,
   splitField,
@@ -80,17 +79,11 @@ export function readyEndedOf(raw: unknown, at: string): Event | Bad {
   return typeof passed === "boolean" ? { at, kind: "ready-ended", head, passed, ...end, ...extras } : BAD;
 }
 
-function verifyReason(raw: unknown, passed: unknown): { readonly reason: "done" | "oom_killed" } | Bad {
-  return passed === false && reasonOr(raw, "done") === "oom_killed"
-    ? { reason: "oom_killed" }
-    : onlyReason(raw, "done");
-}
-
 export function verifyEndedOf(raw: unknown, at: string): Event | Bad {
   const head = str(raw, "head");
   const passed = prop(raw, "passed");
   const next = nextTryField(raw);
-  const reason = verifyReason(raw, passed);
+  const reason = onlyReason(raw, "done");
   return head === BAD || next === BAD || reason === BAD || typeof passed !== "boolean"
     ? BAD
     : { at, kind: "verify-ended", head, passed, ...next, ...reason };

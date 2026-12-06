@@ -3,16 +3,32 @@
 // throws.
 //
 // A box this Box did not start, or has stopped, gets no docker call: a run or a copy is refused, and a stop has nothing
-// to do. So a stale session never runs a command in, or removes, someone else's container.
+// to do. So a stale session never runs a command in, or removes, someone else's container. Every box starts under the
+// caps it was given, the defaults when none (limits.ts), and a command that did not exit 0 is checked against docker's
+// own OOM kill flag.
 
 import { randomUUID } from "node:crypto";
 import type { Call, Exit, Runner } from "../forge/api.js";
-import type { Box, BoxSpec, Command, Copy, Done, Probe, Ran, Session, Started } from "./types.js";
+import {
+  cleanExit,
+  type Box,
+  type BoxSpec,
+  type Command,
+  type Copy,
+  type Done,
+  type Probe,
+  type Ran,
+  type Session,
+  type Started,
+} from "./types.js";
+import { DEFAULT_BOX_CAPS, type BoxCaps } from "./limits.js";
 import {
   checkSpec,
   execArgs,
   imageArgs,
   insideWorktree,
+  oomArgs,
+  readOom,
   readProbe,
   readRan,
   readRemoved,
@@ -29,6 +45,7 @@ export type VmBoxSetup = {
   readonly docker: Docker;
   readonly image: string;
   readonly owner: Owner;
+  readonly caps?: BoxCaps;
   readonly newName?: () => string;
   readonly now?: () => number;
 };
@@ -46,6 +63,7 @@ function outputOf(command: Command): Output {
 
 export function vmBox(setup: VmBoxSetup): Box {
   const { docker, owner } = setup;
+  const caps = setup.caps ?? DEFAULT_BOX_CAPS;
   const newName = setup.newName ?? (() => `factory-box-${randomUUID()}`);
   const now = setup.now ?? Date.now;
   const live = new Map<string, BoxSpec>();
@@ -81,6 +99,9 @@ export function vmBox(setup: VmBoxSetup): Box {
     return { kind: "ok" };
   };
 
+  const oomChecked = async (name: string, ran: Ran): Promise<Ran> =>
+    cleanExit(ran) || !readOom(await call(oomArgs(name))) ? ran : { kind: "oomKilled" };
+
   const unknown = (session: Session): Failed => ({
     kind: "failed",
     reason: `box ${session.id} is not running in this vm box`,
@@ -112,7 +133,7 @@ export function vmBox(setup: VmBoxSetup): Box {
         return { kind: "failed", reason: checked.reason };
       }
       const name = newName();
-      const ran = await step(runArgs({ name, spec: checked.spec }));
+      const ran = await step(runArgs({ name, spec: checked.spec, caps }));
       const ready = ran.kind === "ok" ? await prepare(name) : ran;
       if (ready.kind === "failed") {
         return ready;
@@ -133,7 +154,8 @@ export function vmBox(setup: VmBoxSetup): Box {
         command.stdin.kind === "text" ? command.stdin.text : "",
         outputOf(command),
       );
-      return readRan({ exit, timeoutSeconds: command.timeoutSeconds, elapsedSeconds: (now() - began) / 1000 });
+      const ran = readRan({ exit, timeoutSeconds: command.timeoutSeconds, elapsedSeconds: (now() - began) / 1000 });
+      return oomChecked(session.id, ran);
     },
 
     copyIn: (c) => copy(c, (inBox) => ["cp", "--archive", c.host, inBox]),

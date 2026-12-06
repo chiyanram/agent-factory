@@ -137,6 +137,7 @@ type Act = {
   readonly skipHook?: boolean;
   readonly plant?: string;
   readonly pr?: string;
+  readonly extra?: { readonly path: string; readonly text: string };
 };
 
 function boxGit(dir: string, ...args: string[]): string {
@@ -149,6 +150,9 @@ function commitWork(dir: string, act: Act): void {
   if (act.plant !== undefined) {
     mkdirSync(join(dir, act.plant, ".."), { recursive: true });
     writeFileSync(join(dir, act.plant), '{ "hooks": {} }\n');
+  }
+  if (act.extra !== undefined) {
+    writeFileSync(join(dir, act.extra.path), act.extra.text);
   }
   boxGit(dir, "add", "-A");
   const hooks = act.skipHook === true ? ["-c", "core.hooksPath=/dev/null"] : [];
@@ -846,6 +850,11 @@ describe("a writer run that stops says why, even before a change exists (#62)", 
     expect(valueOf(await run(setup(silent.box, forge(), []), FIX))).toMatchObject({ reason: "output_invalid" });
     const broken = fakeBox({ runs: [{ kind: "failed", reason: "docker is not running" }] });
     expect(valueOf(await run(setup(broken.box, forge(), []), FIX))).toMatchObject({ reason: "launch_failed" });
+    const killed = fakeBox({ runs: [{ kind: "oomKilled" }] });
+    expect(valueOf(await run(setup(killed.box, forge(), []), FIX))).toMatchObject({
+      outcome: "blocked",
+      reason: "oom_killed",
+    });
   });
 
   it("a blocked report: why is the writer's blocker, and no output is kept", async () => {
@@ -1965,5 +1974,62 @@ describe("cleanup's evidence rows, read through dataFence (#705)", () => {
     expect(fencedOnly(doc, ORDER)).toBe(true);
     expect(fencedOnly(doc, "AC1")).toBe(true);
     expect(doc).toContain("git diff origin/main...HEAD");
+  });
+});
+
+describe("the writer step: the secret scan before the host pushes and posts", () => {
+  const TOKEN = `model-${"Qx7".repeat(10)}`;
+  const SHAPED = fakeToken("claude-oauth", `${"AbCd0123_-".repeat(9)}xyzQ`);
+  const PR = "## Why\nRefuse a reserved loan.\n";
+
+  function leaky(act: Act, told: Told, pushes: { lease: string; branch: string }[]): WriterSetup {
+    const fake = fakeBox({ runs: [{ kind: "exited", code: 0, stdout: "", stderr: "" }] });
+    return {
+      ...setup(writer(fake, act, []), told, pushes),
+      login: async () => ({
+        kind: "ready",
+        env: { CLAUDE_CODE_OAUTH_TOKEN: TOKEN, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1" },
+        notice: { kind: "none" },
+      }),
+    };
+  }
+
+  it("refuses the push of a commit that adds a model token: nothing is pushed and the change is blocked", async () => {
+    const told = forge();
+    const pushes: { lease: string; branch: string }[] = [];
+    const extra = { path: "Leak.java", text: `class Leak { String t = "${SHAPED}"; }\n` };
+    const out = await run(leaky({ commit: true, report: DONE, exit: 0, pr: PR, extra }, told, pushes), FIX, openLine());
+    expect(valueOf(out)).toMatchObject({ outcome: "blocked" });
+    expect(pushes).toEqual([]);
+    expect(origin("feat/x")).toBe(p.head2);
+    expect(told.log).toContain("label 12 needs-human");
+    expect(told.log.join("\n")).toContain("Leak.java:1 holds a Claude token");
+    expect(told.log.join("\n")).not.toContain(SHAPED);
+  });
+
+  it("refuses the push when pr.md holds the run's own token, and neither posts nor keeps that pr.md", async () => {
+    const told = forge();
+    const pushes: { lease: string; branch: string }[] = [];
+    const out = await run(
+      leaky({ commit: true, report: DONE, exit: 0, pr: `${PR}token: ${TOKEN}\n` }, told, pushes),
+      FIX,
+      openLine(),
+    );
+    const value = valueOf(out);
+    expect(value).toMatchObject({ outcome: "blocked" });
+    expect(pushes).toEqual([]);
+    expect(told.log.filter((l) => l.startsWith("body"))).toEqual([]);
+    expect(told.log.join("\n")).toContain("pr.md:3 holds the run's model token");
+    expect(told.log.join("\n")).not.toContain(TOKEN);
+    expect(existsSync(join(recordsDirOf(p.clone), "12", value.head, "pr.md"))).toBe(false);
+  });
+
+  it("pushes a clean diff and posts a clean pr.md as before, with the run's token known to the scan", async () => {
+    const told = forge();
+    const pushes: { lease: string; branch: string }[] = [];
+    const out = await run(leaky({ commit: true, report: DONE, exit: 0, pr: PR }, told, pushes), FIX, openLine());
+    expect(valueOf(out)).toMatchObject({ outcome: "done" });
+    expect(pushes).toEqual([{ lease: p.head2, branch: "feat/x" }]);
+    expect(told.log.some((l) => l.startsWith("body 12"))).toBe(true);
   });
 });

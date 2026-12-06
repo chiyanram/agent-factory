@@ -326,10 +326,6 @@ function readyEnded(
   };
 }
 
-function verifyReason(v: { readonly passed: boolean; readonly oomKilled?: boolean }): "done" | "oom_killed" {
-  return !v.passed && v.oomKilled === true ? "oom_killed" : "done";
-}
-
 export async function runVerify(setup: TickSetup, state: TicketState, head: string): Promise<Done | Unavailable> {
   const step = setup.steps.verify;
   if (step.kind === "unavailable") {
@@ -349,7 +345,7 @@ export async function runVerify(setup: TickSetup, state: TicketState, head: stri
           head,
           passed: ran.value.passed,
           ...failedAt(setup, "verify", !ran.value.passed, state.runs.verifyFailures),
-          reason: verifyReason(ran.value),
+          reason: "done",
         },
       })
     : failedSpent(setup, state, head, ran, "verify");

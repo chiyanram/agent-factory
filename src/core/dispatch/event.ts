@@ -124,7 +124,7 @@ export type Event =
       readonly head: string;
       readonly passed: boolean;
       readonly nextTry?: NextTry;
-      readonly reason: "done" | "oom_killed";
+      readonly reason: "done";
     }
   | {
       readonly at: string;
