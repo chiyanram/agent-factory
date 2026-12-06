@@ -194,6 +194,7 @@ async function inClone(
   const ran = await writerRun({
     trace,
     setup: setup.box,
+    ticket: input.ticket,
     clone: clone.value,
     prompt,
     login: p.login,

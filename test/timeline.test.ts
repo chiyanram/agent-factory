@@ -178,3 +178,32 @@ describe("a timeline line in the run records (#488)", () => {
     expect((await readRecords(where())).kind).toBe("failed");
   });
 });
+
+describe("a merge's timeline counts infra reds apart (#873)", () => {
+  it("counts each gate re-run the factory made for an infrastructure red, and writes the count back as it was", async () => {
+    const rerun = (at: string) => ({ at, kind: "gate-rerun", head: H, why: "runner lost" }) as const;
+    const merged = { number: 9, at: "2026-11-13T12:00:00Z" };
+    const line = timelineOf([...EVENTS, rerun("2026-11-13T11:50:00Z"), rerun("2026-11-13T11:55:00Z")], merged);
+    expect(line.infraReruns).toBe(2);
+    expect(line.rounds).toBe(timelineOf(EVENTS, merged).rounds);
+    expect(timelineOf(EVENTS, merged)).not.toHaveProperty("infraReruns");
+  });
+});
+
+describe("a timeline line with infra re-runs in the run records (#873)", () => {
+  let home = "";
+  beforeEach(() => {
+    home = tempDir("timeline-infra-");
+  });
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it("is written and read back as it was", async () => {
+    const where = { home, project: "ledger", ticket: "PROJ-9" };
+    const line = { ...timelineOf(EVENTS, { number: 9, at: "2026-11-13T12:00:00Z" }), infraReruns: 1 };
+    expect((await record({ where, event: line })).kind).toBe("ok");
+    const read = await readRecords(where);
+    expect(read.kind === "ok" ? read.value : read).toEqual([line]);
+  });
+});

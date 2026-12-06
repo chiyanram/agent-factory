@@ -49,10 +49,12 @@ export type BoxPlan =
 
 type ReadyPlan = Extract<BoxPlan, { kind: "ready" }>;
 
-type Open = { readonly number: number; readonly branch: string };
+type Open = { readonly ticket: string; readonly number: number; readonly branch: string };
 
 function openOf(input: RunInput): Open | "none" {
-  return input.change.kind === "open" ? { number: input.change.line.number, branch: input.change.line.branch } : "none";
+  return input.change.kind === "open"
+    ? { ticket: input.ticket, number: input.change.line.number, branch: input.change.line.branch }
+    : "none";
 }
 
 function failing(row: Row | "none"): boolean {

@@ -33,6 +33,7 @@ export function boxContract(name: string, make: (host: NodeJS.ProcessEnv) => Mad
     env: {},
     proxy: "http://proxy:3128",
     network: "factory-int-ledger",
+    labels: { project: "ledger", ticket: "42" },
     ...spec,
   };
 

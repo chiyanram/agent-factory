@@ -11,7 +11,11 @@
 // A box that cannot start or run is a failure of the run, never a failed command: no verdict comes from it. So is a
 // command the box's memory cap killed: the failure carries end oom_killed, which the run's spent line records, and the
 // orchestrator runs the step again in code rather than send the implementer a red. A copy the box filled with files
-// this user cannot remove also fails the run, so the disk never fills unseen.
+// this user cannot remove also fails the run, so the disk never fills unseen. Every box is started with the project and
+// the ticket its run is for, which the vm box writes on its container as labels (box/orphans.ts).
+//
+// The folder is box-XXXXXX in <home>/box-runs, beside the implementer's writer-XXXXXX. A folder a dead run left is
+// removed when the orchestrator starts (dispatch/sweep.ts).
 
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -27,7 +31,11 @@ import { BASE_REF } from "./floor.js";
 
 export type Egress = EgressStarted | { readonly kind: "own" };
 
+export const BOX_RUNS = "box-runs";
+export const BOX_FOLDER = "box-";
+
 export type BoxSetup = {
+  readonly project: string;
   readonly box: Box;
   readonly image: PinnedImage | NoImage;
   readonly egress: () => Promise<Egress>;
@@ -38,6 +46,7 @@ export type BoxSetup = {
 
 export type BoxJob = {
   readonly setup: BoxSetup;
+  readonly ticket: string;
   readonly number: number;
   readonly branch: string;
   readonly head: string;
@@ -118,6 +127,7 @@ async function runAll(job: BoxJob, session: Session): Promise<Result<readonly Ro
 }
 
 export type RunSpec = {
+  readonly ticket: string;
   readonly worktree: string;
   readonly readOnly: readonly string[];
   readonly env: Readonly<Record<string, string>>;
@@ -148,6 +158,7 @@ export async function startBox(setup: BoxSetup, spec: RunSpec): Promise<Result<S
     env: { ...net.env, ...spec.env },
     proxy: net.proxy,
     network: net.network,
+    labels: { project: setup.project, ticket: spec.ticket },
   });
   return box.kind === "started"
     ? { kind: "ok", value: box.session }
@@ -160,7 +171,7 @@ async function inBox(
   env: Readonly<Record<string, string>>,
 ): Promise<Result<readonly Row[]> | OomFailed> {
   const { box } = job.setup;
-  const session = await startBox(job.setup, { worktree: code, readOnly: [], env });
+  const session = await startBox(job.setup, { ticket: job.ticket, worktree: code, readOnly: [], env });
   if (session.kind === "failed") {
     return session;
   }
@@ -233,7 +244,7 @@ export async function runInBox(job: BoxJob): Promise<Result<readonly Row[]> | Oo
   }
   const dir = await attempt(async () => {
     await mkdir(job.setup.runsDir, { recursive: true, mode: 0o700 });
-    return mkdtemp(join(job.setup.runsDir, "box-"));
+    return mkdtemp(join(job.setup.runsDir, BOX_FOLDER));
   }, `cannot make a folder in ${job.setup.runsDir}`);
   if (dir.kind === "failed") {
     return dir;
