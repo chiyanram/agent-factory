@@ -173,6 +173,10 @@ describe("the board writes nothing (#487 AC-5)", () => {
       where: at,
       event: { at: "2026-11-13T11:20:00Z", kind: "review-ended", reason: "done", head: H, actOn: 0 },
     });
+    await record({
+      where: { ...at, ticket: "PROJ-9" },
+      event: { at: "2026-11-13T09:00:00Z", kind: "begun", by: "ram", via: "terminal" },
+    });
     const open = {
       number: 14,
       branch: "factory/PROJ-2",

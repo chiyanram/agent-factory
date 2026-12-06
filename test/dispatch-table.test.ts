@@ -167,17 +167,25 @@ describe("decide: one row each", () => {
     });
   });
 
-  it("a change someone else claimed, with no run of ours, is left alone", () => {
+  it("a change someone else claimed, with no run of ours, is left alone, quiet or not, whatever its state (#1002)", () => {
+    const theirs = { kind: "wait", wait: "claimed-elsewhere", why: "claimed, but not by this dispatcher" };
     const busy = { kind: "open", line: line({ lastNoteAt: "2026-11-07T09:55:00Z" }) } as const;
-    expect(decide(state({ runs: EMPTY, change: busy }))).toMatchObject({
-      kind: "wait",
-      wait: "claimed-elsewhere",
-      why: "claimed, but not by this dispatcher",
-    });
-    expect(decide(state({ runs: EMPTY }))).toMatchObject({
-      kind: "release",
-      why: expect.stringContaining("not by this dispatcher"),
-    });
+    expect(decide(state({ runs: EMPTY, change: busy }))).toEqual(theirs);
+    expect(decide(state({ runs: EMPTY }))).toEqual(theirs);
+    for (const approval of [{ kind: "missing" }, { kind: "stale", started: true }] as const) {
+      expect(decide(state({ runs: EMPTY, approval }))).toEqual(theirs);
+      expect(decide(state({ approval }))).toMatchObject({ kind: "release" });
+    }
+    const unknown = line({ pipeline: { kind: "unknown", raw: "waiting_for_resource" } });
+    expect(decide(state({ runs: EMPTY, change: { kind: "open", line: unknown } }))).toEqual(theirs);
+    const merged = {
+      kind: "merged",
+      line: { kind: "merged", number: 12, branch: "factory/PROJ-1", fork: false },
+    } as const;
+    expect(decide(state({ runs: EMPTY, change: merged }))).toEqual(theirs);
+    expect(decide(state({ runs: EMPTY, change: { kind: "open", line: line({ claimed: false }) } }))).not.toEqual(
+      theirs,
+    );
   });
 
   it("a stop handed to a person once is not handed over again; approving again is the way on", () => {
@@ -1161,13 +1169,7 @@ describe("can it get stuck? (#485)", () => {
       who: "person",
       does: "the person who pushed finishes, then STARTs the ticket again (tiny) or approves its spec again: agent-factory start | approve",
     });
-    expect(
-      nextStep({
-        kind: "release",
-        wait: "claimed-elsewhere",
-        why: "quiet for over 30 minutes: claimed, but not by this dispatcher",
-      }),
-    ).toEqual({
+    expect(nextStep({ kind: "wait", wait: "claimed-elsewhere", why: "claimed, but not by this dispatcher" })).toEqual({
       who: "person",
       does: "whoever claimed it finishes it, or gives it back by removing the claim label on the git host",
     });

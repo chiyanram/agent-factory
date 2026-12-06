@@ -293,9 +293,10 @@ describe("P8: a person starts everything", () => {
 
 describe("P3: one record per ticket; a restart loses nothing", () => {
   it("a writer run killed before its end line is never run again on restart: one push and one PR at most", () => {
-    const killed: Summary = { ...EMPTY, interrupted: { kind: "interrupted", phase: "writer", at: AT } };
+    const killed: Summary = { ...EMPTY, lastAt: AT, interrupted: { kind: "interrupted", phase: "writer", at: AT } };
     const named: Summary = {
       ...EMPTY,
+      lastAt: AT,
       interrupted: { kind: "interrupted", phase: "writer", at: AT, run: { folder: "/f/writer-1", head: AT } },
     };
     for (const runs of [killed, named]) {
