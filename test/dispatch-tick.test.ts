@@ -4173,3 +4173,102 @@ describe("a session that waits for the operator", () => {
     });
   });
 });
+
+describe("the box's memory cap and the machine's one heavy run", () => {
+  const where = () => ({ home, project: "ledger", ticket: "PROJ-1" });
+  const writerDone = {
+    at: "2026-11-07T09:00:00Z",
+    kind: "writer-ended",
+    mode: "fix",
+    head: H,
+    outcome: "done",
+    reason: "done",
+    patch: "p",
+    evidence: [],
+    hung: false,
+  } as const;
+  const at = (time: string) => () => Date.parse(time);
+
+  it("a ready check the memory cap killed ends with oom_killed and runs again in code, with no implementer run", async () => {
+    await approved();
+    await record({ where: where(), event: writerDone });
+    const oom = {
+      kind: "available",
+      run: async () => ({
+        kind: "failed" as const,
+        reason: "it went over the box's memory cap",
+        end: "oom_killed" as const,
+      }),
+    } as const;
+    const steps: Steps = { ...STEPS_TODAY, ready: oom };
+    const changes = { team, open: [open()], merged: [] };
+    await tick(setup(changes, [], { steps, now: at("2026-11-07T10:00:00Z") }));
+    await tick(setup(changes, [], { steps, now: at("2026-11-07T10:05:00Z") }));
+    const read = await readRecords(where());
+    const events = read.kind === "ok" ? read.value : [];
+    const runs = events.filter((e) => e.kind === "started" || e.kind === "spent" || e.kind === "setup-refused");
+    expect(runs.map((e) => [e.kind, "phase" in e ? e.phase : "", "reason" in e ? e.reason : ""])).toEqual([
+      ["started", "ready", ""],
+      ["spent", "ready", "oom_killed"],
+      ["started", "ready", ""],
+      ["spent", "ready", "oom_killed"],
+    ]);
+  });
+
+  it("starts no ready check or implementer run while another process holds the machine's heavy-run slot", async () => {
+    await approved();
+    await record({ where: where(), event: writerDone });
+    let readyRuns = 0;
+    const steps: Steps = {
+      ...STEPS_TODAY,
+      ready: {
+        kind: "available",
+        run: async () => {
+          readyRuns += 1;
+          return { kind: "ok", value: { passed: true, why: "", human: false } };
+        },
+      },
+    };
+    const held = await takeLock(join(home, "heavy.lock"));
+    if (held.kind !== "held") throw new Error("the heavy-run slot was not free");
+    const log: string[] = [];
+    await tick(setup({ team, open: [open()], merged: [] }, log, { steps }));
+    expect(readyRuns).toBe(0);
+    expect(log).toContainEqual(
+      expect.stringMatching(/PROJ-1: wait: another heavy run \(pid \d+\) is running on this machine/),
+    );
+    const read = await readRecords(where());
+    const kinds = read.kind === "ok" ? read.value.map((e) => e.kind) : [];
+    expect(kinds).not.toContain("started");
+    expect(kinds).not.toContain("setup-refused");
+    await held.release();
+    await tick(setup({ team, open: [open()], merged: [] }, [], { steps }));
+    expect(readyRuns).toBe(1);
+    expect(existsSync(join(home, "heavy.lock"))).toBe(false);
+  });
+
+  it("a review is no heavy run: it starts while the slot is held", async () => {
+    await approved();
+    await record({ where: where(), event: writerDone });
+    await record({
+      where: where(),
+      event: { at: "2026-11-07T09:05:00Z", kind: "ready-ended", reason: "done", head: H, passed: true, why: "" },
+    });
+    let reviews = 0;
+    const steps: Steps = {
+      ...STEPS_TODAY,
+      review: {
+        kind: "available",
+        run: async () => {
+          reviews += 1;
+          return { kind: "failed", reason: "not needed here" };
+        },
+      },
+    };
+    const held = await takeLock(join(home, "heavy.lock"));
+    if (held.kind !== "held") throw new Error("the heavy-run slot was not free");
+    await tick(setup({ team, open: [open()], merged: [] }, [], { steps }));
+    await held.release();
+    expect(reviews).toBe(1);
+  });
+});

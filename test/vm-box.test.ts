@@ -126,16 +126,36 @@ describe("vm box: start", () => {
         "--mount type=bind,src=/home/op/.factory/runs/7/repo,dst=/work",
         "--mount type=bind,src=/home/op/.factory/runs/7/repo/.claude,dst=/work/.claude,readonly",
         "--mount type=bind,src=/home/op/.factory/runs/7/repo/AGENTS.md,dst=/work/AGENTS.md,readonly",
+        "--memory 8192m --memory-swap 8192m --cpus 4 --pids-limit 4096",
         "--mount type=volume,dst=/var/lib/docker",
-        "--tmpfs /home/box:rw,nosuid,nodev,mode=0700",
+        "--mount type=volume,dst=/cache/gradle",
+        "--tmpfs /home/box:rw,nosuid,nodev,mode=0700,size=1024m",
         "--env HTTP_PROXY=http://factory-egress-ledger:3128 --env HTTPS_PROXY=http://factory-egress-ledger:3128",
-        `--env NO_PROXY=localhost,127.0.0.1,::1 ${IMAGE.ref}`,
+        "--env NO_PROXY=localhost,127.0.0.1,::1",
+        `--env GRADLE_USER_HOME=/cache/gradle ${IMAGE.ref}`,
       ].join(" "),
       "exec --user 0 factory-box-1 groupmod --non-unique --gid 1002 box",
       "exec --user 0 factory-box-1 usermod --non-unique --uid 1001 --gid 1002 box",
-      "exec --user 0 factory-box-1 chown box:box /home/box",
+      "exec --user 0 factory-box-1 chown box:box /home/box /cache/gradle",
       "exec --user 0 factory-box-1 timeout 60 sh -c until docker info >/dev/null 2>&1; do sleep 1; done",
     ]);
+  });
+
+  it("caps the box's memory, swap, CPUs and processes, and sizes its HOME, from the caps it was given", async () => {
+    const fake = fakeDocker();
+    const caps = { memoryMiB: 2048, swapMiB: 1024, cpus: 2, pids: 512, homeMiB: 256 };
+    let n = 0;
+    const capped = vmBox({
+      docker: { run: fake.run, bin: "docker", env: {} },
+      image: IMAGE.ref,
+      owner: OWNER,
+      caps,
+      newName: () => `factory-box-${++n}`,
+    });
+    expect((await capped.start(SPEC)).kind).toBe("started");
+    const run = argv(fake.calls)[0] ?? "";
+    expect(run).toContain("--memory 2048m --memory-swap 3072m --cpus 2 --pids-limit 512");
+    expect(run).toContain("--tmpfs /home/box:rw,nosuid,nodev,mode=0700,size=256m");
   });
 
   it("never runs a box --privileged and never puts a variable's value on the command line", async () => {
@@ -214,6 +234,40 @@ describe("vm box: run", () => {
     if (started.kind !== "started") throw new Error("start failed");
     expect(await vm.run({ session: started.session, command: TRUE })).toEqual({ kind: "timedOut", seconds: 30 });
     expect(await vm.run({ session: started.session, command: TRUE })).toEqual({ kind: "exited", ...TIMED_OUT });
+  });
+
+  it("reads a command the kernel killed at the box's memory cap as oomKilled, from docker's own OOMKilled", async () => {
+    const KILLED: Exit = { code: 137, stdout: "", stderr: "" };
+    const fake = fakeDocker({ inspect: { code: 0, stdout: "true\n", stderr: "" } }, KILLED);
+    const vm = box(fake);
+    const started = await vm.start(SPEC);
+    if (started.kind !== "started") throw new Error("start failed");
+    expect(await vm.run({ session: started.session, command: TRUE })).toEqual({ kind: "oomKilled" });
+    expect(argv(fake.calls).at(-1)).toBe("inspect --format {{.State.OOMKilled}} factory-box-1");
+  });
+
+  it("reads a box that died of its memory cap as oomKilled, not as a failed box", async () => {
+    const dead: Exit = { code: 1, stdout: "", stderr: "Error response from daemon: container abc is not running" };
+    const fake = fakeDocker({ inspect: { code: 0, stdout: "true\n", stderr: "" } }, dead);
+    const vm = box(fake);
+    const started = await vm.start(SPEC);
+    if (started.kind !== "started") throw new Error("start failed");
+    expect(await vm.run({ session: started.session, command: TRUE })).toEqual({ kind: "oomKilled" });
+  });
+
+  it("keeps a 137 exit as the command's exit when docker saw no OOM kill, and asks docker nothing after a 0", async () => {
+    const KILLED: Exit = { code: 137, stdout: "", stderr: "Killed" };
+    const fake = fakeDocker({ inspect: { code: 0, stdout: "false\n", stderr: "" } }, KILLED);
+    const vm = box(fake);
+    const started = await vm.start(SPEC);
+    if (started.kind !== "started") throw new Error("start failed");
+    expect(await vm.run({ session: started.session, command: TRUE })).toEqual({ kind: "exited", ...KILLED });
+    const ok = fakeDocker();
+    const fine = box(ok);
+    const again = await fine.start(SPEC);
+    if (again.kind !== "started") throw new Error("start failed");
+    await fine.run({ session: again.session, command: TRUE });
+    expect(argv(ok.calls).some((c) => c.startsWith("inspect"))).toBe(false);
   });
 
   it("reads a box that docker no longer has as failed, not as the command's exit", () => {

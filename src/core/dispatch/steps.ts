@@ -82,7 +82,8 @@ export type Steps = {
   >;
   readonly ready: Step<
     RunInput & { readonly evidence: readonly Evidence[] } & ReadyFacts,
-    { readonly passed: boolean; readonly why: string; readonly human: boolean; readonly lane?: Lane }
+    { readonly passed: boolean; readonly why: string; readonly human: boolean; readonly lane?: Lane },
+    FailedSpent
   >;
   readonly review:
     | Unavailable
@@ -107,7 +108,7 @@ export type Steps = {
           | FailedSpent
         >;
       };
-  readonly verify: Step<RunInput, { readonly passed: boolean }>;
+  readonly verify: Step<RunInput, { readonly passed: boolean }, FailedSpent>;
   readonly designReview: Step<
     DesignInput,
     DesignRan<{ readonly findings: readonly DesignFinding[] }>,

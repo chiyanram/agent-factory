@@ -8,8 +8,10 @@
 //     project's internal network, its egress through that proxy
 //   4 the commands run one by one, each with no shell and a time limit; the first that fails ends the run
 //   5 the box stops and the folder goes, however the run ended
-// A box that cannot start or run is a failure of the run, never a failed command: no verdict comes from it. A copy the
-// box filled with files this user cannot remove also fails the run, so the disk never fills unseen.
+// A box that cannot start or run is a failure of the run, never a failed command: no verdict comes from it. So is a
+// command the box's memory cap killed: the failure carries end oom_killed, which the run's spent line records, and the
+// orchestrator runs the step again in code rather than send the implementer a red. A copy the box filled with files
+// this user cannot remove also fails the run, so the disk never fills unseen.
 
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -49,6 +51,13 @@ export type Row = {
   readonly ran: Extract<Ran, { readonly kind: "exited" }> | Extract<Ran, { readonly kind: "timedOut" }>;
 };
 
+export type OomFailed = { readonly kind: "failed"; readonly reason: string; readonly end: "oom_killed" };
+
+function oomFailed(argv: Argv): OomFailed {
+  const reason = `the box could not run ${argv.join(" ")}: it went over the box's memory cap, and the kernel killed it`;
+  return { kind: "failed", reason, end: "oom_killed" };
+}
+
 function gitReason(ran: Awaited<ReturnType<typeof hostGit>>): string {
   return ran.kind === "refused" ? ran.reason : ran.kind === "failed" ? ran.stderr.trim() : "";
 }
@@ -76,18 +85,32 @@ async function fetched(job: BoxJob): Promise<Result<string>> {
       };
 }
 
-async function runAll(job: BoxJob, session: Session): Promise<Result<readonly Row[]>> {
+type Failed = Extract<Result<never>, { readonly kind: "failed" }>;
+
+function rowOf(argv: Argv, ran: Ran): Row | Failed | OomFailed {
+  if (ran.kind === "failed") {
+    return { kind: "failed", reason: `the box could not run ${argv.join(" ")}: ${ran.reason}` };
+  }
+  return ran.kind === "oomKilled" ? oomFailed(argv) : { argv, ran };
+}
+
+function lastRow(row: Row): boolean {
+  return row.ran.kind === "timedOut" || row.ran.code !== 0;
+}
+
+async function runAll(job: BoxJob, session: Session): Promise<Result<readonly Row[]> | OomFailed> {
   const rows: Row[] = [];
   for (const argv of job.commands) {
     const ran = await job.setup.box.run({
       session,
       command: { argv, stdin: { kind: "none" }, timeoutSeconds: job.timeoutSeconds },
     });
-    if (ran.kind === "failed") {
-      return { kind: "failed", reason: `the box could not run ${argv.join(" ")}: ${ran.reason}` };
+    const row = rowOf(argv, ran);
+    if ("kind" in row) {
+      return row;
     }
-    rows.push({ argv, ran });
-    if (ran.kind === "timedOut" || ran.code !== 0) {
+    rows.push(row);
+    if (lastRow(row)) {
       break;
     }
   }
@@ -135,7 +158,7 @@ async function inBox(
   job: BoxJob,
   code: string,
   env: Readonly<Record<string, string>>,
-): Promise<Result<readonly Row[]>> {
+): Promise<Result<readonly Row[]> | OomFailed> {
   const { box } = job.setup;
   const session = await startBox(job.setup, { worktree: code, readOnly: [], env });
   if (session.kind === "failed") {
@@ -190,7 +213,7 @@ async function withHistory(job: BoxJob, code: string, base: string): Promise<Res
   return { kind: "ok", value: code };
 }
 
-async function inFolder(job: BoxJob, dir: string): Promise<Result<readonly Row[]>> {
+async function inFolder(job: BoxJob, dir: string): Promise<Result<readonly Row[]> | OomFailed> {
   const code = join(dir, "code");
   const copied = await copyCode({ repo: job.setup.repo, sha: job.head, into: code, env: job.setup.env, prune: "none" });
   if (copied.kind !== "ok") {
@@ -203,7 +226,7 @@ async function inFolder(job: BoxJob, dir: string): Promise<Result<readonly Row[]
   return repo.kind === "ok" ? inBox(job, code, GIT_SAFE) : repo;
 }
 
-export async function runInBox(job: BoxJob): Promise<Result<readonly Row[]>> {
+export async function runInBox(job: BoxJob): Promise<Result<readonly Row[]> | OomFailed> {
   const tip = await fetched(job);
   if (tip.kind === "failed") {
     return tip;

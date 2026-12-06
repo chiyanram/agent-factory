@@ -21,7 +21,8 @@
 //            the writer said it; next: a person
 // A push that fails turns done or asked into blocked, with the push's reason. The run's files are never pushed: the
 // push refuses when any new commit adds, changes or removes a path under .factory, in any letter case. excludeFactory
-// keeps the folder out of `git add` in the first place.
+// keeps the folder out of `git add` in the first place. Nor is a model token: the push refuses a new commit that adds
+// one, and logs any other secret's shape it adds (secret-scan.ts).
 //
 // finishRun keeps no record of its own: the dispatcher (#103) calls it once per run end and keeps the per-head record.
 // On a ticket's first run there is no change yet: finishFirst pushes first, opens the change (#164), then finishes.
@@ -38,6 +39,7 @@ import { noAgentSettings } from "./agent-settings.js";
 import { noCiFiles, type CiSetup } from "./ci-files.js";
 import type { Questions } from "./settings/variables.js";
 import { hostPush, newCommits, type Guard, type PushRequest } from "./push.js";
+import { noSecretsPushed, type Scan } from "./secret-scan.js";
 import {
   DEVIATION,
   hungLine,
@@ -66,6 +68,7 @@ export type FinishInput = {
   readonly ending: Ending;
   readonly pusher?: Pusher;
   readonly questions?: Questions;
+  readonly scan?: Scan;
 };
 
 function git(env: NodeJS.ProcessEnv, repo: string, args: readonly string[]): ReturnType<typeof hostGit> {
@@ -179,7 +182,7 @@ function unchanged(push: PushRequest): boolean {
   return push.lease.kind === "sha" && push.lease.sha === push.commit;
 }
 
-export type Sending = Pick<FinishInput, "forge" | "push" | "pusher">;
+export type Sending = Pick<FinishInput, "forge" | "push" | "pusher" | "scan">;
 
 async function ciSetup(input: Sending): Promise<Result<CiSetup>> {
   const branch = await input.forge.defaultBranch();
@@ -201,7 +204,8 @@ async function pushed(input: Sending, mode: "any" | "on-top"): Promise<Done> {
   if (ci.kind === "failed") {
     return ci;
   }
-  const always = [noFactoryFolder(env), noCiFiles(ci.value), noAgentSettings(ci.value)];
+  const scanned = noSecretsPushed(env, input.scan);
+  const always = [scanned, noFactoryFolder(env), noCiFiles(ci.value), noAgentSettings(ci.value)];
   const ours = mode === "on-top" ? [...always, fastForwardOnly(env)] : always;
   return (input.pusher ?? hostPush)({ ...input.push, guards: [...ours, ...input.push.guards] });
 }

@@ -6,6 +6,10 @@
 // A Box is an I/O seam: it decides nothing. It never inherits the host environment, it lets the run write only in the
 // worktree (and a private HOME), and every outcome is a sealed result. Nothing here throws. Only pinImage makes a
 // PinnedImage, so an unpinned tag cannot reach start, and only the Box that started a Session can use it.
+//
+// Every box runs under the caps in limits.ts. A command the kernel killed because the box went over its memory cap
+// reads as oomKilled, never as its exit code, so the run's end line can say oom_killed and the orchestrator can retry
+// it in code rather than send a red to the implementer.
 
 export type BoxPlace = "vm" | "srt";
 
@@ -43,6 +47,7 @@ export type Started = { readonly kind: "started"; readonly session: Session } | 
 export type Ran =
   | { readonly kind: "exited"; readonly code: number; readonly stdout: string; readonly stderr: string }
   | { readonly kind: "timedOut"; readonly seconds: number }
+  | { readonly kind: "oomKilled" }
   | Failed;
 
 export type Copy = { readonly session: Session; readonly host: string; readonly box: string };
@@ -56,3 +61,7 @@ export type Box = {
   copyOut(copy: Copy): Promise<Done>;
   stop(session: Session): Promise<Done>;
 };
+
+export function cleanExit(ran: Ran): boolean {
+  return ran.kind === "exited" && ran.code === 0;
+}

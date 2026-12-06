@@ -7,7 +7,8 @@
 //     host lists a merged change only while it carries the claim, so a claim taken off first would lose the merge, and
 //     the next pass would hand the ticket to a person as a run that ended with no change
 //   - up to runs at once runs (writer, ready check, reviewer, local verifier or a design review's run), one after
-//     another (caps.ts)
+//     another (caps.ts); a heavy one (writer, ready check, local verifier) only while it holds the machine's
+//     heavy-run slot (heavy.ts), and none while another process holds it
 //   - when a design review's verify pass ends, what it kept goes to the front doors: a note on the ticket's PR
 //     when one is open, a ping, and the pass's log
 //   - no run at all while the project is at its day cap or its window share (caps.ts), with one notice for it
@@ -64,6 +65,7 @@ import { timelineOf } from "./timeline.js";
 import { whoseTurn } from "./next-step.js";
 import { at, number, say, where } from "./pass-ticket.js";
 import { handOverRun } from "./hand-over.js";
+import { heavySlot } from "./heavy.js";
 import { informed, turnPinged } from "./pings.js";
 import { runDesign, runReady, runReview, runVerify, runWriter } from "./run.js";
 import { closed, paused } from "./schedule.js";
@@ -422,10 +424,23 @@ function heldOf(result: Logged | Unavailable): { readonly held?: true } {
   return result.kind === "unavailable" && result.held === true ? { held: true } : {};
 }
 
+async function slotted(setup: TickSetup, { state, action }: Later): Promise<Logged | Unavailable | "none"> {
+  const slot = await heavySlot(setup.home, action.kind);
+  if (slot.kind === "busy") {
+    setup.log(`${state.ticket}: wait: ${slot.reason}`);
+    return "none";
+  }
+  try {
+    const pending = runAction(setup, state, action);
+    return pending === "none" ? "none" : await pending;
+  } finally {
+    await slot.release();
+  }
+}
+
 async function firstRun(setup: TickSetup, later: readonly Later[], ran: Ran[]): Promise<number | "none"> {
   for (const [i, { state, action }] of later.entries()) {
-    const pending = runAction(setup, state, action);
-    const result = pending === "none" ? "none" : await pending;
+    const result = await slotted(setup, { state, action });
     if (result === "none") {
       continue;
     }

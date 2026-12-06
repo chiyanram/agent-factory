@@ -368,3 +368,156 @@ describe("srt runner: start, run and stop (#114)", () => {
     }
   });
 });
+
+describe("srt runner on Linux: each command in a systemd user scope with the box caps", () => {
+  const LINUX: SrtHost = { ...HOST, platform: "linux" };
+  const HOST_ENV = {
+    PATH: "/usr/bin:/bin",
+    HOME: "/home/op",
+    XDG_RUNTIME_DIR: "/run/user/1000",
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1000/bus",
+    GH_TOKEN: "ghp_x",
+  };
+  const CAPS = { memoryMiB: 4096, swapMiB: 512, cpus: 2, pids: 1024, homeMiB: 256 };
+
+  type Answers = { readonly command: Exit; readonly result: Exit; readonly scope: Exit };
+  const SUCCESS: Exit = { code: 0, stdout: "success\n", stderr: "" };
+  const probing = (c: Call): boolean => c.bin === "systemd-run" && !c.args.some((a) => a.startsWith("--unit="));
+
+  function linuxAnswer(a: Answers, c: Call): Exit {
+    if (c.bin === "systemctl") {
+      return c.args.includes("show") ? a.result : OK;
+    }
+    if (probing(c)) {
+      return a.scope;
+    }
+    return c.args[0] === "--version" ? VERSION : a.command;
+  }
+
+  function fakeLinux(input: Partial<Answers> = {}) {
+    const calls: Call[] = [];
+    const answers: Answers = { command: OK, result: SUCCESS, scope: OK, ...input };
+    const run: Runner = async (c) => (calls.push(c), linuxAnswer(answers, c));
+    return { calls, run };
+  }
+
+  function linuxBox(fake: { readonly run: Runner }, caps = CAPS) {
+    let n = 0;
+    return srtBox({
+      run: fake.run,
+      bin: "srt",
+      env: HOST_ENV,
+      host: LINUX,
+      egress: EGRESS,
+      caName: "NODE_EXTRA_CA_CERTS",
+      runsDir: RUNS,
+      tmpRoot: TMPS,
+      caps,
+      newName: () => `srt-linux-${++n}-${Math.random().toString(36).slice(2, 8)}`,
+    });
+  }
+
+  it("runs srt inside `systemd-run --user --scope` with MemoryMax, swap, CPU and task caps, and OOMPolicy=stop", async () => {
+    const fake = fakeLinux();
+    const runner = linuxBox(fake);
+    const started = await runner.start(SPEC);
+    if (started.kind !== "started") throw new Error(started.reason);
+    await runner.run({
+      session: started.session,
+      command: { argv: ["claude", "-p"], stdin: { kind: "none" }, timeoutSeconds: 30 },
+    });
+    const call = fake.calls.at(-1);
+    if (call === undefined) throw new Error("no call");
+    const policyFile = join(RUNS, started.session.id, "policy.json");
+    expect(call.bin).toBe("systemd-run");
+    expect(call.args).toEqual([
+      "--user",
+      "--scope",
+      "--quiet",
+      `--unit=${started.session.id}-1`,
+      "-p",
+      "MemoryMax=4096M",
+      "-p",
+      "MemorySwapMax=512M",
+      "-p",
+      "CPUQuota=200%",
+      "-p",
+      "TasksMax=1024",
+      "-p",
+      "OOMPolicy=stop",
+      "--",
+      "env",
+      "-u",
+      "XDG_RUNTIME_DIR",
+      "-u",
+      "DBUS_SESSION_BUS_ADDRESS",
+      "srt",
+      "--settings",
+      policyFile,
+      "--",
+      "claude",
+      "-p",
+    ]);
+    expect(call.env).toMatchObject({
+      XDG_RUNTIME_DIR: "/run/user/1000",
+      DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1000/bus",
+    });
+    expect(call.env?.GH_TOKEN).toBeUndefined();
+    await runner.stop(started.session);
+  });
+
+  it("reads a scope the kernel's OOM killer stopped as oomKilled, and clears the failed scope", async () => {
+    const fake = fakeLinux({
+      command: { code: 137, stdout: "", stderr: "" },
+      result: { code: 0, stdout: "oom-kill\n", stderr: "" },
+    });
+    const runner = linuxBox(fake);
+    const started = await runner.start(SPEC);
+    if (started.kind !== "started") throw new Error(started.reason);
+    expect(await runner.run({ session: started.session, command: TRUE })).toEqual({ kind: "oomKilled" });
+    const unit = `${started.session.id}-1.scope`;
+    expect(fake.calls.slice(-2).map((c) => `${c.bin} ${c.args.join(" ")}`)).toEqual([
+      `systemctl --user show --property=Result --value ${unit}`,
+      `systemctl --user reset-failed ${unit}`,
+    ]);
+    await runner.stop(started.session);
+  });
+
+  it("keeps a non-zero exit as the command's exit when the scope ended with no OOM kill", async () => {
+    const fake = fakeLinux({ command: { code: 1, stdout: "", stderr: "boom" } });
+    const runner = linuxBox(fake);
+    const started = await runner.start(SPEC);
+    if (started.kind !== "started") throw new Error(started.reason);
+    expect(await runner.run({ session: started.session, command: TRUE })).toEqual({
+      kind: "exited",
+      code: 1,
+      stdout: "",
+      stderr: "boom",
+    });
+    expect(fake.calls.some((c) => c.args.includes("reset-failed"))).toBe(false);
+    await runner.stop(started.session);
+  });
+
+  it("refuses to start on Linux where a user scope cannot be made, since the run would have no memory cap", async () => {
+    const fake = fakeLinux({ scope: { code: 1, stdout: "", stderr: "Failed to connect to bus: No medium found" } });
+    expect(await linuxBox(fake).probe()).toEqual({
+      kind: "missing",
+      reason: expect.stringContaining("Failed to connect to bus: No medium found"),
+    });
+    const ok = fakeLinux();
+    expect(await linuxBox(ok).probe()).toEqual({ kind: "ready" });
+    expect(ok.calls.map((c) => `${c.bin} ${c.args.join(" ")}`).at(-1)).toBe(
+      "systemd-run --user --scope --quiet -p MemoryMax=4096M -- true",
+    );
+  });
+
+  it("runs srt directly on macOS, where there is no cgroup to cap", async () => {
+    const fake = fakeSrt();
+    const runner = box(fake);
+    const started = await runner.start(SPEC);
+    if (started.kind !== "started") throw new Error(started.reason);
+    await runner.run({ session: started.session, command: TRUE });
+    expect(fake.calls.at(-1)?.bin).toBe("srt");
+    await runner.stop(started.session);
+  });
+});
