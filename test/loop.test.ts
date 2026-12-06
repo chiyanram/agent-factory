@@ -71,6 +71,7 @@ function forge(
     claimed: async (): Promise<Result<readonly number[]>> => ({ kind: "ok", value: [] }),
     changes: notUsed,
     failedJobs: notUsed,
+    retryJobs: notUsed,
   };
 }
 

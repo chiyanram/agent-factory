@@ -90,6 +90,14 @@ function policyKeys(point: (typeof POLICY_POINTS)[number]): readonly FileKey[] {
   ];
 }
 
+function exitCode(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 255;
+}
+
+export function infraExitWhy(value: unknown): string {
+  return Array.isArray(value) && value.every(exitCode) ? "" : "a list of exit codes from 1 to 255";
+}
+
 const FILE_KEYS: readonly FileKey[] = [
   {
     id: "gate",
@@ -181,6 +189,18 @@ const FILE_KEYS: readonly FileKey[] = [
     checkProject: true,
     about:
       "the CI jobs a person quarantined: check, owner, added, expires and ticket each (read by quarantine.ts, #485)",
+  },
+  {
+    id: "infraExit",
+    where: "file",
+    path: ["infraExit"],
+    class: "locked",
+    check: infraExitWhy,
+    fallback: [],
+    projectOnly: true,
+    checkProject: true,
+    about:
+      "the CI exits a person lists as infrastructure: a red with one runs the gate again once (read by infra-exit.ts)",
   },
   {
     id: "quarantine.maxDays",

@@ -194,14 +194,14 @@ function act(
 
 export const MAX_JOB_LOGS = 3;
 
-export async function withLogs<T>(
+export async function withLogs<T extends { readonly name: string; readonly reason?: string }>(
   jobs: readonly T[],
-  name: (job: T) => string,
   log: (job: T) => Promise<JobLog>,
 ): Promise<readonly FailedJob[]> {
   return Promise.all(
     jobs.map(async (job, i) => ({
-      name: name(job),
+      name: job.name,
+      ...(job.reason === undefined || job.reason === "" ? {} : { reason: job.reason }),
       log:
         i < MAX_JOB_LOGS
           ? await log(job)

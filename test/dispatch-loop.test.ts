@@ -109,6 +109,7 @@ function forge(now: () => Changes | "down"): Forge {
       return c === "down" ? { kind: "failed", reason: "the git host is down" } : { kind: "ok", value: c };
     },
     failedJobs: notUsed,
+    retryJobs: notUsed,
     addLabel: async () => ({ kind: "ok" }),
     removeLabel: async () => ({ kind: "ok" }),
     note: async () => ({ kind: "ok" }),

@@ -81,7 +81,16 @@ agent-factory egress check <project> --port 22
 ```
 
 Name with `--port` each port a runner may reach on the host's gateway. It starts the project's proxy as a run does, then a fresh runner on an empty folder, and prints one
-line per check, `pass`, `fail` or `skipped`. Exit 0 means none failed. Tick each one on #493 with the output:
+line per check, `pass`, `fail` or `skipped`. Exit 0 means none failed.
+
+A start keeps the project's proxy when it runs, is on both networks and carries the hash of the config rendered now
+(the `factory.egress.hash` label); otherwise it removes the proxy and creates it again, which cuts the connections of
+any runner on it. So the check holds the project's pass lock while it runs: while a pass holds it, the check starts
+nothing and says so; run it again when the pass ends. A pass that comes during the check fails on the busy lock and
+the orchestrator loop tries again after its poll wait; three such passes in a row end the loop, and the service unit
+starts it again. So on a VM with the service running, run the check when no ticket is in flight.
+
+Tick each check on #493 with the output:
 
 - [ ] a host off the allowlist (`example.com`) is refused: the proxy answers 403;
 - [ ] a model call reaches `api.anthropic.com` through the proxy (any HTTP answer from it), and the same host on
