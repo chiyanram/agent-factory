@@ -34,6 +34,41 @@ FACTORY_TEST_BOX_IMAGE="$(jq -r .image "$FACTORY_HOME/projects/<project>/box.jso
 It plants a canary and a `GH_TOKEN` in the host environment, runs `env` on a real runner, and fails if either one, or any
 secret-like name the runner was not given, is there. Where there is no image or no Sysbox, it is skipped and says why.
 
+## See what a dead run left
+
+Every vm runner carries three labels: `agent-factory.project`, `agent-factory.ticket` and `agent-factory.run`. The run
+label is the lock token of the process that started the runner (its pid, a mark of its own, the boot id and the start
+time), so it tells a runner whose run is still going from one a crash, an upgrade or a reboot left behind. List them:
+
+```bash
+docker ps --all --filter label=agent-factory.run --format '{{.Names}}  {{.Label "agent-factory.project"}}  {{.Label "agent-factory.ticket"}}  {{.Status}}'
+```
+
+When the orchestrator loop starts (`agent-factory dispatch <project>`, with or without `--service`), it removes, once,
+before its first pass, and logs each:
+
+- every labelled runner whose run is not alive, with its volumes: `removed the orphan runner <name> (project <p>,
+  ticket <t>): the run that started it (<token>) is gone`. A container with no run label is never touched, and a runner
+  whose run is alive, in any process, is left;
+- every ready-check and local-verifier folder, `$FACTORY_HOME/box-runs/box-XXXXXX`: `removed the stale run folder
+  <path>`. It does that only while it holds the machine's heavy-run slot, so no such run is using one; when another
+  process holds it, it logs `stale run folders not removed: …` and removes none.
+
+An implementer's run folder, `box-runs/writer-XXXXXX`, is kept: the hand-over names it and a person decides what
+becomes of its work. A pass by hand (`--once`, `--dry-run`) removes nothing. On the srt runner there is no container,
+and only the folders are removed.
+
+**Today:** the sweep is tested on a fake docker. That it holds on a real Docker host is proven by this check. Run it on
+the VM after the first `box build`, in a checkout of this package, as the user that runs the orchestrator. It removes
+every orphan runner on that docker, as the loop's start does:
+
+```bash
+FACTORY_TEST_BOX_IMAGE="$(jq -r .image "$FACTORY_HOME/projects/<project>/box.json")" npx vitest run test/vm-box-real.test.ts
+```
+
+It starts one runner labelled with a dead process's run, one with its own, and a container with no label, then sweeps:
+only the first is gone.
+
 ## Check the egress proxy
 
 **Today:** the egress proxy is tested only on a fake docker. Each runner joins its project's `--internal` network,

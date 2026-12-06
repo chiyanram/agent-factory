@@ -16,7 +16,9 @@ const SPEC: BoxSpec = {
   env: { CLAUDE_CODE_OAUTH_TOKEN: TOKEN },
   proxy: "http://factory-egress-ledger:3128",
   network: "factory-int-ledger",
+  labels: { project: "ledger", ticket: "42" },
 };
+const RUN = "4242:run-1:boot-b:99";
 const OK: Exit = { code: 0, stdout: "", stderr: "" };
 const RUNTIMES: Exit = { code: 0, stdout: "io.containerd.runc.v2\nrunc\nsysbox-runc\n", stderr: "" };
 
@@ -57,6 +59,7 @@ function box(fake: { readonly run: Runner }, now: () => number = () => 0) {
     image: IMAGE.ref,
     owner: OWNER,
     newName: () => `factory-box-${++n}`,
+    runId: async () => RUN,
     now,
   });
 }
@@ -122,7 +125,9 @@ describe("vm box: start", () => {
     expect(started).toEqual({ kind: "started", session: { id: "factory-box-1", place: "vm" } });
     expect(argv(fake.calls)).toEqual([
       [
-        "run --detach --name factory-box-1 --runtime sysbox-runc --init --network factory-int-ledger",
+        "run --detach --name factory-box-1 --runtime sysbox-runc --init",
+        `--label agent-factory.project=ledger --label agent-factory.ticket=42 --label agent-factory.run=${RUN}`,
+        "--network factory-int-ledger",
         "--mount type=bind,src=/home/op/.factory/runs/7/repo,dst=/work",
         "--mount type=bind,src=/home/op/.factory/runs/7/repo/.claude,dst=/work/.claude,readonly",
         "--mount type=bind,src=/home/op/.factory/runs/7/repo/AGENTS.md,dst=/work/AGENTS.md,readonly",
@@ -138,6 +143,25 @@ describe("vm box: start", () => {
       "exec --user 0 factory-box-1 usermod --non-unique --uid 1001 --gid 1002 box",
       "exec --user 0 factory-box-1 chown box:box /home/box /cache/gradle",
       "exec --user 0 factory-box-1 timeout 60 sh -c until docker info >/dev/null 2>&1; do sleep 1; done",
+    ]);
+  });
+
+  it("labels every box with its project, its ticket and a run id that names the process that started it", async () => {
+    const fake = fakeDocker();
+    let n = 0;
+    const own = vmBox({
+      docker: { run: fake.run, bin: "docker", env: {} },
+      image: IMAGE.ref,
+      owner: OWNER,
+      newName: () => `factory-box-${++n}`,
+    });
+    expect((await own.start(SPEC)).kind).toBe("started");
+    const run = fake.calls[0]?.args ?? [];
+    const labels = run.flatMap((a, i) => (run[i - 1] === "--label" ? [a] : []));
+    expect(labels).toEqual([
+      "agent-factory.project=ledger",
+      "agent-factory.ticket=42",
+      expect.stringMatching(new RegExp(`^agent-factory\\.run=${process.pid}:[0-9a-f-]{36}`)),
     ]);
   });
 
@@ -186,6 +210,8 @@ describe("vm box: start", () => {
     [{ proxy: "https://p:3128" }, "is not an http:// URL"],
     [{ network: "host" }, '"host" is not a docker network name'],
     [{ network: "factory-int-a --privileged" }, "is not a docker network name"],
+    [{ labels: { project: "", ticket: "42" } }, 'project label "" is not a plain value'],
+    [{ labels: { project: "ledger", ticket: "4 2" } }, 'ticket label "4 2" is not a plain value'],
   ] as const)("refuses %o before any docker call", async (change, reason) => {
     const fake = fakeDocker();
     expect(await box(fake).start({ ...SPEC, ...change })).toEqual({

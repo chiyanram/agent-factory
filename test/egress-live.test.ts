@@ -54,6 +54,7 @@ describe("checkEgress", () => {
       repo: dir,
       env: {},
       runsDir: join(dir, "runs"),
+      project: "ledger",
     };
     const calls: Call[] = [];
     const rows = await checkEgress({
@@ -71,7 +72,11 @@ describe("checkEgress", () => {
     expect(egressStarts).toBe(1);
     const start = fake.calls.find((c) => c.op === "start");
     expect(start).toMatchObject({
-      spec: { network: "factory-int-ledger", proxy: "http://factory-egress-ledger:3128" },
+      spec: {
+        network: "factory-int-ledger",
+        proxy: "http://factory-egress-ledger:3128",
+        labels: { project: "ledger", ticket: "none" },
+      },
     });
     expect(calls.map((c) => c.args.at(-1))).toEqual(["factory-int-ledger"]);
     expect(fake.calls.at(-1)?.op).toBe("stop");
@@ -88,6 +93,7 @@ describe("checkEgress", () => {
         repo: dir,
         env: {},
         runsDir: join(dir, "runs"),
+        project: "ledger",
       },
       gitHosts: [],
       allowlist: ["api.anthropic.com"],

@@ -16,6 +16,8 @@
 // refused, and `status` reads the file to tell whether a loop is meant to be running. The loop removes it when it
 // ends; a loop that died (a crash, a reboot) leaves it, so status flags the stopped loop as LATE, and the next
 // `dispatch` takes it over. A laptop that sleeps stops the loop with it; it carries on from the records when it wakes.
+// Once it holds the file, and before its first pass, the loop removes what a dead run left: the runners and the run
+// folders no live run owns (sweep.ts). It does that once, at its start, never between passes.
 //
 // A loop never waits on what only a person can change. A pass that starts no run because every run it could start is
 // held back, by a step that is not set up (the writer's runner, the ready check's) or by a cap (the project's day, the
@@ -84,6 +86,7 @@ export type LoopSetup = {
   readonly pollMinutes: number;
   readonly service: boolean;
   readonly setup: () => Promise<Result<TickSetup>>;
+  readonly sweep: () => Promise<void>;
   readonly sleep: Rest;
   readonly log: (line: string) => void;
   readonly now: () => number;
@@ -415,6 +418,7 @@ export async function orchestratorLoop(loop: LoopSetup): Promise<Result<LoopEnd>
     return { kind: "failed", reason: held.reason };
   }
   try {
+    await loop.sweep();
     const ended = await passes(loop);
     await endRecord(loop, ended);
     return ended;

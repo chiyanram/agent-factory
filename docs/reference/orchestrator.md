@@ -445,6 +445,14 @@ run, logs `wait: another heavy run (pid N) is running on this machine` and write
 again; a review or a design run takes no slot (`src/core/dispatch/heavy.ts`). Every runner also runs under the runner caps
 (`FACTORY_BOX_MEMORY_MIB` and the keys after it in [settings](settings.md)).
 
+What a dead run left: a run that dies with the orchestrator (a crash, an upgrade, a reboot) never stops its runner nor
+removes its folder. Every vm runner carries the labels `agent-factory.project`, `agent-factory.ticket` and
+`agent-factory.run`, the last the lock token of the process that started it. When the loop starts, once it holds
+`loop.pid` and before its first pass, it removes every labelled runner whose run is not alive, with its volumes, and,
+while it holds the heavy-run slot, every `$FACTORY_HOME/box-runs/box-XXXXXX` folder; it logs each thing it removed,
+or why it removed none. A container with no run label, a runner whose run is alive and an implementer's `writer-XXXXXX`
+folder are left (`src/core/dispatch/sweep.ts`, [Check the runner](../how-to/check-the-runner.md#see-what-a-dead-run-left)).
+
 ## The table
 
 What the orchestrator does at each state the git host shows. A person acts only where a row says so; the coordinator

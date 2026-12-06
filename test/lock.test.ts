@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { holder, takeLock, type Ids } from "../src/core/lock.js";
+import { holder, takeLock, tokenHolder, type Ids } from "../src/core/lock.js";
 import { tempDir } from "./temp.js";
 
 let home = "";
@@ -126,5 +126,24 @@ describe("a lock's holder is the process that took it, not one that got its pid 
     expect(await holder(path, Date.now())).toEqual({ kind: "dead" });
     writeFileSync(path, `${ME}:x:00000000-0000-0000-0000-000000000000:${started}`);
     expect(await holder(path, Date.now())).toEqual({ kind: "dead" });
+  });
+});
+
+describe("a token held outside a lock file, such as a runner's run label, is judged as a lock's is", () => {
+  it("is alive while its pid, its boot and its start time are the process's", async () => {
+    const now = host(THIS_BOOT, { [ME]: "4242" });
+    expect(await tokenHolder(`${ME}:run:${THIS_BOOT}:4242`, now)).toEqual({ kind: "alive", pid: ME });
+  });
+
+  it("is dead after a reboot, once its pid is another process's, or when its pid is gone", async () => {
+    const now = host(THIS_BOOT, { [ME]: "4242" });
+    expect(await tokenHolder(`${ME}:run:boot-a:4242`, now)).toEqual({ kind: "dead" });
+    expect(await tokenHolder(`${ME}:run:${THIS_BOOT}:1111`, now)).toEqual({ kind: "dead" });
+    expect(await tokenHolder(`${deadPid()}:run`, now)).toEqual({ kind: "dead" });
+  });
+
+  it("is unknown when it names no pid", async () => {
+    expect(await tokenHolder("", host(THIS_BOOT))).toEqual({ kind: "unknown" });
+    expect(await tokenHolder("not-a-token", host(THIS_BOOT))).toEqual({ kind: "unknown" });
   });
 });

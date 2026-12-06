@@ -296,6 +296,7 @@ function setup(box: Box, told: Told, pushes: { lease: string; branch: string }[]
       repo: p.clone,
       env: { ...p.env, GITHUB_TOKEN: "host-only" },
       runsDir: join(p.root, "box-runs"),
+      project: "ledger",
     },
     settings: {
       plugins: [{ label: "rulebook@chiyanram", dir: rulebook }],
@@ -424,6 +425,7 @@ describe("the writer step: a ticket's first run (#113)", () => {
     const fake = fakeBox({ runs: [{ kind: "exited", code: 0, stdout: "", stderr: "" }] });
     await run(setup(writer(fake, { commit: true, report: DONE, exit: 0 }, []), forge(), []), FIX);
     const spec = started(fake);
+    expect(spec.labels).toEqual({ project: "ledger", ticket: "PROJ-1" });
     expect(spec.readOnly).toEqual([
       "AGENTS.md",
       ".git/config",

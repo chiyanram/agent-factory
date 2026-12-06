@@ -4,7 +4,8 @@
 // handoff and waiting read a dry pass from the same setup. egress reads the same box plan, because its live checks run
 // in the box a pass starts.
 //
-// A human's command starts dispatch, never cron or launchd; a dry run is one pass, because it acts on nothing.
+// A human's command starts dispatch, never cron or launchd; a dry run is one pass, because it acts on nothing. The
+// loop, and only the loop, removes what a dead run left when it starts (core/dispatch/sweep.ts).
 
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -42,6 +43,7 @@ import { runHoursEnd } from "./core/dispatch/schedule.js";
 import { tick, type TickSetup } from "./core/dispatch/tick.js";
 import { orchestratorLoop } from "./core/dispatch/orchestrator-loop.js";
 import { sleeper } from "./core/dispatch/wake.js";
+import { orphanRunners, sweepAtStart } from "./core/dispatch/sweep.js";
 import { DEFAULT_POLL_MINUTES } from "./core/dispatch/last-poll.js";
 import { capsOf, type Caps } from "./core/dispatch/caps.js";
 import { dryNotify, NO_NOTIFY, notifyPluginOf, pluginNotify, webhookSecrets, type Notify } from "./core/notify.js";
@@ -367,6 +369,12 @@ async function dispatchResolved(project: string, how: How, io: Io): Promise<numb
 
 const timer = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
+function sweepOf(io: Io, home: string): () => Promise<void> {
+  const log = (line: string): void => io.out(`${line}\n`);
+  const boxes = orphanRunners({ env: io.env, docker: hostDocker(io.env, io.system.run), log });
+  return () => sweepAtStart({ home, boxes, log });
+}
+
 async function loopPasses(project: string, service: boolean, io: Io, settings: PassSettings): Promise<number> {
   const where = { home: settings.home, project };
   const ended = await orchestratorLoop({
@@ -374,6 +382,7 @@ async function loopPasses(project: string, service: boolean, io: Io, settings: P
     pollMinutes: settings.poll,
     service,
     setup: () => checkedSetup(io.env, () => setupNow(project, false, io, settings)),
+    sweep: sweepOf(io, settings.home),
     sleep: sleeper({ ...where, service, timer }),
     log: (line) => io.out(`${line}\n`),
     now: Date.now,

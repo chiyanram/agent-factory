@@ -80,7 +80,7 @@ async function inRunner(input: LiveInput, folder: string): Promise<Result<readon
     };
   }
   const setup: BoxSetup = { ...input.setup, egress: () => Promise.resolve(egress) };
-  const session = await startBox(setup, { worktree: folder, readOnly: [], env: {} });
+  const session = await startBox(setup, { ticket: "none", worktree: folder, readOnly: [], env: {} });
   if (session.kind === "failed") {
     return session;
   }
