@@ -72,7 +72,8 @@ read again and only when its fields read, or with no connector, no plugin and th
 live uses a team layer instead ([Settings layers](#settings-layers)). It never replaces a file that is
 there.
 
-- `gate`: `forge-ci` when the git host's own CI is the gate; `local` when the project has none. Then the local
+- `gate`: `forge-ci` when the git host's own CI is the gate; the ready check then runs only the read-only evidence
+  rows again and leaves the rows that run the build or the tests to CI. `local` when the project has none. Then the local
   verifier runs `verify` once at each head, and the orchestrator decides from its own record of that run, never from
   the git host, where any other check (a bot, a preview) could read as green; a red check on the git host still sends
   the implementer back.
