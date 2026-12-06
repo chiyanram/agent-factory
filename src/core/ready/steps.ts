@@ -12,7 +12,9 @@
 //            is neither one of the read-only set (command.ts, #444) nor on the project file's list, fails the check:
 //            the writer is sent back to fix it. So does a row that cannot prove its criterion (proof.ts, #444): one
 //            gate command given for several criteria, before any box starts, or a result that quotes nothing its
-//            command printed, after the rows ran. A failed check keeps
+//            command printed, after the rows ran. Under a forge-ci gate, a row that runs the build or the tests is
+//            not run again: it reads "proven by CI" (ci-rows.ts), and only the read-only rows go to the box, none if
+//            there are none. A failed check keeps
 //            why it failed with the head (kept.ts), and a failed row's output with it, before its result is recorded:
 //            the writer's rework run reads it (#199). Once the rows ran, the host posts each row's re-run beside the
 //            result the writer claimed (rerun-note.ts, #430).
@@ -32,6 +34,7 @@ import type { Evidence } from "../report.js";
 import { commandArgv, evidencePrograms, GIT_PROGRAM } from "./command.js";
 import { gateReused, unquoted } from "./proof.js";
 import { rowLine, runInBox, type BoxSetup, type Row } from "./boxrun.js";
+import { boxed, lined, ranRow, type Rerun } from "./ci-rows.js";
 import type { Lane } from "../spec.js";
 import { floorGuard, forHuman, hitsLine, type FloorInput } from "./floor.js";
 import { judgeFiles } from "./judge.js";
@@ -52,8 +55,12 @@ function openOf(input: RunInput): Open | "none" {
   return input.change.kind === "open" ? { number: input.change.line.number, branch: input.change.line.branch } : "none";
 }
 
+function failing(row: Row | "none"): boolean {
+  return row !== "none" && (row.ran.kind === "timedOut" || row.ran.code !== 0);
+}
+
 function failedRow(rows: readonly Row[]): Row | "none" {
-  return rows.find((r) => r.ran.kind === "timedOut" || r.ran.code !== 0) ?? "none";
+  return rows.find(failing) ?? "none";
 }
 
 type Checked = { readonly passed: boolean; readonly why: string; readonly human: boolean; readonly lane?: Lane };
@@ -83,12 +90,12 @@ function argvs(evidence: readonly Evidence[], programs: readonly string[]): Resu
     : { kind: "ok", value: all };
 }
 
-function verdict(evidence: readonly Evidence[], rows: readonly Row[]): Judged {
-  const bad = failedRow(rows);
+function verdict(evidence: readonly Evidence[], reruns: readonly Rerun[]): Judged {
+  const i = reruns.findIndex((r) => failing(ranRow(r)));
+  const bad = ranRow(reruns[i]);
   if (bad === "none") {
-    return quoted(evidence, rows);
+    return quoted(evidence, reruns);
   }
-  const i = rows.indexOf(bad);
   return {
     passed: false,
     why: `row ${i + 1} (${evidence[i]?.criterion ?? ""}): ${rowLine(bad)}`,
@@ -97,16 +104,17 @@ function verdict(evidence: readonly Evidence[], rows: readonly Row[]): Judged {
   };
 }
 
-function quoted(evidence: readonly Evidence[], rows: readonly Row[]): Judged {
-  const prose = unquoted(evidence, rows.map(printedText));
-  const row = prose === "none" ? undefined : rows[prose.at];
-  return prose === "none" || row === undefined
+function quoted(evidence: readonly Evidence[], reruns: readonly Rerun[]): Judged {
+  const prose = unquoted(evidence, reruns.map(printedText));
+  const row = prose === "none" ? "none" : ranRow(reruns[prose.at]);
+  return prose === "none" || row === "none"
     ? { ...PASSED, row: "none" }
     : { passed: false, why: prose.why, human: false, row };
 }
 
-function printedText(row: Row): string {
-  return row.ran.kind === "exited" ? `${row.ran.stdout}\n${row.ran.stderr}` : "";
+function printedText(one: Rerun): string {
+  const row = ranRow(one);
+  return row !== "none" && row.ran.kind === "exited" ? `${row.ran.stdout}\n${row.ran.stderr}` : "";
 }
 
 type Guarding = { readonly plan: ReadyPlan; readonly forge: Forge; readonly waiver: WaiverHead };
@@ -219,20 +227,33 @@ async function rerun(g: Guarding, open: Open, input: ReadyInput, base: string): 
   if (reused !== "") {
     return { kind: "ok", value: judged({ passed: false, why: reused, human: false }) };
   }
-  const rows = await runInBox({
+  const rows = await boxRows(plan, open, input.head, { commands: boxed(commands, plan.project), base });
+  return rows.kind === "ok" ? reported(g, open, input, lined(commands, rows.value, plan.project)) : rows;
+}
+
+async function boxRows(
+  plan: ReadyPlan,
+  open: Open,
+  head: string,
+  at: { readonly commands: readonly Argv[]; readonly base: string },
+): Promise<Result<readonly Row[]>> {
+  const { commands, base } = at;
+  if (commands.length === 0) {
+    return { kind: "ok", value: [] };
+  }
+  return runInBox({
     setup: plan.setup,
     ...open,
-    head: input.head,
+    head,
     commands,
     timeoutSeconds: plan.project.ready.timeoutSeconds,
     ...(commands.some((c) => c[0] === GIT_PROGRAM) ? { history: { base } } : {}),
   });
-  return rows.kind === "ok" ? reported(g, open, input, rows.value) : rows;
 }
 
-async function reported(g: Guarding, open: Open, input: ReadyInput, rows: readonly Row[]): Promise<Result<Judged>> {
-  const judgedRows = verdict(input.evidence, rows);
-  const note = rerunPost(input.head, input.evidence, rows, judgedRows.passed);
+async function reported(g: Guarding, open: Open, input: ReadyInput, reruns: readonly Rerun[]): Promise<Result<Judged>> {
+  const judgedRows = verdict(input.evidence, reruns);
+  const note = rerunPost(input.head, input.evidence, reruns, judgedRows.passed);
   const noted = await g.forge.note({ number: open.number, post: note });
   return noted.kind === "ok" ? { kind: "ok", value: judgedRows } : noted;
 }

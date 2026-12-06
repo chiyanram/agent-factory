@@ -148,7 +148,8 @@ _Avoid_: proof, output
 _Avoid_: summary, notes
 
 **Ready check**: the engine re-running every evidence row at the head, checking every AC has a row, plus the test
-checks and the lane check.
+checks and the lane check. Under a `forge-ci` gate it re-runs only the read-only rows; CI proves the rows that run
+tests.
 _Avoid_: verify (for this step)
 
 **Test checks**: what the engine stops without a model: a test removed (S1), a skip added (S2), fewer assertions (S3),

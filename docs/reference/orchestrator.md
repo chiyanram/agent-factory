@@ -370,7 +370,10 @@ names it when its `criterion` starts with that id; a criterion with no row fails
 tries. A row may start with a read-only program (`grep`, `test`, `wc`, `ls`, `cat`, `head`, `tail`, `git diff`,
 `log`, `show`, `status`, `ls-files`, `rev-parse`) or one of `ready.programs`; one gate command (`./gradlew check`,
 `make test`) given for several criteria, or a result that quotes nothing the command printed, fails the check (#444).
-Then it runs each evidence row of the implementer's report again at the head,
+Then it runs each evidence row of the implementer's report again at the head. Under a `forge-ci` gate it runs only the
+rows that start with a read-only program: a row that runs the build or the tests reads "proven by CI" in the re-run
+note, because the gate waits for CI green at the same head, and no runner starts when no read-only row is left. The
+floor guard still reads every head. It runs the rows,
 and the local verifier the project file's `verify`, each on a fresh runner with no git host token and its egress
 through the project's own proxy; nothing of the branch runs on the host. Each runner starts that proxy afresh, inside
 the project's lock. The orchestrator opens the vm runner when `FACTORY_BOX=vm`, `box.json` and `egress.allow` are set, and the srt runner

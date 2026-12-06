@@ -855,6 +855,76 @@ describe("evidence that can prove its criterion (#444)", () => {
   });
 });
 
+describe("a forge-ci gate leaves the rows that run tests to CI", () => {
+  const FORGE_CI: ProjectFile = { ...PROJECT, gate: { kind: "forge-ci" } };
+
+  async function readyCi(box: Box, evidence: readonly Evidence[], at = head, noted: Post[] = []) {
+    const step = readyStep(plan(box, FORGE_CI), statusForge([], noted), NO_WAIVER);
+    return step.kind === "available" ? step.run(input(evidence, at)) : step;
+  }
+
+  it("marks a test row proven by CI and runs only the read-only rows in the box", async () => {
+    const fake = fakeBox({ runs: [{ kind: "exited", code: 0, stdout: "1\n", stderr: "" }] });
+    const noted: Post[] = [];
+    const out = await readyCi(
+      fake.box,
+      [
+        row("./gradlew test --tests 'OrderSpec'"),
+        { criterion: "AC2", command: "grep -c Extra svc/Extra.java", result: "1" },
+      ],
+      head,
+      noted,
+    );
+    expect(out).toEqual({ kind: "ok", value: { passed: true, why: "", human: false, lane: "bug" } });
+    const runs = fake.calls.flatMap((c) => (c.op === "run" ? [c.command.argv] : []));
+    expect(runs).toEqual([["grep", "-c", "Extra", "svc/Extra.java"]]);
+    expect(noted[0]?.items).toEqual([
+      expect.stringMatching(/^AC1 · claimed: ok · re-run: proven by CI$/),
+      expect.stringMatching(/^AC2 · claimed: 1 · re-run: grep -c Extra svc\/Extra\.java exited 0 · 1$/),
+    ]);
+  });
+
+  it("starts no box when every row runs tests, and names the failing read-only row by its own number", async () => {
+    const fake = fakeBox({});
+    expect(await readyCi(fake.box, [row("make test"), row("./gradlew check", "AC2")])).toEqual({
+      kind: "ok",
+      value: { passed: true, why: "", human: false, lane: "bug" },
+    });
+    expect(fake.calls).toEqual([]);
+    const failing = fakeBox({ runs: [exited(1)] });
+    expect(await readyCi(failing.box, [row("make test"), row("test -f nope", "AC2")])).toMatchObject({
+      kind: "ok",
+      value: { passed: false, why: "row 2 (AC2): test -f nope exited 1" },
+    });
+  });
+
+  it("still runs the floor guard on the head: a skip stops the check, and no box starts", async () => {
+    p.git("checkout", "-q", "feat/x");
+    p.write("src/test/OrderTest.java", "class OrderTest {\n  @Disabled\n  void total() {}\n}\n");
+    const skipped = p.commitAll("skip the failing test");
+    p.git("push", "-q", "origin", "feat/x");
+    p.git("checkout", "-q", "main");
+    const fake = fakeBox({});
+    expect(await readyCi(fake.box, [row("make test")], skipped)).toMatchObject({
+      kind: "ok",
+      value: { passed: false, why: expect.stringContaining("src/test/OrderTest.java:2 adds a skip marker") },
+    });
+    expect(fake.calls).toEqual([]);
+  });
+
+  it("keeps a local gate's re-run of every row in the box", async () => {
+    const fake = fakeBox({ runs: [exited(0), exited(0)] });
+    expect(await ready(fake.box, [row("make test"), row("test -f Makefile", "AC2")])).toMatchObject({
+      value: { passed: true },
+    });
+    const runs = fake.calls.flatMap((c) => (c.op === "run" ? [c.command.argv] : []));
+    expect(runs).toEqual([
+      ["make", "test"],
+      ["test", "-f", "Makefile"],
+    ]);
+  });
+});
+
 describe("the ready check's output, read through dataFence (#705)", () => {
   it("fences the why and each stream under the label, and keeps a stream's backticks as they were", () => {
     const ran: Ran = { kind: "exited", code: 1, stdout: `> Task :test\n${INJECTED}`, stderr: "BUILD FAILED" };

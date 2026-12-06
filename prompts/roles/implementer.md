@@ -25,7 +25,7 @@ when the change is reverted, and `.factory/pr.md` holds each part step 7 names.
 3. In the bug lane, make the failing test from the test-first run pass without editing it.
 4. For each changed behaviour, write or extend a test that fails when the change is reverted.
 5. For each AC, run one plain command and record it as an evidence row. The engine runs every row again at
-   your head. For an AC a user can see, drive the running app and put what it returned in the row.
+   your head; under a `forge-ci` gate it leaves a row that runs the build or the tests to CI. For an AC a user can see, drive the running app and put what it returned in the row.
    Copy each row's result from what the command printed, never your own description of it. A gate run (`./gradlew
    check`, `make test`) proves only behaviour its tests check: it is never the evidence for what a file says, and
    never the row for more than one AC; show content with `grep` or `git diff`.
