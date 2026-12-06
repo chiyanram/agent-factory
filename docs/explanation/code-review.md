@@ -20,10 +20,12 @@ findings is not a pass. A human reviews the design and the intent of each change
  pack ──▶ pick lenses ──▶ one finder per lens ──▶ merge ──▶ verify per kind ──▶ buckets ──▶ check cites ──▶ post
 ```
 
-1. **The context pack** (`pack.ts`), one per head: the diff (from round 2, the interdiff), the approved spec and
-   design as the contract, and the rules from the default branch or the pinned plugin. The PR description is data,
-   never the contract. Every `CLAUDE.md`, `AGENTS.md`, `.claude/` and `.agents/` is removed from the code copy, so a
-   change cannot choose the rules it is judged by.
+1. **The context pack** (`pack.ts`), one per head: the diff (from round 2, the interdiff; when the merge-base moved,
+   because the branch was rebased or took in the default branch, a range-diff and the patches of the new commits, so a
+   finder never reviews what landed on the default branch), the approved spec and design as the contract, and the
+   rules from the default branch or the pinned plugin. The PR description is data, never the contract. Every
+   `CLAUDE.md`, `AGENTS.md`, `.claude/` and `.agents/` is removed from the code copy, so a change cannot choose the
+   rules it is judged by.
 2. **Pick the lenses** (`lenses.ts`): the lane sets how many (tiny 1, bug and feature about 3); a one-way door runs
    every lens on the strongest model; the test-integrity lens runs whenever an existing test changed.
 3. **Find:** one fresh, read-only finder run per lens, in parallel. Each finding has a rule, a `file:line`, a severity,
@@ -43,7 +45,9 @@ findings is not a pass. A human reviews the design and the intent of each change
    such file, or a line past its end) is noted as "cite not found", so it is never posted as a thread. The design
    review checks its findings' cites the same way, at the default branch it read.
 7. **Post:** one thread per Act on and Consider at its `file:line`, a script-made status list (protected files, build
-   files, new dependencies), then one summary note. After 3 rounds the change goes to a human.
+   files, new dependencies), then one summary note, last, since it marks the round done. The verdict is kept with the
+   head before anything is posted (`resume.ts`), so a round that failed halfway resumes posting from it with no model
+   run, and skips each thread it already posted. After 3 rounds the change goes to a human.
 
 A round with the same patch-id as the last reuses its verdict with no model run. The acted-on rate (`agent-factory
 usage`) counts a finding as acted on when the next round's diff changed a line within 5 of it; no model decides it.

@@ -70,7 +70,7 @@ export const FIND_SCHEMA = JSON.stringify({
 
 type Own = Pick<Finding, "axis" | "kind" | "category" | "evidence">;
 
-function ownOf(raw: unknown): Own | undefined {
+export function ownOf(raw: unknown): Own | undefined {
   const axis = oneOf(prop(raw, "axis"), ["standards", "spec"] as const);
   const kind = oneOf(prop(raw, "kind"), ["rule", "logic"] as const);
   const category = oneOf(prop(raw, "category"), CATEGORIES);
