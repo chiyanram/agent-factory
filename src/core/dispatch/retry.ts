@@ -8,8 +8,6 @@
 // The record keeps the failures in a row (failedRuns, records.ts): a read-only run's "spent" line ends its start and
 // adds one, a "setup-refused" line for the phase of the open start ends that start and adds one, and a read-only start
 // the pass lost adds one when the next run starts. Until then the table counts the lost start itself.
-//
-// **Today:** a review round that fails after posting some of its threads posts them again on its retry (#1010).
 
 import { backoffMs, type Phase } from "./event.js";
 import type { Summary } from "./records.js";
