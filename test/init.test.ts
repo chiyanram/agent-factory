@@ -7,6 +7,7 @@ import { SRT_VERSION } from "../src/core/box/srt-plan.js";
 import type { Login } from "../src/core/agent/login.js";
 import { majorOf, owner, toolCheck, type Probes } from "../src/core/init/checks.js";
 import { detect, hostOf, parseRemote, projectName, toolsOf } from "../src/core/init/detect.js";
+import { capEntries, capLines } from "../src/core/init/plan.js";
 import { answersOf, type Question } from "../src/core/init/round.js";
 import { projectPath, runSettings } from "../src/core/project.js";
 import { layered, refusals } from "../src/core/settings/layers.js";
@@ -415,6 +416,60 @@ describe("agent-factory init --yes on the ledger (#369)", () => {
       specStore: "local",
     });
     expect(json(projectPath(home, "ledger"))).not.toHaveProperty("lanes");
+  });
+
+  it("writes a per-run, a per-ticket and a per-day cap, and shows each in the summary", async () => {
+    token("2027-11-01T00:00:00Z");
+    const ran = await init(ledger(), { yes: true });
+    expect(ran.code).toBe(0);
+    const path = projectPath(home, "ledger");
+    expect(json(path)).toMatchObject({ caps: { usdPerRun: 10, usdPerTicket: 100, usdPerProjectDay: 200 } });
+    expect(ran.out).toContain("  + caps.usdPerRun: 10");
+    expect(ran.out).toContain("  + caps.usdPerTicket: 100");
+    expect(ran.out).toContain("  + caps.usdPerProjectDay: 200");
+    expect(ran.out).toContain(`Spend caps:\n`);
+    expect(ran.out).toContain(`  per run     $10, caps.usdPerRun in ${path}\n`);
+    expect(ran.out).toContain(`  per ticket  $100, caps.usdPerTicket in ${path}\n`);
+    expect(ran.out).toContain(`  per day     $200, caps.usdPerProjectDay in ${path}\n`);
+    const settings = await runSettings({ home, project: "ledger", env: {} });
+    expect(settings).toMatchObject({
+      kind: "ok",
+      value: { env: { FACTORY_MAX_USD: "10", FACTORY_MAX_USD_TICKET: "100", FACTORY_MAX_USD_DAY: "200" } },
+    });
+  });
+
+  it("keeps a cap a layer already sets, and shows the lowest one in force", async () => {
+    token("2027-11-01T00:00:00Z");
+    const dir = ledger();
+    const path = projectPath(home, "ledger");
+    mkdirSync(join(home, "projects"), { recursive: true });
+    writeFileSync(path, JSON.stringify({ caps: { usdPerTicket: 30 } }));
+    writeFileSync(
+      join(home, "user.json"),
+      JSON.stringify({ runner: "srt", caps: { usdPerRun: 6, usdPerProjectDay: 50 } }),
+    );
+    const ran = await init(dir, { yes: true, env: { FACTORY_MAX_USD: "4" } });
+    expect(ran.err).toBe("");
+    expect(ran.code).toBe(0);
+    expect(json(path)).toMatchObject({ caps: { usdPerTicket: 30 } });
+    expect(json(path)).not.toHaveProperty(["caps", "usdPerRun"]);
+    expect(json(path)).not.toHaveProperty(["caps", "usdPerProjectDay"]);
+    expect(ran.out).toContain("  per run     $4, FACTORY_MAX_USD\n");
+    expect(ran.out).toContain(`  per ticket  $30, caps.usdPerTicket in ${path}\n`);
+    expect(ran.out).toContain(`  per day     $50, caps.usdPerProjectDay in ${join(home, "user.json")}\n`);
+  });
+
+  it("writes no cap into a project that pins a team: the team's caps rule it", () => {
+    const pinned = { project: { team: "t@abc" }, user: {}, env: {} };
+    expect(capEntries(pinned)).toEqual([]);
+    expect(capLines(pinned, { project: "/p.json", user: "/u.json" })).toContain(
+      "  per run     none here; the team's, if it sets one\n",
+    );
+    expect(capEntries({ project: {}, user: {}, env: {} }).map((e) => e.path.join("."))).toEqual([
+      "caps.usdPerRun",
+      "caps.usdPerTicket",
+      "caps.usdPerProjectDay",
+    ]);
   });
 
   it("does not ask a work project where its specs live: they stay local (#381)", async () => {

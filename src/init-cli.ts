@@ -7,7 +7,8 @@
 //      every recommendation;
 //   3. writes `runner` to $FACTORY_HOME/user.json and the project's settings to $FACTORY_HOME/projects/<project>.json,
 //      never to the repo or a shell profile, after config check passes on the result; a value the files hold is
-//      replaced only after the person sees the diff and says yes (--yes keeps it, and exits 3);
+//      replaced only after the person sees the diff and says yes (--yes keeps it, and exits 3); the project file gets a
+//      per-run, a per-ticket and a per-day cap where no layer sets one, and each cap in force is printed after the write;
 //   4. pins each listed plugin through `plugin update`, after it says what that does and the person says yes;
 //   5. writes the coordinator's settings, as `agent-factory setup coordinator` does (#485: install, init, start);
 //   6. checks each piece (core/init/checks.ts): the fast gate first, then each claude login by one real call, and
@@ -51,7 +52,18 @@ import {
 import { detect, type Detected } from "./core/init/detect.js";
 import { versionCheck } from "./core/init/latest.js";
 import { exportPlaces, exportsText } from "./core/init/exports.js";
-import { applied, at, changeOf, diffLines, projectEntries, questionsFor, type Change } from "./core/init/plan.js";
+import {
+  applied,
+  at,
+  capEntries,
+  capLines,
+  changeOf,
+  diffLines,
+  projectEntries,
+  questionsFor,
+  type Change,
+  type Existing,
+} from "./core/init/plan.js";
 import { answersOf, asking, HOW_TO_ANSWER, valueOf, type Question } from "./core/init/round.js";
 import { pinUpdate } from "./plugin-pin-cli.js";
 import { candidateProblems, checkProblems } from "./settings-cli.js";
@@ -507,7 +519,7 @@ async function planned(io: InitIo, args: InitArgs, d: Detected): Promise<Result<
 function planOf(
   d: Detected,
   files: Held,
-  held: { readonly project: object; readonly user: object },
+  held: Existing,
   round: { readonly questions: readonly Question[]; readonly picks: readonly number[] },
 ): Plan {
   const runner = valueOf(round.questions, round.picks, "runner") ?? at(held.user, ["runner"]);
@@ -516,7 +528,9 @@ function planOf(
     detected: d,
     project: files.project,
     user: files.user,
-    projectChanges: projectEntries(d, { ...round, project: held.project }).map((e) => changeOf(held.project, e)),
+    projectChanges: [...projectEntries(d, { ...round, project: held.project }), ...capEntries(held)].map((e) =>
+      changeOf(held.project, e),
+    ),
     userChanges: [changeOf(held.user, { path: ["runner"], value: runner })],
   };
 }
@@ -538,6 +552,8 @@ export async function initCommand(args: InitArgs, io: InitIo): Promise<number> {
   if (written.kind === "failed") {
     return fail(io, written.reason);
   }
+  const held = { project: written.value.projectFile, user: heldOf(plan.value.user), env: io.env };
+  io.out(capLines(held, { project: projectPath(io.home, plan.value.name), user: userPath(io.home) }));
   return finish(io, plan.value, written.value, args.yes);
 }
 

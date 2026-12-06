@@ -27,6 +27,11 @@
 // is held (overCaps). The window caps count tokens, which no per-run cap bounds, so they hold the next run only; with
 // no caps.usdPerRun the worst case is unbounded and only the caps above apply.
 //
+// Unset, each cap is none. init writes STARTING_CAPS into the project file, a per-run, a per-ticket and a per-day
+// dollar cap, unless a layer already sets that cap or the project pins a team (init/plan.ts capEntries). They fit
+// together: a review round's worst case at the default, two finders and two verify passes at the per-run cap, is $40,
+// which leaves a ticket room for implementer runs and more rounds, and the day holds two tickets at their cap.
+//
 // Nothing is killed mid-run: a cap only keeps the next run from starting, so a run may end past it. On a subscription
 // the CLI's dollar figure is notional, so the token caps are the ones that count there. A run with no spend recorded
 // (stopped before its result) adds nothing.
@@ -54,6 +59,12 @@ export type Caps = {
 };
 
 export const RUNS_AT_ONCE = 1;
+
+export const STARTING_CAPS = {
+  "caps.usdPerRun": 10,
+  "caps.usdPerTicket": 100,
+  "caps.usdPerProjectDay": 200,
+} as const satisfies Partial<Record<MachineId, number>>;
 
 export const NO_CAPS: Caps = {
   ticket: { usd: "none", tokens: "none" },

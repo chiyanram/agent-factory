@@ -103,7 +103,7 @@ A model run is an implementer run (any build run), an automated review round, or
 verify run; a ready check and the local verifier run no model, so their lines name none of this.
 
 - The `started` line names `cli` and `asks`: the model each part of the run asked for. An implementer run names
-  `{"writer": <id>}`, or `default` when `FACTORY_WRITER_MODEL` is unset; a review round names its three settings,
+  `{"writer": <id>}`, `claude-opus-5-5` when `FACTORY_WRITER_MODEL` is unset; a review round names its three settings,
   `{"find", "rule", "logic"}`; a design run names `{"design": <id>}`.
 - The end line (`writer-ended`, `review-ended`, `design-ended`, `spent` or `parked`) names `runs`: one entry per model
   run, each with `cli`, `asked`, and the `version` and `model` the CLI's own init event reported
