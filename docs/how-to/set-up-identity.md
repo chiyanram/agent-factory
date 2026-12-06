@@ -109,7 +109,9 @@ so start the coordinator only with `agent-factory coordinator`. The key itself s
   and its Node are installed in (found from `PATH`, and the factory's own Node and package, for the lint hook), and the
   project's toolchain (below); the credential paths, the factory home and the Docker sockets denied by name as well; network only through srt's own
   proxy and the project's `egress.allow`; and no Docker socket. There is no Docker in the runner: container tests run on git host CI. A run
-  refuses to start when `srt` is missing or is not that version. Run the laptop check once ([Check the srt
+  refuses to start when `srt` is missing or is not that version, and on Linux when another person has an account on
+  the host, since the policy hides only your own home: such a host runs `vm`
+  ([ADR-0032](../adr/0032-the-vm-install.md) V1). Run the laptop check once ([Check the srt
   runner](check-the-runner.md#check-the-srt-runner)).
   The project declares its toolchain in its own file (`mise.toml`, `.tool-versions`, `.sdkmanrc`), and the runner
   provides it (#371). When a `PATH` folder lies inside a known toolchain manager's install folder, srt allows that whole

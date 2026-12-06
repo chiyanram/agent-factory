@@ -19,6 +19,10 @@
 // word of a command as a path with no expansion and refuses one that holds a quote or a backslash, so unwritable
 // names such a path before a unit is written. A unit carries the factory home it serves, and servesHome reads that
 // back, so a unit of the same project under another factory home is told apart.
+//
+// The Discord door is the one other service (ADR-0032 V4): `door discord`, named door-discord, which no project file
+// can be read back from. It appends to <home>/door/discord/door.log and starts again a minute after a failed exit: it
+// exits only when Discord refuses its token, so a broken token tries once a minute and never spins.
 
 import { isAbsolute, join } from "node:path";
 
@@ -41,6 +45,25 @@ const UNIT_PREFIX = "agent-factory-";
 const UNIT_SUFFIX = ".service";
 const LABEL_PREFIX = "dev.agent-factory.";
 const USAGE_ERROR = 64;
+const DOOR_RESTART_MINUTES = 1;
+
+export const DOOR = "door-discord";
+
+type Job = { readonly about: string; readonly args: readonly string[]; readonly log: string };
+
+export function doorUnit(base: Omit<Unit, "project" | "pollMinutes">): Unit {
+  return { ...base, project: DOOR, pollMinutes: DOOR_RESTART_MINUTES };
+}
+
+function jobOf(unit: Unit): Job {
+  return unit.project === DOOR
+    ? { about: "agent-factory Discord door", args: ["door", "discord"], log: logFile(unit) }
+    : {
+        about: `agent-factory orchestrator loop for ${unit.project}`,
+        args: ["dispatch", unit.project, "--service"],
+        log: logFile(unit),
+      };
+}
 
 export function unitName(project: string): string {
   return `${UNIT_PREFIX}${project}${UNIT_SUFFIX}`;
@@ -69,15 +92,22 @@ export function unitFile(host: Host, project: string): string {
   return join(folder, host.platform === "darwin" ? `${agentLabel(project)}.plist` : unitName(project));
 }
 
-export function projectOf(platform: NodeJS.Platform, file: string): string {
-  const [prefix, suffix] = platform === "darwin" ? [LABEL_PREFIX, ".plist"] : [UNIT_PREFIX, UNIT_SUFFIX];
+function nameOf(file: string, prefix: string, suffix: string): string {
   return file.startsWith(prefix) && file.endsWith(suffix) && file.length > prefix.length + suffix.length
     ? file.slice(prefix.length, -suffix.length)
     : "none";
 }
 
+export function projectOf(platform: NodeJS.Platform, file: string): string {
+  const [prefix, suffix] = platform === "darwin" ? [LABEL_PREFIX, ".plist"] : [UNIT_PREFIX, UNIT_SUFFIX];
+  const name = nameOf(file, prefix, suffix);
+  return name === DOOR ? "none" : name;
+}
+
 export function logFile(unit: { readonly home: string; readonly project: string }): string {
-  return join(unit.home, "runs", unit.project, "loop.log");
+  return unit.project === DOOR
+    ? join(unit.home, "door", "discord", "door.log")
+    : join(unit.home, "runs", unit.project, "loop.log");
 }
 
 function plain(value: string): string {
@@ -120,13 +150,14 @@ export function unwritable(platform: NodeJS.Platform, unit: Unit): string {
 }
 
 export function systemdUnit(unit: Unit): string {
-  const log = plain(logFile(unit));
+  const job = jobOf(unit);
+  const log = plain(job.log);
   return [
     "[Unit]",
-    `Description=agent-factory orchestrator loop for ${unit.project}`,
+    `Description=${job.about}`,
     "",
     "[Service]",
-    `ExecStart=${quoted(unit.node)} ${word(unit.cli)} dispatch ${unit.project} --service`,
+    `ExecStart=${quoted(unit.node)} ${word(unit.cli)} ${job.args.join(" ")}`,
     homeLine(unit.home),
     `Environment=${quoted(`PATH=${unit.path}`)}`,
     "Restart=on-failure",
@@ -150,7 +181,8 @@ function entry(key: string, value: string, indent: string): readonly string[] {
 }
 
 export function launchAgent(unit: Unit): string {
-  const args = [unit.node, unit.cli, "dispatch", unit.project, "--service"];
+  const job = jobOf(unit);
+  const args = [unit.node, unit.cli, ...job.args];
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
@@ -175,8 +207,8 @@ export function launchAgent(unit: Unit): string {
     "  </dict>",
     "  <key>ThrottleInterval</key>",
     `  <integer>${unit.pollMinutes * 60}</integer>`,
-    ...entry("StandardOutPath", logFile(unit), "  "),
-    ...entry("StandardErrorPath", logFile(unit), "  "),
+    ...entry("StandardOutPath", job.log, "  "),
+    ...entry("StandardErrorPath", job.log, "  "),
     "</dict>",
     "</plist>",
     "",

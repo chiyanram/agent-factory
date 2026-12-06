@@ -51,6 +51,7 @@ const HOST: SrtHost = {
     refused: [],
     warnings: [],
   },
+  others: { kind: "ok", value: [] },
 };
 const EGRESS: SrtEgress = { hosts: [".npmjs.org", "api.anthropic.com"], upstream: { kind: "none" }, caCerts: "" };
 const WORKTREE = "/Users/op/.factory/box-runs/run-1/repo";
@@ -274,7 +275,9 @@ describe("srt runner: the probe refuses to start without the pinned srt (S7)", (
     });
     const other = await box(fakeSrt({ version: { code: 0, stdout: "0.0.81\n", stderr: "" } })).probe();
     expect(other).toMatchObject({ kind: "missing", reason: expect.stringContaining(`not the pinned ${SRT_VERSION}`) });
-    expect(readSrtProbe({ platform: "win32", programs: HOST.programs, refused: [], version: VERSION })).toMatchObject({
+    expect(
+      readSrtProbe({ platform: "win32", programs: HOST.programs, refused: [], others: HOST.others, version: VERSION }),
+    ).toMatchObject({
       kind: "missing",
     });
     const noCli = { ...HOST, programs: { kind: "failed", reason: "claude is not on PATH" } } as const;
@@ -285,6 +288,30 @@ describe("srt runner: the probe refuses to start without the pinned srt (S7)", (
     const reason = 'srt.readOnly "~/.ssh" is or holds ~/.ssh, a credential path, which no run may read';
     const refused = { ...HOST, toolchains: { ...HOST.toolchains, refused: [reason] } };
     expect(await box(fakeSrt(), refused).probe()).toEqual({ kind: "missing", reason });
+  });
+});
+
+describe("srt runner: the probe refuses a Linux host that other people share (ADR-0032 V1)", () => {
+  const LINUX: SrtHost = { ...HOST, platform: "linux" };
+
+  it("refuses when another person has an account, names them and points at the vm runner", async () => {
+    const shared = { ...LINUX, others: { kind: "ok", value: ["factory", "ana"] } } as const;
+    expect(await box(fakeSrt(), shared).probe()).toEqual({
+      kind: "missing",
+      reason:
+        "other people have an account on this host (factory, ana): srt hides only your own home, so a run could read what they left readable; use the vm runner here",
+    });
+  });
+
+  it("refuses when it cannot tell who else has an account", async () => {
+    const unread = { ...LINUX, others: { kind: "failed", reason: "cannot read /etc/passwd" } } as const;
+    expect(await box(fakeSrt(), unread).probe()).toEqual({ kind: "missing", reason: "cannot read /etc/passwd" });
+  });
+
+  it("starts on a Linux host where no one else has an account, and on macOS, where the rule is not about homes", async () => {
+    expect(await box(fakeSrt(), LINUX).probe()).toEqual({ kind: "ready" });
+    const mac = { ...HOST, others: { kind: "ok", value: ["ana"] } } as const;
+    expect(await box(fakeSrt(), mac).probe()).toEqual({ kind: "ready" });
   });
 });
 

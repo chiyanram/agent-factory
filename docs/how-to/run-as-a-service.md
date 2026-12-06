@@ -85,7 +85,7 @@ root can turn it on, so `setup service` never does; it prints the command for a 
 sudo loginctl enable-linger <uid>
 ```
 
-Run it once per user. `setup status` says whether lingering is on.
+Run it once per user. `setup status` says whether lingering is on, and fails while it is off with a unit installed.
 
 ## Check
 
@@ -107,6 +107,19 @@ An installed service whose loop is not running is waiting to start again. The lo
 passes, another loop holding the project's lock, or a usage error. When the log says nothing new, the service manager
 could not start it at all, for example after `node` moved: its own view says why, and running `setup service
 <project>` again writes the paths of this install.
+
+## The Discord door
+
+The Discord door installs the same way, under the name `door-discord`, as the OS user that runs it:
+
+```bash
+agent-factory setup service door-discord
+```
+
+It reads no project file, runs `agent-factory door discord`, starts again a minute after a failed exit and appends to
+`$FACTORY_HOME/door/discord/door.log`. `setup status` shows what the service manager says of it, since the door
+holds no lock. `door-discord` is the door's name here, never a project's. On a shared Linux host both run as the
+`factory` user ([Install on a Linux VM](install-on-a-vm.md)).
 
 ## Remove
 

@@ -20,6 +20,11 @@
 // Whether a service's loop is running is read from the loop's own lock (orchestrator-loop.ts), not from the service
 // manager: one check for both platforms, true for a loop a door started too. A unit that serves another factory home
 // has its lock there, so the status line says that and reads no lock.
+//
+// `setup service door-discord` installs the Discord door the same way (unit.ts, ADR-0032 V4): it reads no project
+// file, and names each shell setting the door would not see. Whether the door runs is the service manager's answer
+// (systemctl --user is-active, launchctl print), since the door holds no lock. Setup status fails while lingering is
+// off and a unit is installed, because that unit does not start at boot.
 
 import { chmod, mkdir, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -32,6 +37,8 @@ import { projectPath, runSettings } from "./core/project.js";
 import { MACHINE_KEYS } from "./core/settings/variables.js";
 import {
   agentLabel,
+  DOOR,
+  doorUnit,
   logFile,
   projectOf,
   servesHome,
@@ -46,7 +53,7 @@ import {
 import { plainName } from "./core/spec.js";
 import { dispatchSettings } from "./dispatch-cli.js";
 
-export const SERVICE_USAGE = "usage: agent-factory setup service <project> [remove]\n";
+export const SERVICE_USAGE = "usage: agent-factory setup service <project>|door-discord [remove]\n";
 
 export type Self = { readonly node: string; readonly cli: string };
 export type Pause = (ms: number) => Promise<unknown>;
@@ -214,7 +221,18 @@ async function settingsOf(place: Place, io: Io): Promise<Result<Read>> {
       };
 }
 
-async function planOf({ place, io, self }: Ctx): Promise<Result<Plan>> {
+function doorPlan({ place, io, self }: Ctx): Result<Plan> {
+  const unit = doorUnit({ ...self, home: place.home, path: io.env.PATH ?? "" });
+  const refused = unwritable(place.host.platform, unit);
+  const lost = lostOf(io.env, withoutShell(io.env));
+  return refused === "" ? { kind: "ok", value: { unit, lost } } : { kind: "failed", reason: refused };
+}
+
+async function planOf(ctx: Ctx): Promise<Result<Plan>> {
+  const { place, io, self } = ctx;
+  if (place.project === DOOR) {
+    return doorPlan(ctx);
+  }
   const read = await settingsOf(place, io);
   if (read.kind === "failed") {
     return read;
@@ -296,6 +314,23 @@ async function warnings(ctx: Ctx, done: Done): Promise<readonly string[]> {
   return [...(done.replaced ? [other] : []), ...lostLines(place, done.plan.lost), ...linger];
 }
 
+function installedLines(place: Place, minutes: number): readonly string[] {
+  if (place.project === DOOR) {
+    return [
+      `installed the service for the Discord door: ${place.file}`,
+      `it runs \`agent-factory door discord\` and starts again after a failed exit; log ${logFile(place)}`,
+      "`agent-factory setup status` shows what the service manager says of it",
+      "",
+    ];
+  }
+  return [
+    `installed the service for ${place.project}: ${place.file}`,
+    `it runs \`agent-factory dispatch ${place.project} --service\` and starts again after a failed exit, ${minutes} min apart at the least; log ${logFile(place)}`,
+    "`agent-factory setup status` shows whether its loop is running",
+    "",
+  ];
+}
+
 async function install(ctx: Ctx): Promise<number> {
   const { place, io } = ctx;
   const done = await installed(ctx);
@@ -303,15 +338,7 @@ async function install(ctx: Ctx): Promise<number> {
     io.err(`agent-factory setup service: ${done.reason}\n`);
     return 1;
   }
-  const minutes = done.value.plan.unit.pollMinutes;
-  io.out(
-    [
-      `installed the service for ${place.project}: ${place.file}`,
-      `it runs \`agent-factory dispatch ${place.project} --service\` and starts again after a failed exit, ${minutes} min apart at the least; log ${logFile(place)}`,
-      "`agent-factory setup status` shows whether its loop is running",
-      "",
-    ].join("\n"),
-  );
+  io.out(installedLines(place, done.value.plan.unit.pollMinutes).join("\n"));
   for (const warning of await warnings(ctx, done.value)) {
     io.err(`agent-factory setup service: warning: ${warning}\n`);
   }
@@ -373,8 +400,7 @@ async function unitLine(host: Host, home: string, project: string): Promise<stri
     : `service ${project}: installed; its loop is running (pid ${pid})`;
 }
 
-async function lingerLine(io: Io): Promise<string> {
-  const state = await lingering(io);
+function lingerLine(io: Io, state: Linger): string {
   const said: Readonly<Record<Linger, string>> = {
     on: "lingering is on for this user, so its services start at boot",
     off: lingerOff(io),
@@ -383,21 +409,54 @@ async function lingerLine(io: Io): Promise<string> {
   return `service: ${said[state]}`;
 }
 
-export async function serviceLines(io: Io, userHome: string): Promise<readonly string[]> {
+async function launchdDoor(io: Io): Promise<string> {
+  const label = `gui/${io.system.uid}/${agentLabel(DOOR)}`;
+  const held = await exitOf(io, { bin: "launchctl", args: ["print", label], must: false });
+  return `service ${DOOR}: installed; launchd ${held.code === 0 ? "holds it" : "does not hold it"}`;
+}
+
+async function systemdDoor(io: Io): Promise<string> {
+  const args = ["--user", "is-active", unitName(DOOR)];
+  const said = (await io.system.run({ bin: "systemctl", args, stdin: "", env: io.env })).stdout.trim();
+  const state = said === "" ? "unknown" : said;
+  const why = state === "active" ? "" : `; systemctl --user status ${unitName(DOOR)} says why`;
+  return `service ${DOOR}: installed; systemd says it is ${state}${why}`;
+}
+
+async function doorLine(io: Io, host: Host): Promise<readonly string[]> {
+  if ((await textOf(unitFile(host, DOOR))) === undefined) {
+    return [];
+  }
+  return [host.platform === "darwin" ? await launchdDoor(io) : await systemdDoor(io)];
+}
+
+async function installedProjects(host: Host, folder: string): Promise<readonly string[]> {
+  const files = await readdir(folder).catch(() => [] as string[]);
+  return files
+    .map((file) => projectOf(host.platform, file))
+    .filter((project) => project !== "none" && plainName(project))
+    .toSorted();
+}
+
+export type ServiceCheck = { readonly lines: readonly string[]; readonly ok: boolean };
+
+export async function serviceCheck(io: Io, userHome: string): Promise<ServiceCheck> {
   const host: Host = { platform: io.system.platform, userHome, env: io.env };
   const folder = unitFolder(host);
   const home = factoryHome(io.env);
   if (folder === "none" || home.kind === "refused") {
-    return [];
+    return { lines: [], ok: true };
   }
-  const files = await readdir(folder).catch(() => [] as string[]);
-  const projects = files
-    .map((file) => projectOf(host.platform, file))
-    .filter((project) => project !== "none" && plainName(project))
-    .toSorted();
-  if (projects.length === 0) {
-    return [];
+  const projects = await installedProjects(host, folder);
+  const loops = await Promise.all(projects.map((project) => unitLine(host, home.path, project)));
+  const lines = [...(await doorLine(io, host)), ...loops];
+  if (lines.length === 0 || host.platform === "darwin") {
+    return { lines, ok: true };
   }
-  const lines = await Promise.all(projects.map((project) => unitLine(host, home.path, project)));
-  return host.platform === "darwin" ? lines : [...lines, await lingerLine(io)];
+  const state = await lingering(io);
+  return { lines: [...lines, lingerLine(io, state)], ok: state !== "off" };
+}
+
+export async function serviceLines(io: Io, userHome: string): Promise<readonly string[]> {
+  return (await serviceCheck(io, userHome)).lines;
 }
