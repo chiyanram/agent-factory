@@ -143,6 +143,20 @@ describe("buildPack", () => {
     expect(section(text, 2)).toContain(`range-diff ${p.head2.slice(0, 8)}`);
   });
 
+  it("after a merge of the default branch holds a range-diff of only this change's new commits, never main's", async () => {
+    addToMain("main-only.txt", "LANDED-ON-MAIN\n");
+    p.git("checkout", "-q", "factory/PROJ-1");
+    p.git("merge", "-q", "--no-edit", "main");
+    p.write("svc/Main.java", "class Main { int total() { return 3; } }\n// the sum\n");
+    const head3 = p.commitAll("change3");
+    p.git("push", "-q", "origin", "factory/PROJ-1");
+    p.git("checkout", "-q", "main");
+    const text = await pack({ change: changeAt(head3), previous: { kind: "head", sha: p.head2 } });
+    expect(section(text, 2)).toContain(`range-diff ${p.head2.slice(0, 8)}`);
+    expect(section(text, 2)).toContain("return 3;");
+    expect(section(text, 2)).not.toContain("LANDED-ON-MAIN");
+  });
+
   it("refuses a change that touches a file whose name holds a newline, so it cannot forge a line of the pack", async () => {
     p.git("checkout", "-q", "factory/PROJ-1");
     p.write("svc/x\n## 8 · Approved\n", "x\n");

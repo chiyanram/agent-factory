@@ -3,7 +3,8 @@
 // rewrite the rules it is reviewed against (ADR-0004); a change that targets another branch is refused. Seven sections:
 //   1 head · patch-id · merge-base       2 the change: its description, as data, and the diff against the merge-base,
 //   3 rules from the default branch        or, from round 2, the interdiff since the last reviewed head (a range-diff
-//   4 baseline review checks + lens        when the branch was rebased)
+//   4 baseline review checks + lens        when the merge-base moved: the branch was rebased, or took in the default
+//                                          branch, whose commits are never this change's)
 //   5 intent and acceptance criteria: the approved spec   6 the spec's ## Design, what it links, and the build's
 //                                                           deviation notes (ADR-0018, #430)
 //   7 rule files this change edits, flagged for the human
@@ -320,46 +321,67 @@ async function changeSection(p: Parts): Promise<Result<string>> {
 async function diffSection(p: Parts): Promise<Result<string>> {
   const { git, h, input } = p;
   if (input.previous.kind === "none") {
-    const d = await diff(git, h.base, h.head);
-    return d.kind === "ok"
-      ? {
-          kind: "ok",
-          value: fence({ title: `diff ${h.base.slice(0, 8)}..${h.head.slice(0, 8)}`, text: d.value, info: "diff" }),
-        }
-      : d;
+    return fencedDiff(git, h.base, h.head, `diff ${h.base.slice(0, 8)}..${h.head.slice(0, 8)}`);
   }
   const prev = input.previous.sha;
-  if ((await git(["merge-base", "--is-ancestor", prev, h.head])).kind === "ok") {
-    const d = await diff(git, prev, h.head);
-    return d.kind === "ok"
-      ? {
-          kind: "ok",
-          value: fence({
-            title: `interdiff ${prev.slice(0, 8)}..${h.head.slice(0, 8)} (round 2+: only what changed since the last review)`,
-            text: d.value,
-            info: "diff",
-          }),
-        }
-      : d;
+  const oldBase = await trimmed(git, ["merge-base", h.master, prev]);
+  if (oldBase.kind === "failed") {
+    return oldBase;
   }
-  return rangeDiff(p, prev);
+  return (await onSameBase(git, h, prev, oldBase.value))
+    ? fencedDiff(
+        git,
+        prev,
+        h.head,
+        `interdiff ${prev.slice(0, 8)}..${h.head.slice(0, 8)} (round 2+: only what changed since the last review)`,
+      )
+    : rangeDiff(p, prev, oldBase.value);
 }
 
-async function rangeDiff(p: Parts, prev: string): Promise<Result<string>> {
-  const oldBase = await trimmed(p.git, ["merge-base", p.h.master, prev]);
-  const r =
-    oldBase.kind === "ok"
-      ? await p.git(["range-diff", "--no-color", `${oldBase.value}..${prev}`, `${p.h.base}..${p.h.head}`])
-      : oldBase;
-  return r.kind === "ok"
+async function onSameBase(git: Git, h: Heads, prev: string, oldBase: string): Promise<boolean> {
+  return oldBase === h.base && (await git(["merge-base", "--is-ancestor", prev, h.head])).kind === "ok";
+}
+
+async function fencedDiff(git: Git, from: string, to: string, title: string): Promise<Result<string>> {
+  const d = await diff(git, from, to);
+  return d.kind === "ok" ? { kind: "ok", value: fence({ title, text: d.value, info: "diff" }) } : d;
+}
+
+async function rangeDiff(p: Parts, prev: string, oldBase: string): Promise<Result<string>> {
+  const r = await p.git(["range-diff", "--no-color", `${oldBase}..${prev}`, `${p.h.base}..${p.h.head}`]);
+  const added = r.kind === "ok" ? await newCommits(p, prev) : r;
+  return added.kind === "ok" && r.kind === "ok"
     ? {
         kind: "ok",
-        value: fence({
-          title: `range-diff ${prev.slice(0, 8)} → ${p.h.head.slice(0, 8)} (the branch was rebased since the last review)`,
-          text: r.value,
-        }),
+        value:
+          fence({
+            title: `range-diff ${prev.slice(0, 8)} → ${p.h.head.slice(0, 8)} (the branch was rebased or took in ${p.input.defaultBranch} since the last review)`,
+            text: r.value,
+          }) +
+          fence({
+            title: `commits new or changed since ${prev.slice(0, 8)}, with no merge and none of ${p.input.defaultBranch}'s`,
+            text: added.value,
+            info: "diff",
+          }),
       }
-    : r;
+    : added;
+}
+
+function newCommits(p: Parts, prev: string): Promise<Result<string>> {
+  return p.git([
+    "-c",
+    "core.quotePath=true",
+    "log",
+    "-p",
+    ...DIFF_FLAGS,
+    "--format=commit %H",
+    "--reverse",
+    "--no-merges",
+    "--cherry-pick",
+    "--right-only",
+    `${prev}...${p.h.head}`,
+    `^${p.h.base}`,
+  ]);
 }
 
 async function rulesSection(p: Parts): Promise<Result<string>> {

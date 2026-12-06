@@ -15,8 +15,10 @@
 //     findings are kept with the head and posted in the summary, so a lens that adds none can be retired (#237).
 //   5 Before anything is posted, the head must still be the reviewed one; else MOVED, and nothing is posted.
 //   6 One thread per Act on and Consider finding at its file:line; then the status box (status.ts) labels needs-human for
-//     a protected file not listed before; then one summary note, last, since it marks the round done: a round that
-//     failed halfway runs again. No verdict ever approves or merges, and zero findings is not a pass.
+//     a protected file not listed before; then one summary note, last, since it marks the round done. The verdict is
+//     kept with the head before anything is posted (resume.ts), so a round that failed halfway resumes posting from it
+//     with no model run, and skips each thread it posted. No verdict ever approves or merges, and zero findings is not
+//     a pass.
 //
 // Every rubric and the pack are read before any run, so a missing one spends nothing.
 
@@ -28,6 +30,7 @@ import { BRANCH_PREFIX } from "../dispatch/steps.js";
 import type { Done, Result } from "../forge/api.js";
 import { checkCites } from "../cite-check.js";
 import { hostGit } from "../git.js";
+import type { At } from "../kept.js";
 import { history } from "./history.js";
 import { BASELINE, lensSetupOf, roundLenses, touchedOf, type LensRubric, type LensSetup } from "./finders.js";
 import { mergeFindings, pickLenses, uniqueByLens, type LensCount, type Touched } from "./lenses.js";
@@ -41,6 +44,7 @@ import { issuesFrom, specStoreOf } from "../spec-store.js";
 import { findAll, placed, rubrics, runFolder, type Finder } from "./find.js";
 import { failed, keep } from "./pass.js";
 import { label, note, post } from "./post-round.js";
+import { keepVerdict, readVerdict, type Verdict } from "./resume.js";
 import { verifyAll } from "./verify.js";
 import type { Ctx, Outcome, Plan, ReviewSetup, Reviewed } from "./types.js";
 
@@ -324,14 +328,25 @@ async function review(ctx: Ctx, pack: Pack): Promise<Result<Outcome>> {
       `${ctx.setup.forge.mark}${ctx.setup.number} has had ${MAX_ROUNDS} review rounds; it goes to the human (label needs-human)`,
     );
   }
+  const verdict = await verdictFor(ctx, pack);
+  return verdict.kind === "ok" ? guarded(ctx, () => post(ctx, pack, verdict.value)) : verdict;
+}
+
+async function verdictFor(ctx: Ctx, pack: Pack): Promise<Result<Verdict>> {
+  const at = { recordsDir: ctx.setup.recordsDir, change: ctx.setup.number, head: pack.head };
+  const kept = await readVerdict(at);
+  return kept === "none" ? freshVerdict(ctx, pack, at) : { kind: "ok", value: kept };
+}
+
+async function freshVerdict(ctx: Ctx, pack: Pack, at: At): Promise<Result<Verdict>> {
   const result = await passes(ctx, pack);
   if (result.kind === "failed") {
     return result;
   }
   const cited = await checkCites({ repo: ctx.setup.repo, env: ctx.setup.env, sha: pack.head }, result.value.sorted);
-  return guarded(ctx, () =>
-    post(ctx, pack, { ...result.value, sorted: cited.findings, citesNotFound: cited.notFound }),
-  );
+  const verdict = { ...result.value, sorted: cited.findings, citesNotFound: cited.notFound };
+  const kept = await keepVerdict(at, verdict);
+  return kept.kind === "ok" ? { kind: "ok", value: verdict } : kept;
 }
 
 async function decideRound(ctx: Ctx, pack: Pack): Promise<Result<Outcome>> {

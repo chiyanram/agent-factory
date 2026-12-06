@@ -1,7 +1,8 @@
 // post-round — the posting of a review round: the Act on findings kept, one thread per Act on and Consider finding at
 // its file:line, the needs-human label for a protected file not listed before, then the summary note last, with the
 // counts, the spend, the status box and the unique findings per lens. The Act on findings are kept before anything is
-// posted, because a rework run reads them. A protected file labels the change once, so a person who cleared
+// posted, because a rework run reads them. Each thread's finding id is kept once it is posted (resume.ts), so a round
+// that resumes after a failure skips it. A protected file labels the change once, so a person who cleared
 // needs-human is not stopped again.
 
 import type { Done, Result } from "../forge/api.js";
@@ -12,9 +13,10 @@ import { actedSince, foundOf, keepTracked, type Acted } from "./acted-on.js";
 import { protectedLine } from "./history.js";
 import type { Pack } from "./pack.js";
 import { failed } from "./pass.js";
+import { keepPosted, postedIds, type Verdict } from "./resume.js";
 import type { Skills } from "./skills.js";
 import { statusBox, type Box } from "./status.js";
-import type { Ctx, Outcome, Reviewed } from "./types.js";
+import type { Ctx, Outcome } from "./types.js";
 import { BUCKET_NAMES, counts, countsLine, quoteOf, type Sorted } from "./verdicts.js";
 
 export const NEEDS_HUMAN = "needs-human";
@@ -46,16 +48,24 @@ function threadPost(f: Sorted, criteria: readonly string[]): Post {
   };
 }
 
-async function threads(ctx: Ctx, sorted: readonly Sorted[], criteria: readonly string[]): Promise<Done> {
-  for (const f of sorted.filter((x) => x.bucket === "act_on" || x.bucket === "consider")) {
-    const posted = await ctx.setup.forge.lineFinding({
+function threadable(f: Sorted, posted: ReadonlySet<string>): boolean {
+  return (f.bucket === "act_on" || f.bucket === "consider") && !posted.has(f.id);
+}
+
+async function threads(ctx: Ctx, head: string, sorted: readonly Sorted[], criteria: readonly string[]): Promise<Done> {
+  const at = { recordsDir: ctx.setup.recordsDir, change: ctx.setup.number, head };
+  const posted = new Set(await postedIds(at));
+  for (const f of sorted.filter((x) => threadable(x, posted))) {
+    const sent = await ctx.setup.forge.lineFinding({
       change: ctx.change,
       at: { file: f.file, line: f.line },
       post: threadPost(f, criteria),
     });
-    if (posted.kind === "failed") {
-      return posted;
+    if (sent.kind === "failed") {
+      return sent;
     }
+    posted.add(f.id);
+    await keepPosted(at, posted);
   }
   return { kind: "ok" };
 }
@@ -125,13 +135,8 @@ function freshProtected(ctx: Ctx, box: Box): readonly string[] {
   return box.protected.filter((p) => !ctx.past.listed.has(protectedLine(p)));
 }
 
-async function threadsAndLabel(
-  ctx: Ctx,
-  box: Box,
-  sorted: readonly Sorted[],
-  criteria: readonly string[],
-): Promise<Done> {
-  const posted = await threads(ctx, sorted, criteria);
+async function threadsAndLabel(ctx: Ctx, pack: Pack, box: Box, sorted: readonly Sorted[]): Promise<Done> {
+  const posted = await threads(ctx, pack.head, sorted, pack.criteria);
   return posted.kind === "ok" && freshProtected(ctx, box).length > 0 ? label(ctx) : posted;
 }
 
@@ -154,11 +159,7 @@ function lensesLine(lenses: Readonly<Record<string, number>>): string {
     .join(" · ");
 }
 
-export async function post(
-  ctx: Ctx,
-  pack: Pack,
-  result: Reviewed & { readonly citesNotFound: number },
-): Promise<Result<Outcome>> {
+export async function post(ctx: Ctx, pack: Pack, result: Verdict): Promise<Result<Outcome>> {
   const box = await boxFor(ctx, pack);
   if (box.kind === "failed") {
     return box;
@@ -173,7 +174,7 @@ export async function post(
     return kept;
   }
   const acted = await actedOf(ctx, pack.head, result.sorted);
-  const labelled = await threadsAndLabel(ctx, box.value, result.sorted, pack.criteria);
+  const labelled = await threadsAndLabel(ctx, pack, box.value, result.sorted);
   if (labelled.kind === "failed") {
     return labelled;
   }

@@ -83,11 +83,13 @@ function forge(
     readonly moveTo?: string;
     readonly notes?: Note[];
     readonly threadFails?: boolean;
+    readonly failThread?: number;
     readonly labelFails?: boolean;
   } = {},
 ): Forge {
   const notes: Note[] = over.notes ?? [];
   let calls = 0;
+  let threadCalls = 0;
   const text = (post: Post) => {
     const r = renderPost(post);
     return r.kind === "ok" ? r.text : r.reason;
@@ -121,6 +123,10 @@ function forge(
     status: failed,
     ciConfig: failed,
     lineFinding: async ({ at, post }): Promise<Done> => {
+      threadCalls += 1;
+      if (threadCalls === over.failThread) {
+        return { kind: "failed", reason: "github: HTTP 502" };
+      }
       log.threads.push(`${at.file}:${at.line} ${text(post)}`);
       return over.threadFails === true ? { kind: "failed", reason: "github: HTTP 502" } : { kind: "ok" };
     },
@@ -627,6 +633,42 @@ describe("reviewRound", () => {
     expect(log.posts).toEqual([]);
   });
 
+  it("a round that failed halfway resumes from the verdict kept with its head: no model run, no thread twice", async () => {
+    const log = fresh();
+    const other = { ...FINDING, file: "code/docs/design/order.md", rule: "ERR2", finding: "second" };
+    const first = await reviewRound(
+      setup(
+        forge(log, { failThread: 2 }),
+        model(
+          [
+            findAnswer([FINDING, other]),
+            verdicts([
+              { id: "F1", bucket: "act_on", why: "x" },
+              { id: "F2", bucket: "consider", why: "y" },
+            ]),
+          ],
+          [],
+        ),
+      ),
+    );
+    expect(first.kind).toBe("failed");
+    expect(log.posts).toEqual([]);
+    expect(log.threads.map((t) => t.split(" ")[0])).toEqual(["svc/Main.java:1"]);
+    const seen: Seen[] = [];
+    const out = await reviewRound(setup(forge(log), model([], seen)));
+    expect(out).toMatchObject({
+      kind: "ok",
+      value: { kind: "posted", round: 1, head: p.head2, counts: { act_on: 1, consider: 1 } },
+    });
+    expect(seen).toEqual([]);
+    expect(log.threads.map((t) => t.split(" (")[0])).toEqual([
+      "svc/Main.java:1 [reviewer] Act on F1",
+      "docs/design/order.md:1 [reviewer] Consider F2",
+    ]);
+    expect(log.posts).toHaveLength(1);
+    expect(log.posts[0]?.split("\n")[0]).toMatch(new RegExp(`^\\[reviewer\\] round 1 · head ${p.head2} · `));
+  });
+
   it("lists a protected file in the box and labels needs-human once; a file listed before does not relabel", async () => {
     p.git("checkout", "-q", "factory/PROJ-1");
     p.write(".github/workflows/ci.yml", "on: push\n");
@@ -804,13 +846,13 @@ describe("pass records", () => {
     });
   });
 
-  it("posts nothing when it cannot keep the Act on findings", async () => {
+  it("posts nothing when it cannot keep the verdict and the Act on findings", async () => {
     const log = fresh();
     writeFileSync(join(p.root, "records"), "a file where the folder goes");
     const m = model([findAnswer([FINDING]), verdicts([{ id: "F1", bucket: "act_on", why: "real" }])], []);
     expect(await reviewRound(setup(forge(log), m))).toMatchObject({
       kind: "failed",
-      reason: expect.stringMatching(/cannot keep .*act-on\.json/),
+      reason: expect.stringMatching(/cannot keep .*verdict\.json/),
     });
     expect(log.threads).toEqual([]);
   });
@@ -1429,7 +1471,7 @@ describe("one finder per lens (#237)", () => {
     lenses();
     approveSpec(home(), specText().replace(laneSections("feature"), laneSections("tiny")));
     const tiny: Ran[] = [];
-    await reviewRound(setup(forge(fresh()), byLens({}, tiny)));
+    await reviewRound(setup(forge(fresh()), byLens({}, tiny), { recordsDir: join(p.root, "records-tiny") }));
     expect(tiny.filter((r) => r.lens !== "verify").map((r) => [r.lens, r.model])).toEqual([["errors", "sonnet"]]);
   });
 
