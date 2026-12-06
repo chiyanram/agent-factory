@@ -1,7 +1,7 @@
-// index — the egress proxy for every box (#130; decision B on #30, 2026-11-07). The caller passes the project, its
-// allowlist (ADR-0014 P3) and, at work, the corporate proxy. openEgress checks the list, writes the Squid config and
-// starts the project's own proxy, then gives back the address and the network a box joins (BoxSpec.proxy and
-// BoxSpec.network, #112). One proxy per project (decision on #30, 2026-11-07).
+// index — the egress proxy for every box (#130). The caller passes the project, its allowlist (ADR-0014 P3) and, at
+// work, the corporate proxy. openEgress checks the list, writes the Squid config and starts the project's own proxy, or
+// keeps the one that runs that config (start.ts), then gives back the address and the network a box joins
+// (BoxSpec.proxy and BoxSpec.network). One proxy per project.
 //
 // The Squid image is pinned (ADR-0012 S7); FACTORY_EGRESS_IMAGE may replace it.
 
@@ -11,7 +11,7 @@ import type { PinnedImage } from "../box/types.js";
 import type { Runner } from "../forge/api.js";
 import { parseAllowlist } from "./allowlist.js";
 import { squidConf, type Upstream } from "./squid.js";
-import { egressNames, startEgress, type Started } from "./start.js";
+import { configHash, egressNames, startEgress, type Started } from "./start.js";
 
 export const DEFAULT_EGRESS_IMAGE =
   "ubuntu/squid:6.6-24.04_edge@sha256:8a3baed477e2c282ab8aa5edad442f69873246964f225c5c2ae8364b6610963c";
@@ -21,12 +21,18 @@ export { squidConf, PROXY_PORT, type Upstream } from "./squid.js";
 export { proxyEnv, type ProxyAddress } from "./env.js";
 export { upstreamOf, type UpstreamRead } from "./upstream.js";
 export {
+  HASH_LABEL,
   OUTBOUND_NETWORK,
+  PROXY_FORMAT,
+  configHash,
   egressNames,
   planNetwork,
+  planProxy,
   readNetwork,
+  readProxy,
   startEgress,
   type EgressNames,
+  type ProxyState,
   type Started,
 } from "./start.js";
 
@@ -62,10 +68,8 @@ export async function openEgress(setup: EgressSetup): Promise<Started> {
   if (list.kind === "refused") {
     return { kind: "failed", reason: list.reason };
   }
-  const conf = await writeConf(
-    join(setup.dir, setup.project),
-    squidConf({ hosts: list.hosts, upstream: setup.upstream }),
-  );
+  const text = squidConf({ hosts: list.hosts, upstream: setup.upstream });
+  const conf = await writeConf(join(setup.dir, setup.project), text);
   if (conf.kind === "failed") {
     return conf;
   }
@@ -73,6 +77,7 @@ export async function openEgress(setup: EgressSetup): Promise<Started> {
     docker: setup.docker,
     image: setup.image,
     confFile: conf.file,
+    hash: configHash({ image: setup.image, conf: text }),
     names: egressNames(setup.project),
   });
 }

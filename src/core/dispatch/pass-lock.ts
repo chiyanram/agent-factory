@@ -1,5 +1,5 @@
 // pass-lock — the project's lock, which keeps two passes, or two orchestrator loops, from running at once on one
-// project. It takes src/core/lock.ts's lock at runs/<project>/<guard file> (.lock for a pass) and, when another
+// project. `egress check` takes the pass lock too, because it may replace the proxy a pass's box runs on. It takes src/core/lock.ts's lock at runs/<project>/<guard file> (.lock for a pass) and, when another
 // process holds it, says which one is busy: the holder's pid while it is alive, else the lock's path.
 
 import { join } from "node:path";
@@ -10,7 +10,7 @@ type Lock =
   | { readonly kind: "busy"; readonly reason: string };
 
 export type Guard = { readonly file: string; readonly what: string };
-export const PASS_GUARD: Guard = { file: ".lock", what: "pass" };
+export const PASS_GUARD: Guard = { file: ".lock", what: "pass or egress check" };
 
 export async function lock(input: {
   readonly home: string;
