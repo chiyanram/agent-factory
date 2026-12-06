@@ -10,8 +10,8 @@
 //              from the approved design, posted by the host as a [writer] DEVIATION: note (ADR-0018, #430)
 //   approach   "…", at most 2000 characters, done only: why the run built it this way
 //   open       ["…"], at most ten, done only: what it did not fix, and what was unclear. Both are optional, an empty
-//              one is none, and both are kept on the run record for the next run. **Today:** no run reads
-//              them yet (#810).
+//              one is none, and both are kept on the run record; the next rework, CI or merge run on the change
+//              reads them in its task (writer/last-run.ts).
 //   blocker    "…"                                          required when blocked
 //
 // Anything else is blocked, with the reason: a missing, unreadable or malformed report, an unknown status, a field the

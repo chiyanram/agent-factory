@@ -25,7 +25,7 @@
 //            the head (kept.ts), which a CI run of the writer reads (#171).
 
 import type { Result } from "../forge/api.js";
-import { keepText, recordsDirOf, tailOf } from "../kept.js";
+import { keepText, tailOf } from "../kept.js";
 import { dataFence } from "../review/fence.js";
 import type { Forge, StatusState } from "../forge/types.js";
 import type { ReadyFacts, RunInput, Steps } from "../dispatch/steps.js";
@@ -44,7 +44,7 @@ import { rerunPost } from "./rerun-note.js";
 export const VERIFY_CONTEXT = "agent-factory/verify";
 
 export type BoxPlan =
-  | { readonly kind: "ready"; readonly setup: BoxSetup; readonly project: ProjectFile }
+  | { readonly kind: "ready"; readonly setup: BoxSetup; readonly project: ProjectFile; readonly records: string }
   | { readonly kind: "unavailable"; readonly reason: string };
 
 type ReadyPlan = Extract<BoxPlan, { kind: "ready" }>;
@@ -301,7 +301,7 @@ async function recorded(plan: ReadyPlan, open: Open, head: string, j: Judged): P
   if (j.passed) {
     return result;
   }
-  const at = { recordsDir: recordsDirOf(plan.setup.repo), change: open.number, head };
+  const at = { recordsDir: plan.records, change: open.number, head };
   const output = await keepText(at, READY_FILE, readyOutput(j.why, j.row));
   return output.kind === "ok" ? result : output;
 }
@@ -348,7 +348,7 @@ async function kept(plan: ReadyPlan, v: Verifying, bad: Row | "none"): Promise<R
   if (bad === "none") {
     return { kind: "ok", value: "" };
   }
-  const at = { recordsDir: recordsDirOf(plan.setup.repo), change: v.open.number, head: v.head };
+  const at = { recordsDir: plan.records, change: v.open.number, head: v.head };
   return keepText(at, VERIFY_FILE, verifyOutput(bad));
 }
 

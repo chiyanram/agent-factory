@@ -3,6 +3,9 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildPack, type PackInput } from "../src/core/review/pack.js";
+import { record } from "../src/core/dispatch/records.js";
+import { keepText, recordsDirOf } from "../src/core/kept.js";
+import { PR_BODY_KEPT } from "../src/core/writer/host-post.js";
 import { specHash } from "../src/core/spec.js";
 import { changeAt, project, RULEBOOK, specText, writeSpec, type Project } from "./review-repo.js";
 
@@ -115,6 +118,30 @@ describe("buildPack", () => {
     expect(seven).toContain("svc/AGENTS.md");
     expect(seven).toContain("naïve/AGENTS.md");
     expect(seven).toContain("docs/design/order.md (the design this change links)");
+  });
+
+  it("holds none of the last implementer run's own report: the reviewer reads the change cold (#810)", async () => {
+    const where = { home: home(), project: "ledger", ticket: "PROJ-1" };
+    const ended = {
+      at: "2026-11-09T08:00:00Z",
+      kind: "writer-ended",
+      mode: "fix",
+      head: p.head2,
+      outcome: "done",
+      reason: "done",
+      patch: "p",
+      evidence: [],
+      hung: false,
+      approach: "APPROACH-MARKER",
+      open: ["OPEN-MARKER"],
+    } as const;
+    expect(await record({ where, event: ended })).toEqual({ kind: "ok" });
+    const at = { recordsDir: recordsDirOf(home(), "ledger"), change: 12, head: p.head2 };
+    expect((await keepText(at, PR_BODY_KEPT, "KEPT-PR-BODY-MARKER")).kind).toBe("ok");
+    const text = await pack();
+    for (const marker of ["APPROACH-MARKER", "OPEN-MARKER", "KEPT-PR-BODY-MARKER"]) {
+      expect(text).not.toContain(marker);
+    }
   });
 
   it("is built once per head: a second call reuses it", async () => {

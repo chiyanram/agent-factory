@@ -13,7 +13,11 @@ import { layered, modesOf, pinOf } from "../src/core/settings/layers.js";
 import { keyLines } from "../src/core/settings/lines.js";
 import { canonical, didYouMean, resolve, type FileLayer, type Resolved } from "../src/core/settings/resolve.js";
 import { runEnv, settingOf } from "../src/core/settings/machine.js";
-import { maxUsd, paths, REVIEW_MODELS } from "../src/core/review/settings.js";
+import { maxUsd, paths, REVIEW_MODELS, reviewSetup } from "../src/core/review/settings.js";
+import { github } from "../src/core/forge/github.js";
+import type { Runner } from "../src/core/forge/api.js";
+
+const noRun: Runner = async () => ({ code: 1, stdout: "", stderr: "no git host in this test" });
 import { pinnedModel } from "../src/core/settings/variables.js";
 import { evalSettings } from "../src/core/eval/harness.js";
 import { capsOf } from "../src/core/dispatch/caps.js";
@@ -932,6 +936,31 @@ describe("the reviewer's models, pinned to full ids (ADR-0015 E9, #213)", () => 
   it("defaults to full ids, which the eval's results file records", () => {
     expect(Object.values(REVIEW_MODELS).filter((id) => !pinnedModel(id))).toEqual([]);
     expect(paths({ FACTORY_REPO: "/r", FACTORY_RULEBOOK: "/b", FACTORY_HOME: "/h" }).kind).toBe("ok");
+  });
+
+  it("keeps the review's records under the factory's home, outside the project's clone (#810)", () => {
+    const read = paths({ FACTORY_REPO: "/r", FACTORY_RULEBOOK: "/b", FACTORY_HOME: "/h" });
+    if (read.kind !== "ok") throw new Error(read.reason);
+    const client = {
+      name: "github",
+      bin: "gh",
+      env: {},
+      run: noRun,
+      sleep: async () => undefined,
+      maxTries: 1,
+      now: () => 0,
+    };
+    const gitHost = github(client, { owner: "o", name: "r" });
+    const s = reviewSetup({
+      env: {},
+      forge: gitHost,
+      factory: "f",
+      project: "ledger",
+      number: 12,
+      paths: read.value,
+      plugins: [],
+    });
+    expect(s.recordsDir).toBe("/h/kept/ledger");
   });
 
   it("refuses an alias in a file layer and in the machine layer", () => {

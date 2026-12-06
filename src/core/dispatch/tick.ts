@@ -28,7 +28,10 @@
 // hour); src/core/lock.ts takes it, and of two passes that find one stale lock only one keeps it. No
 // cron or launchd job runs a pass: a human's command starts the orchestrator loop (orchestrator-loop.ts), and it ends
 // by itself when no ticket is in flight. Each pass that polled writes its last-poll time (last-poll.ts), so `status`
-// shows a loop that stopped. Each pass first deletes the project's traces older than TRACE_DAYS (trace.ts).
+// shows a loop that stopped. Each pass first deletes the project's traces older than TRACE_DAYS (trace.ts), moves the
+// kept records an older factory left in the project's clone to the factory's home, and deletes the kept records of a
+// change merged more than KEPT_DAYS ago (kept-sweep.ts); reconcile marks them with the merge's time. A mark it cannot
+// write is a log line and leaves the claim to come off, so those records only stay.
 //
 // The ticket list is every ticket with a START record, an approval record, or a factory/<ticket> PR, less the merged
 // ones (state.ts). What lets the build begin is a human's word: a START and an approval, or in the tiny lane a START
@@ -42,6 +45,8 @@ import { type ApprovalRecord } from "../approval.js";
 import type { Done, Result } from "../forge/api.js";
 import type { Forge } from "../forge/types.js";
 import { pruneTraces } from "./trace.js";
+import { recordsDirOf } from "../kept.js";
+import { formerRecordsDirOf, KEPT_DAYS, markMerged, moveFormerRecords, pruneKept, type Swept } from "../kept-sweep.js";
 import type { Notify } from "../notify.js";
 import { WAITING_LABEL } from "./waiting.js";
 import {
@@ -92,6 +97,7 @@ export type TickSetup = {
   readonly ciWaitMinutes?: number;
   readonly pollMinutes: number;
   readonly repo: string;
+  readonly clone?: string;
   readonly dryRun: boolean;
   readonly service?: boolean;
   readonly log: (line: string) => void;
@@ -153,12 +159,21 @@ async function reconcile(setup: TickSetup, state: TicketState): Promise<Done> {
     return { kind: "ok" };
   }
   const kept = await mergedLine(setup, state, n);
-  return kept.kind === "ok"
-    ? setup.forge.removeLabel({ number: n, label: setup.label })
-    : { kind: "failed", reason: `the merge was not recorded, so the claim stays: ${kept.reason}` };
+  if (kept.kind === "failed") {
+    return { kind: "failed", reason: `the merge was not recorded, so the claim stays: ${kept.reason}` };
+  }
+  await keptMarked(setup, n, kept.value);
+  return setup.forge.removeLabel({ number: n, label: setup.label });
 }
 
-async function mergedLine(setup: TickSetup, state: TicketState, n: number): Promise<Done> {
+async function keptMarked(setup: TickSetup, change: number, mergedAt: string): Promise<void> {
+  const marked = await markMerged({ recordsDir: recordsDirOf(setup.home, setup.project), change, at: mergedAt });
+  if (marked.kind === "failed") {
+    setup.log(`${marked.reason}, so they are not deleted ${KEPT_DAYS} days after the merge`);
+  }
+}
+
+async function mergedLine(setup: TickSetup, state: TicketState, n: number): Promise<Result<string>> {
   const place = where(setup, state);
   const events = await readRecords(place, { warn: () => undefined });
   if (events.kind === "failed") {
@@ -168,9 +183,10 @@ async function mergedLine(setup: TickSetup, state: TicketState, n: number): Prom
   if (merged.kind === "failed") {
     return merged;
   }
-  return events.value.some((e) => e.kind === "timeline" && e.number === n)
-    ? { kind: "ok" }
-    : record({ where: place, event: timelineOf(events.value, merged.value) });
+  const lined = events.value.some((e) => e.kind === "timeline" && e.number === n)
+    ? { kind: "ok" as const }
+    : await record({ where: place, event: timelineOf(events.value, merged.value) });
+  return lined.kind === "ok" ? { kind: "ok", value: merged.value.at } : lined;
 }
 
 async function mergeOf(
@@ -500,9 +516,21 @@ async function polled(setup: TickSetup): Promise<void> {
 
 async function pruned(setup: TickSetup): Promise<void> {
   const gone = await pruneTraces({ home: setup.home, project: setup.project, now: setup.now() });
-  for (const problem of gone.problems) {
+  const recordsDir = recordsDirOf(setup.home, setup.project);
+  const moved = await movedFrom(setup.clone, recordsDir);
+  if (moved.count > 0) {
+    setup.log(
+      `moved ${moved.count} change's kept records from ${formerRecordsDirOf(setup.clone ?? "")} to ${recordsDir}`,
+    );
+  }
+  const kept = await pruneKept({ recordsDir, now: setup.now() });
+  for (const problem of [...gone.problems, ...moved.problems, ...kept.problems]) {
     setup.log(problem);
   }
+}
+
+function movedFrom(clone: string | undefined, recordsDir: string): Promise<Swept> {
+  return clone === undefined ? Promise.resolve({ count: 0, problems: [] }) : moveFormerRecords({ clone, recordsDir });
 }
 
 export async function tick(setup: TickSetup): Promise<Result<readonly Ran[]>> {

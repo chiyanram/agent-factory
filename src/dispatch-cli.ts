@@ -6,7 +6,7 @@
 //
 // A human's command starts dispatch, never cron or launchd; a dry run is one pass, because it acts on nothing.
 
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { homedir } from "node:os";
 import { DEFAULT_CLAIM_LABEL } from "./core/poll.js";
 import type { Forge } from "./core/forge/types.js";
@@ -244,11 +244,17 @@ async function passSetup(
       pollMinutes: settings.poll,
       caps: settings.caps,
       repo: settingOf(io.env, "gitHostProject") ?? "",
+      ...cloneOf(io.env),
       dryRun,
       log: (line) => io.out(`${line}\n`),
       ...around.value,
     },
   };
+}
+
+function cloneOf(env: NodeJS.ProcessEnv): { readonly clone?: string } {
+  const clone = settingOf(env, "clone") ?? "";
+  return isAbsolute(clone) ? { clone } : {};
 }
 
 async function aroundPass(

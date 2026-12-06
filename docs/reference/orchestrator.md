@@ -393,14 +393,30 @@ when `FACTORY_BOX=srt`, the pinned `srt` answers and `egress.allow` is set;
 otherwise the implementer, the ready check and the verifier say what is missing and wait. The orchestrator runs a
 ticket's `test-first` and `fix` runs on the runner, on a fresh clone of the branch (or of the default branch on a first run), and the host pushes
 and posts what it committed. A `rework` or `ci` run (#171) works the same way, with its task in a read-only
-`.factory/task.md` of at most 20,000 characters, all from the host, because the runner has no git host login:
+`.factory/task.md` of at most 20,000 characters, all from the host, because the runner has no git host login. The
+host keeps what the task is built from under its own home, `$FACTORY_HOME/kept/<project>/<change>/<head>/`, never in
+the project's clone, so a fresh clone loses none of it:
 
 | the run is for | `.factory/task.md` holds |
 |---|---|
-| a failed ready check | why it failed at the head (the evidence row that failed, with the last 200 lines of its stdout and stderr, the acceptance criteria with no row, or the floor guard's `file:line` hits), kept at `.claude/runs/<change>/<head>/ready.txt` before the result is recorded |
-| an open Act on | the review's own Act on findings, kept at `.claude/runs/<change>/<head>/act-on.json` before it posts them; never a git host thread |
+| a failed ready check | why it failed at the head (the evidence row that failed, with the last 200 lines of its stdout and stderr, the acceptance criteria with no row, or the floor guard's `file:line` hits), kept as `ready.txt` with the head before the result is recorded |
+| an open Act on | the review's own Act on findings, kept as `act-on.json` with the head before it posts them; never a git host thread |
 | red git host CI | each failed job's name and the last 200 lines of its log, for the first 3 jobs (GitHub check runs and statuses, GitLab pipeline jobs) |
-| a failed local verifier | the verifier's own output, kept at `.claude/runs/<change>/<head>/verify.txt` before it posts the status |
+| a failed local verifier | the verifier's own output, kept as `verify.txt` with the head before it posts the status |
+
+After the task, a `rework`, `ci` or merge run's `.factory/task.md` holds the last implementer run's own report on the
+change, under `# The last run's own report`, at most 10,000 characters: the last implementer run on the ticket that ended
+`done` in an implementer mode, its `approach` and `open` from its run record and its `pr.md` kept with its head, each
+in a data fence. Never an older run's, never a transcript, and none of it reaches the review's context pack: the
+automated review reads the change cold. A part that holds a model token's shape is left out, and the task says so without
+the text. A role card whose `must_not_see` names "the last run's report" gets none of it. A merge run, which has no
+task of its own, gets this report alone (`src/core/writer/last-run.ts`).
+
+The kept records of a change go 30 days after its merge: reconcile marks them with the merge's time, and each pass
+deletes those of a change merged more than 30 days ago; the ticket's run records and timeline line stay. Each pass
+also moves the records an older factory kept in the project's clone, `<FACTORY_REPO>/.claude/runs/<change>/`, to the
+factory's home, never over a record already there; the automated review's pid files stay in the clone
+(`src/core/kept-sweep.ts`). **Today:** a change closed without a merge keeps its records until a person deletes them.
 
 Every outside or model-written text in it (a finding, a reason, a log or stream tail, a job's name), like a cleanup
 run's evidence rows and the onboarder's `rules.md` and `commands.md`, sits in a fence it cannot close, under one fixed
