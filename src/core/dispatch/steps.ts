@@ -6,6 +6,7 @@ import type { Acted, FoundByRule } from "../review/acted-on.js";
 import type { Named, RunNamed } from "../agent/ran.js";
 import type { FailedReason, WriterEnd } from "../end-reason.js";
 import type { Limited } from "../agent/usage-limit.js";
+import type { SessionWant } from "../agent/session.js";
 import type { DesignFinding, Kept } from "../design/findings.js";
 import type { Result } from "../forge/api.js";
 import type { Evidence } from "../report.js";
@@ -60,7 +61,7 @@ export type WriterRan =
     };
 export type Steps = {
   readonly writer: Step<
-    RunInput & { readonly task: Task; readonly folder: string },
+    RunInput & { readonly task: Task; readonly folder: string; readonly session?: SessionWant },
     {
       readonly head: string;
       readonly patch: string;

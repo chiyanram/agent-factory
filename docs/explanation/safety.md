@@ -50,6 +50,7 @@ Two rules follow from this:
 | runner caps | one run taking the machine's memory, CPUs or processes, so the kernel's OOM killer picks dockerd, the egress proxy or the orchestrator | Enforced on `vm` and on `srt` on Linux; none on macOS, which has no cgroup | `src/core/box/limits.ts`, `src/core/dispatch/heavy.ts` |
 | egress allow-list | reaching any host not on the list; the git host always refused | Enforced by host name only | `src/core/egress/allowlist.ts` |
 | host push guards | a run changing CI, its own settings or `.factory` | Enforced (#115, #110) | `src/core/ci-files.ts`, `src/core/agent-settings.ts` |
+| kept session | a resumed run reading more than its own work's earlier runs did; a secret kept in a transcript | Enforced: one session per role and ticket, put back as a copy in the clone, each line scrubbed, 0600, 30 days (ADR-0035) | `src/core/agent/session.ts` |
 | secret scan | a run pushing or posting its model token; any other secret's shape is only logged | Enforced for a model token, observe for the rest | `src/core/secret-scan.ts` |
 | hostGit | a repo's own git config running a planted program on the host | Enforced (#87) | `src/core/git.ts` |
 | coordinator deny list | the AI running `approve`, `start`, `waive`, `eval`, `onboard`, `plugin`, `init`, `gh`, `git push` | Enforced as rules; **Today:** not a wall on a laptop, an accepted risk while a person reviews every merge (#674) | `src/core/coordinator.ts:50-100` |

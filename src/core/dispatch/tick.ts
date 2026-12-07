@@ -47,6 +47,7 @@ import { type ApprovalRecord } from "../approval.js";
 import type { Done, Result } from "../forge/api.js";
 import type { Forge } from "../forge/types.js";
 import { pruneTraces } from "./trace.js";
+import { pruneSessions } from "../agent/session.js";
 import { recordsDirOf } from "../kept.js";
 import { formerRecordsDirOf, KEPT_DAYS, markMerged, moveFormerRecords, pruneKept, type Swept } from "../kept-sweep.js";
 import type { Notify } from "../notify.js";
@@ -534,6 +535,7 @@ async function polled(setup: TickSetup): Promise<void> {
 
 async function pruned(setup: TickSetup): Promise<void> {
   const gone = await pruneTraces({ home: setup.home, project: setup.project, now: setup.now() });
+  const sessions = await pruneSessions({ home: setup.home, project: setup.project, now: setup.now() });
   const recordsDir = recordsDirOf(setup.home, setup.project);
   const moved = await movedFrom(setup.clone, recordsDir);
   if (moved.count > 0) {
@@ -542,7 +544,7 @@ async function pruned(setup: TickSetup): Promise<void> {
     );
   }
   const kept = await pruneKept({ recordsDir, now: setup.now() });
-  for (const problem of [...gone.problems, ...moved.problems, ...kept.problems]) {
+  for (const problem of [...gone.problems, ...sessions.problems, ...moved.problems, ...kept.problems]) {
     setup.log(problem);
   }
 }
