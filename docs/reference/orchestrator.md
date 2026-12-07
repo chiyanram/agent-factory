@@ -68,6 +68,19 @@ keeps none. A line still being printed that is past the room left cuts the trace
 held. Each orchestrator pass first deletes the project's traces older than 30 days, by the time in the name, as
 `agent-factory trace` does. `agent-factory trace <project> <ticket>` lists them; with a trace's name it prints it
 (`src/core/dispatch/trace.ts`).
+Every implementer, test-first and cleanup run also keeps its session, so the same work's next run can resume it
+(ADR-0035). The host starts the CLI with a new session id and `CLAUDE_CONFIG_DIR=.factory/agent`, so the CLI writes
+its transcript in the clone as it goes. After the runner stops, however the run ended, the host keeps that transcript
+as `$FACTORY_HOME/runs/<project>/<ticket>/sessions/<role>.jsonl`, each line scrubbed and a line that is not JSON
+dropped, with `<role>.json` naming the CLI, the session id, how many runs the session holds and when it was kept;
+both are 0600, and the run's trace ends with one `{"type":"session"}` line that says whether it was kept. One role on
+one ticket keeps one session, the last run's. A run asked to resume gets the kept transcript put back under
+`.factory/agent/projects/kept/` and the CLI's `--resume`; with nothing kept, or a transcript that cannot be put back,
+it starts fresh. A transcript over 50 MB, or with no line, is not kept and the older one is deleted; a run whose CLI
+wrote none, such as one whose runner never started, leaves the kept one as it was. Each orchestrator pass deletes a
+session not kept again for 30 days (`src/core/agent/session.ts`). **Today:** no run asks to resume, so each run starts
+fresh and only its transcript is kept; #971 resumes the implementer's session for an answered question and its fix
+rounds.
 Each pass of an automated review round streams too (`--output-format stream-json --verbose`), and its answer is the
 stream's last result event. Each finder keeps its stream as `finder-<lens>-<time>.jsonl` and each verify pass as
 `verify-<time>.jsonl`, in the same folder, named in the round's `review-ended` line, or its `spent` line when a pass

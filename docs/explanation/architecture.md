@@ -252,3 +252,5 @@ so work and personal logins never mix.
 **Audit.** Every action in the run records names the agent's role, the human who started the ticket, and the run id.
 Each run keeps its whole output as a trace beside the ticket's records for 30 days, scrubbed, named on its record
 line (#487).
+An implementer run also keeps its session there, scrubbed, so the same work's next run can resume it; a review never
+resumes one (ADR-0035).

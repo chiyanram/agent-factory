@@ -42,8 +42,13 @@ by a human approval (in the lanes that need one), and later runs by the orchestr
 schedule can be switched on per task later.
 
 **Run**: one execution of a task on one runner, from its trigger to its end. A run never waits for a human: it ends,
-and the human's later change triggers a new run.
+and the human's later change triggers a new run. A run that continues the same work may resume that work's kept
+session; a new judgment never does.
 _Avoid_: session
+
+**Kept session**: the transcript of the last run of one role on one ticket, which the engine keeps beside the
+ticket's run record so that the next run of the same work can resume it
+([ADR-0035](docs/adr/0035-the-same-work-resumes-its-own-session.md)). In code: `src/core/agent/session.ts`.
 
 **Runner**: the disposable machine a run executes on. Nothing on it survives the run. Kinds: `vm` (a Sysbox container
 with its own Docker) and `srt` (Anthropic's sandbox runtime, on a laptop). In code: `src/core/box/`, `FACTORY_BOX`.

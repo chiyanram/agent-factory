@@ -179,6 +179,6 @@ The factory's words are defined once in [GLOSSARY.md](../GLOSSARY.md). How they 
 | **Coordinator** | the project coordinator: the one long-lived AI that talks with the person about a project, plans, routes, relays and reports; it never approves or STARTs, and it starts no runs |
 | **Ticket session** | a fresh session that does one ticket's work, started from `board` and that ticket's body and comments |
 | **Orchestrator** | code with no model that runs the decision table and holds the project's git host login |
-| **Run** | one start of a role on one ticket for one task; every run is fresh, never resumed |
+| **Run** | one start of a role on one ticket for one task; a run is fresh, or resumes its own kept session for the same work, and a review is always fresh |
 | **Round** | one numbered set of questions, or one review of one head |
 | **Act on** · **Consider** · **Noted** · **Dismissed** | the buckets of a verified finding: the implementer fixes it · the person decides · a follow-up · dropped, with one line why |

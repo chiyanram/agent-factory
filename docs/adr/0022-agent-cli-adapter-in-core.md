@@ -2,6 +2,9 @@
 
 Status: accepted 2026-11-16 (operator, #659 Q1 = A; #687 spec and design). Amends ADR-0014 P7.
 
+Amended by [ADR-0035](0035-the-same-work-resumes-its-own-session.md): the adapter says whether its CLI can resume
+(`can.resume`), and how the host starts, keeps and puts back a run's session.
+
 ## Context
 
 ADR-0014 P7 made the agent CLI a plugin: "A runner plugin builds the argv and parses the output. The box plugin runs

@@ -22,10 +22,12 @@
 //     closes it
 //   8 a run that exited is read for the provider's usage limit by the agent CLI's own reader
 //     (agent/usage-limit.ts): one that hit it ends parked, decided from what the CLI printed, never from its report
+//   9 a run with a session (agent/session.ts) gets the CLI's session flag and the environment that points the CLI at
+//     its folder in the clone; step.ts puts a kept session back before the run and keeps the transcript after it
 // Every box failure is a blocked outcome with the reason, never a guess, and the run's end names how it ended for its
 // record line (report.ts endReasonOf). Nothing here throws.
 
-import type { ClaudeWriter, WriterCall } from "../agent/claude-writer.js";
+import { sessionEnv, type ClaudeWriter, type WriterCall } from "../agent/claude-writer.js";
 import { refusedLogin } from "../agent/login.js";
 import { NO_LIMIT, type UsageLimit } from "../agent/usage-limit.js";
 import type { Result } from "../forge/api.js";
@@ -194,7 +196,7 @@ async function inBox(run: WriterRun): Promise<InBox> {
     ticket: run.ticket,
     worktree: run.clone.repo,
     readOnly: run.clone.readOnly,
-    env: { ...run.login, ...run.agent.env },
+    env: { ...run.login, ...run.agent.env, ...sessionEnv(run.agent.can, run.call.session) },
   });
   if (session.kind === "failed") {
     return {
