@@ -2,7 +2,8 @@
 // each setup step (a runner's token, the Discord webhook and door, the coordinator's settings, and the status lines for
 // the box, each runner's token and the release), the token stores a step writes to (the factory's and the coordinator
 // seat's), the box image build, and the GitHub App token for one repository that the factory user mints through its
-// one sudo rule.
+// one sudo rule. setup status also checks the host itself (host-check.ts): the Node, the user service manager, Sysbox for
+// the vm runner, no other person beside the srt runner, and the approvals out of the coordinator's OS user's reach.
 
 import { join } from "node:path";
 import { homedir, userInfo } from "node:os";
@@ -29,8 +30,11 @@ import { versionCheck } from "./core/init/latest.js";
 import { openAgentCli, type AgentCli } from "./core/agent/index.js";
 import { installCoordinator } from "./coordinator-cli.js";
 import { setupDoorDiscord } from "./door-cli.js";
-import { factoryHome, type Io, packageDir, placesOf, resolvedRun, version } from "./cli-common.js";
-import { serviceCommand, serviceLines } from "./service-cli.js";
+import { factoryHome, type Io, nodeWanted, packageDir, placesOf, resolvedRun, version } from "./cli-common.js";
+import { serviceCheck, serviceCommand } from "./service-cli.js";
+import { hostChecks } from "./core/host-check.js";
+import { othersOnHost } from "./core/box/people.js";
+import { approvalsGuard } from "./dispatch-cli.js";
 
 type AppTokenArgs = {
   readonly positionals: readonly string[];
@@ -133,6 +137,24 @@ async function latestLines(io: Io): Promise<readonly string[]> {
   return io.latestRelease === undefined ? [] : [versionCheck(version(), await io.latestRelease()).line];
 }
 
+async function hostLines(io: Io, box: BoxChoice): Promise<{ readonly lines: readonly string[]; readonly ok: boolean }> {
+  const home = factoryHome(io.env);
+  const checks = await hostChecks({
+    platform: io.system.platform,
+    uid: io.system.uid,
+    node: process.versions.node,
+    engines: nodeWanted(),
+    box,
+    docker: "docker",
+    env: hostDocker(io.env, io.system.run).env,
+    run: io.system.run,
+    others: () => othersOnHost(io.system.uid),
+    approvals: async () =>
+      home.kind === "home" ? approvalsGuard(io, home.path) : { kind: "failed", reason: home.reason },
+  });
+  return { lines: checks.map((c) => c.line), ok: checks.every((c) => c.ok) };
+}
+
 export async function setupStatus({ store, io }: { readonly store: TokenStore; readonly io: Io }): Promise<number> {
   const box = chooseBox(io.env);
   const srt = await srtLines(io, box);
@@ -140,16 +162,17 @@ export async function setupStatus({ store, io }: { readonly store: TokenStore; r
     box.kind === "chosen"
       ? [`box: ${box.place}`, ...box.risks.map((r) => `  risk: ${r}`), ...srt.lines.map((l) => `  ${l}`)]
       : [`box: refused: ${box.reason}`];
+  const host = await hostLines(io, box);
   const token = tokenLine(await claudeTokenStatus({ store, now: new Date() }));
   const copilot = copilotLines(await tokenStatus({ store, runner: "copilot", now: new Date() }));
   const seat = await seatLine(io);
-  const services = await serviceLines(io, userHome(io));
+  const services = await serviceCheck(io, userHome(io));
   io.out(
-    [...boxLines, token.line, seat, ...copilot.lines, ...services, ...(await latestLines(io))]
+    [...boxLines, ...host.lines, token.line, seat, ...copilot.lines, ...services.lines, ...(await latestLines(io))]
       .map((l) => `${l}\n`)
       .join(""),
   );
-  return [box.kind === "chosen", srt.ok, token.ok, copilot.ok].every(Boolean) ? 0 : 1;
+  return [box.kind === "chosen", srt.ok, host.ok, token.ok, copilot.ok, services.ok].every(Boolean) ? 0 : 1;
 }
 
 export function userHome(io: Io): string {
@@ -339,7 +362,7 @@ async function setupStep({
   const step = SETUP.find((s) => s.name === positionals[0] && seatFits(s.name, seat));
   if (step === undefined) {
     io.err(
-      "usage: agent-factory setup claude [--seat coordinator] | copilot [YYYY-MM-DD] | discord | door-discord | status | coordinator | service <project> [remove]\n",
+      "usage: agent-factory setup claude [--seat coordinator] | copilot [YYYY-MM-DD] | discord | door-discord | status | coordinator | service <project>|door-discord [remove]\n",
     );
     return 64;
   }

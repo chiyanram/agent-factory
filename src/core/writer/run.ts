@@ -68,6 +68,7 @@ export const STALL_MS = 5 * 60_000;
 
 export type WriterRun = {
   readonly setup: BoxSetup;
+  readonly ticket: string;
   readonly clone: Clone;
   readonly prompt: string;
   readonly login: Readonly<Record<string, string>>;
@@ -190,6 +191,7 @@ type InBox = {
 
 async function inBox(run: WriterRun): Promise<InBox> {
   const session = await startBox(run.setup, {
+    ticket: run.ticket,
     worktree: run.clone.repo,
     readOnly: run.clone.readOnly,
     env: { ...run.login, ...run.agent.env },

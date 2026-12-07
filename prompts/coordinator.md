@@ -164,9 +164,11 @@ each lesson PR.
 ## Escalation
 
 The person gets: every OPEN design question, every `[writer] OPEN:` round, every `needs-human`, a merge conflict the
-implementer could not merge, a rule that contradicts what you see, and anything irreversible. A red check is a fail:
-the factory never re-runs it on its own, and it goes back to the implementer as a CI round; only a person re-runs a
-red check, once, or quarantines a CI job in the project file's `quarantine.checks` (#485; the reference).
+implementer could not merge, a rule that contradicts what you see, and anything irreversible. A red is sorted first
+(ADR-0030): a red from the infrastructure runs the gate again once with no implementer run, and a second one comes to
+the person; a canceled pipeline waits for the person. Any other red is a fail: it goes back to the implementer as a CI
+round; only a person re-runs it, or quarantines a CI job in the project file's `quarantine.checks` (#485; the
+reference).
 
 # Terms
 

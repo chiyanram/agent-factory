@@ -27,12 +27,15 @@
 //               host variable
 //
 // S7: the version is pinned. A new pin is a PR that reviews srt's release and passes the laptop check (docs/how-to/check-the-runner.md "Check
-// the srt runner"). The probe refuses a missing srt, another version, and a platform srt does not sandbox.
+// the srt runner"). The probe refuses a missing srt, another version, and a platform srt does not sandbox. It refuses
+// a Linux host where another person has an account (people.ts, ADR-0032 V1), since the policy hides only this
+// person's home.
 
 import { join } from "node:path";
 import type { Exit, Result } from "../forge/api.js";
 import type { Upstream } from "../egress/squid.js";
 import type { Toolchains } from "./srt-toolchains.js";
+import { sharedHost } from "./people.js";
 import type { Command, Probe } from "./types.js";
 
 export const SRT_VERSION = "0.0.82";
@@ -89,6 +92,7 @@ export type SrtHost = {
   readonly factoryHome: string;
   readonly programs: Result<readonly string[]>;
   readonly toolchains: Toolchains;
+  readonly others: Result<readonly string[]>;
 };
 
 export type SrtEgress = {
@@ -182,6 +186,7 @@ export function readSrtProbe(input: {
   readonly platform: NodeJS.Platform;
   readonly programs: Result<readonly string[]>;
   readonly refused: readonly string[];
+  readonly others: Result<readonly string[]>;
   readonly version: Exit;
 }): Probe {
   const { platform, programs, refused } = input;
@@ -191,7 +196,16 @@ export function readSrtProbe(input: {
   if (programs.kind === "failed") {
     return { kind: "missing", reason: programs.reason };
   }
-  return refused.length > 0 ? { kind: "missing", reason: refused.join("; ") } : readVersion(input.version);
+  const reasons = [...refused, ...sharedReason(platform, input.others)];
+  return reasons.length > 0 ? { kind: "missing", reason: reasons.join("; ") } : readVersion(input.version);
+}
+
+function sharedReason(platform: NodeJS.Platform, others: Result<readonly string[]>): readonly string[] {
+  if (platform !== "linux") {
+    return [];
+  }
+  const reason = others.kind === "failed" ? others.reason : sharedHost(others.value);
+  return reason === "" ? [] : [reason];
 }
 
 function readVersion(version: Exit): Probe {

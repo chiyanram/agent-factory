@@ -141,6 +141,7 @@ function forge(
     claimed: failed,
     changes: failed,
     failedJobs: failed,
+    retryJobs: failed,
   };
 }
 

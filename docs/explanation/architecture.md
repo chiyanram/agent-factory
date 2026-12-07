@@ -44,7 +44,7 @@ human START ──▶ coordinator: research, ask, spec (+ design)           the 
                    ▼                       │ first finish: the host pushes and opens the PR, ready
               ready check: evidence rows re-run (forge-ci: CI runs the test rows) · every AC has a row · test checks S1-S4 · lane from the real diff
                    ▼
-              git host CI green at the head (forge-ci gate; red goes back to the implementer, no review spent)
+              git host CI green at the head (forge-ci gate; a code red goes back to the implementer, an infra red runs again once, no review spent)
                    ▼
               automated review: finder per lens ──▶ verify pass ──▶ act_on? back to the implementer (3 posted rounds max)
                    ▼

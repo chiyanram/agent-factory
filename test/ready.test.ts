@@ -11,7 +11,7 @@ import type { CommitStatus, Forge } from "../src/core/forge/types.js";
 import type { ProjectFile } from "../src/core/project.js";
 import type { Evidence } from "../src/core/report.js";
 import { boxPlan } from "../src/core/ready/plan.js";
-import { MAX_LOG_CHARS, MAX_LOG_LINES, recordsDirOf, readKept, tailOf } from "../src/core/kept.js";
+import { MAX_LOG_CHARS, MAX_LOG_LINES, readKept, tailOf } from "../src/core/kept.js";
 import { TEST_FILES } from "../src/core/ready/floor.js";
 import { capped, MAX_TASK_CHARS } from "../src/core/writer/task.js";
 import {
@@ -76,6 +76,8 @@ function watched(fake: FakeBox, seen: string[][]): Box {
   };
 }
 
+const records = (): string => join(p.root, "home", "kept", "ledger");
+
 function plan(
   box: Box,
   file: ProjectFile = PROJECT,
@@ -85,6 +87,7 @@ function plan(
   return {
     kind: "ready",
     project: file,
+    records: records(),
     setup: {
       box,
       image: { kind: "pinned", ref: `factory/box@sha256:${"0".repeat(64)}` },
@@ -95,6 +98,7 @@ function plan(
       repo: p.clone,
       env: { ...p.env, GITHUB_TOKEN: "host-only", ...more },
       runsDir: join(p.root, "box-runs"),
+      project: "ledger",
     },
   };
 }
@@ -172,6 +176,7 @@ describe("the ready check (#91, #138)", () => {
       image: { kind: "pinned" },
       proxy: "http://factory-egress-ledger:3128",
       network: "factory-int-ledger",
+      labels: { project: "ledger", ticket: "PROJ-12" },
     });
     const env = start?.op === "start" ? start.spec.env : {};
     expect(Object.keys(env)).not.toContain("GITHUB_TOKEN");
@@ -304,16 +309,17 @@ function statusForge(posted: CommitStatus[], noted: Post[] = []): Forge {
     claimed: notUsed,
     changes: notUsed,
     failedJobs: notUsed,
+    retryJobs: notUsed,
     status: async (s) => (posted.push(s), { kind: "ok" }),
   };
 }
 
 describe("the ready check's kept output (#199)", () => {
-  const keptAt = (at = head) => readKept({ recordsDir: recordsDirOf(p.clone), change: 12, head: at }, READY_FILE);
+  const keptAt = (at = head) => readKept({ recordsDir: records(), change: 12, head: at }, READY_FILE);
 
   it("keeps the failed row's line and its stdout and stderr tails with the head; a pass keeps nothing", async () => {
     expect(await ready(fakeBox({ runs: [exited(0)] }).box, [row("make a")])).toMatchObject({ value: { passed: true } });
-    expect(existsSync(join(recordsDirOf(p.clone), "12", head))).toBe(false);
+    expect(existsSync(join(records(), "12", head))).toBe(false);
     const ran: Ran = {
       kind: "exited",
       code: 1,
@@ -370,8 +376,8 @@ describe("the ready check's kept output (#199)", () => {
   });
 
   it("records nothing when it cannot keep the output: the step fails, so a person looks", async () => {
-    mkdirSync(join(p.clone, ".claude"), { recursive: true });
-    writeFileSync(recordsDirOf(p.clone), "not a folder");
+    mkdirSync(join(records(), ".."), { recursive: true });
+    writeFileSync(records(), "not a folder");
     const out = await ready(fakeBox({ runs: [exited(2)] }).box, [row("make test")]);
     expect(out).toMatchObject({ kind: "failed", reason: expect.stringContaining("cannot keep") });
   });
@@ -416,6 +422,9 @@ describe("the local verifier (#91)", () => {
       ["success", VERIFY_CONTEXT, head, "feat/x"],
     ]);
     expect(fake.calls.flatMap((c) => (c.op === "run" ? [c.command.argv] : []))).toEqual([["make", "verify"]]);
+    expect(fake.calls.flatMap((c) => (c.op === "start" ? [c.spec.labels] : []))).toEqual([
+      { project: "ledger", ticket: "PROJ-12" },
+    ]);
     expect(existsSync(join(p.root, "planted"))).toBe(false);
   });
 
@@ -453,7 +462,7 @@ describe("the local verifier (#91)", () => {
     const step = verifyStep(plan(fakeBox({ runs: [ran] }).box), statusForge(posted));
     if (step.kind !== "available") throw new Error(step.reason);
     expect(await step.run(input([]))).toEqual({ kind: "ok", value: { passed: false } });
-    const kept = await readKept({ recordsDir: recordsDirOf(p.clone), change: 12, head }, VERIFY_FILE);
+    const kept = await readKept({ recordsDir: records(), change: 12, head }, VERIFY_FILE);
     expect(kept).toEqual({
       kind: "ok",
       value: [
@@ -482,7 +491,7 @@ describe("the local verifier (#91)", () => {
     const passing = verifyStep(plan(fakeBox({ runs: [exited(0)] }).box), statusForge([]));
     if (passing.kind !== "available") throw new Error(passing.reason);
     await passing.run(input([], "f".repeat(40)));
-    expect(existsSync(join(recordsDirOf(p.clone), "12", "f".repeat(40)))).toBe(false);
+    expect(existsSync(join(records(), "12", "f".repeat(40)))).toBe(false);
   });
 
   it("is unavailable when the project's gate is forge CI, or when there is no box", () => {
@@ -509,7 +518,7 @@ describe("the floor guard in the ready check (#190)", () => {
       value: { passed: false, why: expect.stringContaining("src/test/OrderTest.java:2 adds a skip marker") },
     });
     expect(fake.calls).toEqual([]);
-    const kept = await readKept({ recordsDir: recordsDirOf(p.clone), change: 12, head: skipped }, READY_FILE);
+    const kept = await readKept({ recordsDir: records(), change: 12, head: skipped }, READY_FILE);
     expect(kept).toMatchObject({ kind: "ok", value: expect.stringContaining("src/test/OrderTest.java:2") });
   });
 
@@ -739,7 +748,14 @@ describe("boxPlan", () => {
     write("ledger/box.json", { image: ID });
     const ok = await planFor([box], { FACTORY_UPSTREAM_PROXY: "proxy.corp.example:8080" });
     expect(ok).toMatchObject({
-      value: { gate: "local", plan: { kind: "ready", setup: { image: { ref: ID }, runsDir: join(home, "box-runs") } } },
+      value: {
+        gate: "local",
+        plan: {
+          kind: "ready",
+          records: join(home, "kept", "ledger"),
+          setup: { image: { ref: ID }, runsDir: join(home, "box-runs") },
+        },
+      },
     });
     expect(images).toEqual([{ kind: "pinned", ref: ID }]);
     expect(opens).toEqual([]);
@@ -828,7 +844,7 @@ describe("evidence that can prove its criterion (#444)", () => {
         why: 'row 1 (AC-1): its result does not quote what "./gradlew check" printed: copy a line of the command\'s own output into the result, never a description of it',
       },
     });
-    const kept = await readKept({ recordsDir: recordsDirOf(p.clone), change: 12, head }, READY_FILE);
+    const kept = await readKept({ recordsDir: records(), change: 12, head }, READY_FILE);
     expect(kept).toMatchObject({ kind: "ok", value: expect.stringContaining("BUILD SUCCESSFUL in 58s") });
     for (const result of ["BUILD SUCCESSFUL", "5 actionable tasks: 5 executed", "BUILD SUCCESSFUL in 1m 2s"]) {
       const quoted = fakeBox({ runs: [printed(gradle)] });

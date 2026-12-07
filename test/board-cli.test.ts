@@ -71,6 +71,7 @@ function recording(changes: Changes, writes: string[]): Forge {
     claimed: read,
     changes: async () => ({ kind: "ok", value: changes }),
     failedJobs: read,
+    retryJobs: async () => ({ kind: "failed", reason: "not used" }),
     addLabel: wrote("addLabel"),
     removeLabel: wrote("removeLabel"),
     note: wrote("note"),

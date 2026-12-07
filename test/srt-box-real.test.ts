@@ -15,6 +15,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { srtBox } from "../src/core/box/srt.js";
 import { locatePrograms, under } from "../src/core/box/srt-programs.js";
 import { locateToolchains, type Toolchains } from "../src/core/box/srt-toolchains.js";
+import { othersOnHost } from "../src/core/box/people.js";
 import { NO_IMAGE, type Box, type Ran } from "../src/core/box/types.js";
 import { runProcess } from "../src/core/forge/api.js";
 import { tempDir } from "./temp.js";
@@ -43,7 +44,14 @@ async function makeBox(): Promise<Box> {
     run: runProcess,
     bin: "srt",
     env: process.env,
-    host: { platform: process.platform, home: HOME, factoryHome: FACTORY, programs, toolchains },
+    host: {
+      platform: process.platform,
+      home: HOME,
+      factoryHome: FACTORY,
+      programs,
+      toolchains,
+      others: await othersOnHost(process.getuid?.() ?? -1),
+    },
     egress: { hosts: ["api.anthropic.com"], upstream: { kind: "none" }, caCerts: "" },
     caName: "NODE_EXTRA_CA_CERTS",
     runsDir: join(FACTORY, "srt-runs"),
@@ -81,7 +89,15 @@ function toolchainProgram(found: Toolchains): Tool | "none" {
 const tool = toolchainProgram(toolchains);
 
 async function inSrt(argv: readonly [string, ...string[]]): Promise<Ran> {
-  const started = await box.start({ image: NO_IMAGE, worktree: CLONE, readOnly: [], env: {}, proxy: "", network: "" });
+  const started = await box.start({
+    image: NO_IMAGE,
+    worktree: CLONE,
+    readOnly: [],
+    env: {},
+    proxy: "",
+    network: "",
+    labels: { project: "real", ticket: "none" },
+  });
   if (started.kind !== "started") {
     throw new Error(started.reason);
   }

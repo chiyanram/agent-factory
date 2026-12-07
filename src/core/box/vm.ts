@@ -5,10 +5,12 @@
 // A box this Box did not start, or has stopped, gets no docker call: a run or a copy is refused, and a stop has nothing
 // to do. So a stale session never runs a command in, or removes, someone else's container. Every box starts under the
 // caps it was given, the defaults when none (limits.ts), and a command that did not exit 0 is checked against docker's
-// own OOM kill flag.
+// own OOM kill flag. Every box carries its spec's project and ticket and a run id as labels (vm-plan.ts): the run id
+// is this process's lock token, so orphans.ts can tell a box whose run died from one whose run is still going.
 
 import { randomUUID } from "node:crypto";
 import type { Call, Exit, Runner } from "../forge/api.js";
+import { tokenOf } from "../lock.js";
 import {
   cleanExit,
   type Box,
@@ -32,6 +34,7 @@ import {
   readProbe,
   readRan,
   readRemoved,
+  removeArgs,
   runArgs,
   RUNTIMES_ARGS,
   setupArgs,
@@ -47,6 +50,7 @@ export type VmBoxSetup = {
   readonly owner: Owner;
   readonly caps?: BoxCaps;
   readonly newName?: () => string;
+  readonly runId?: () => Promise<string>;
   readonly now?: () => number;
 };
 
@@ -66,6 +70,7 @@ export function vmBox(setup: VmBoxSetup): Box {
   const caps = setup.caps ?? DEFAULT_BOX_CAPS;
   const newName = setup.newName ?? (() => `factory-box-${randomUUID()}`);
   const now = setup.now ?? Date.now;
+  const runId = setup.runId ?? (() => tokenOf());
   const live = new Map<string, BoxSpec>();
 
   const call = (
@@ -84,7 +89,7 @@ export function vmBox(setup: VmBoxSetup): Box {
 
   const remove = async (name: string): Promise<Done> => {
     live.delete(name);
-    const removed = readRemoved(await call(["rm", "--force", "--volumes", name]));
+    const removed = readRemoved(await call(removeArgs(name)));
     return removed.kind === "ok" ? removed : { kind: "failed", reason: removed.reason };
   };
 
@@ -133,7 +138,7 @@ export function vmBox(setup: VmBoxSetup): Box {
         return { kind: "failed", reason: checked.reason };
       }
       const name = newName();
-      const ran = await step(runArgs({ name, spec: checked.spec, caps }));
+      const ran = await step(runArgs({ name, spec: checked.spec, caps, run: await runId() }));
       const ready = ran.kind === "ok" ? await prepare(name) : ran;
       if (ready.kind === "failed") {
         return ready;

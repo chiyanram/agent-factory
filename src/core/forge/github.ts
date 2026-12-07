@@ -135,13 +135,18 @@ function comment(r: ReturnType<typeof reader>, node: unknown): Note {
 const RED_CHECKS = new Set(["failure", "timed_out", "cancelled", "startup_failure", "action_required"]);
 const RED_STATUSES = new Set(["failure", "error"]);
 
-type RedCheck = { readonly id: number; readonly name: string; readonly actions: boolean };
+type RedCheck = { readonly id: number; readonly name: string; readonly reason: string; readonly actions: boolean };
 
 export function redChecks(answer: unknown, r: ReturnType<typeof reader>): readonly RedCheck[] {
   return r
     .list(answer, "check_runs")
     .filter((c) => RED_CHECKS.has(String(r.at(c, "conclusion"))))
-    .map((c) => ({ id: r.int(c, "id"), name: r.text(c, "name"), actions: r.at(c, "app.slug") === "github-actions" }));
+    .map((c) => ({
+      id: r.int(c, "id"),
+      name: r.text(c, "name"),
+      reason: r.text(c, "conclusion"),
+      actions: r.at(c, "app.slug") === "github-actions",
+    }));
 }
 
 export function redStatuses(answer: unknown, r: ReturnType<typeof reader>): readonly FailedJob[] {
@@ -176,12 +181,12 @@ export function github(client: Client, project: GithubProject): Forge {
     return r.done(pick(answer.value, r));
   }
 
+  function redChecksAt(head: string): Promise<Result<readonly RedCheck[]>> {
+    return getJson(`${repo}/commits/${head}/check-runs?filter=latest&per_page=100`, "github check runs", redChecks);
+  }
+
   async function failedJobs(input: { readonly head: string }): Promise<Result<readonly FailedJob[]>> {
-    const checks = await getJson(
-      `${repo}/commits/${input.head}/check-runs?filter=latest&per_page=100`,
-      "github check runs",
-      redChecks,
-    );
+    const checks = await redChecksAt(input.head);
     const statuses =
       checks.kind === "ok"
         ? await getJson(`${repo}/commits/${input.head}/status?per_page=100`, "github status", redStatuses)
@@ -189,15 +194,43 @@ export function github(client: Client, project: GithubProject): Forge {
     if (checks.kind === "failed" || statuses.kind === "failed") {
       return statuses.kind === "failed" ? statuses : { kind: "failed", reason: "github: cannot read the check runs" };
     }
-    const jobs = await withLogs(
-      checks.value,
-      (c) => c.name,
-      async (c) =>
-        c.actions
-          ? logOf(await restText(client, `${repo}/actions/jobs/${c.id}/logs`))
-          : { kind: "none", why: "not a GitHub Actions job: its log is on its own site" },
+    const jobs = await withLogs(checks.value, async (c) =>
+      c.actions
+        ? logOf(await restText(client, `${repo}/actions/jobs/${c.id}/logs`))
+        : { kind: "none", why: "not a GitHub Actions job: its log is on its own site" },
     );
     return { kind: "ok", value: [...jobs, ...statuses.value] };
+  }
+
+  function rerunnable(checks: readonly RedCheck[], head: string): Result<readonly RedCheck[]> {
+    const other = checks.find((c) => !c.actions);
+    if (other !== undefined) {
+      return {
+        kind: "failed",
+        reason: `github: ${other.name} is not a GitHub Actions job, so the factory cannot run it again`,
+      };
+    }
+    return checks.length === 0
+      ? { kind: "failed", reason: `github: no red check at ${head.slice(0, 8)} to run again` }
+      : { kind: "ok", value: checks };
+  }
+
+  // https://docs.github.com/en/rest/actions/workflow-jobs#re-run-a-job-from-a-workflow-run
+  async function retryJobs(input: { readonly head: string }): Promise<Done> {
+    const checks = await redChecksAt(input.head);
+    const jobs = checks.kind === "ok" ? rerunnable(checks.value, input.head) : checks;
+    if (jobs.kind === "failed") {
+      return jobs;
+    }
+    for (const c of jobs.value) {
+      const ran = done(
+        await rest(client, { path: `${repo}/actions/jobs/${c.id}/rerun`, method: "POST", body: { kind: "none" } }),
+      );
+      if (ran.kind === "failed") {
+        return ran;
+      }
+    }
+    return { kind: "ok" };
   }
   const where = { owner: text(project.owner), name: text(project.name) };
 
@@ -467,6 +500,7 @@ export function github(client: Client, project: GithubProject): Forge {
     change,
     landed: landedOf,
     failedJobs,
+    retryJobs,
     async ciConfig() {
       return { kind: "ok", value: { kind: "none", why: "GitHub runs .github/workflows" } };
     },

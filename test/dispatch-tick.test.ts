@@ -138,6 +138,7 @@ function forge(changes: Changes, log: string[]): Forge {
     claimed: notUsed,
     changes: async () => ({ kind: "ok", value: changes }),
     failedJobs: notUsed,
+    retryJobs: notUsed,
     addLabel: async ({ number, label }) => {
       log.push(`label +${label} #${number}`);
       return { kind: "ok" };
@@ -1612,6 +1613,43 @@ describe("tick", () => {
     ]);
   });
 
+  it("reconcile marks the change's kept records merged; a pass 30 days on deletes them and keeps the timeline (#810)", async () => {
+    await heardHere("PROJ-9");
+    const changes = { team, open: [], merged: [{ number: 9, branch: "factory/PROJ-9", fork: false }] };
+    const value = { at: "2026-11-07T09:30:00Z", sha: "a".repeat(40), by: "mo" };
+    const kept = join(home, "kept", "ledger", "9", H);
+    mkdirSync(kept, { recursive: true });
+    writeFileSync(join(kept, "act-on.json"), "[]\n");
+    const log: string[] = [];
+    const answering = (): Forge => ({ ...forge(changes, log), landed: async () => ({ kind: "ok", value }) });
+    await tick(setup(changes, log, { forge: answering() }));
+    expect(JSON.parse(readFileSync(join(home, "kept", "ledger", "9", "merged.json"), "utf8"))).toEqual({
+      at: value.at,
+    });
+    const day = 24 * 60 * 60_000;
+    const later = (days: number) => setup(changes, log, { now: () => Date.parse(value.at) + days * day });
+    await tick(later(29));
+    expect(existsSync(join(kept, "act-on.json"))).toBe(true);
+    await tick(later(31));
+    expect(existsSync(join(home, "kept", "ledger", "9"))).toBe(false);
+    const read = await readRecords({ home, project: "ledger", ticket: "PROJ-9" });
+    expect(read.kind === "ok" ? read.value.filter((e) => e.kind === "timeline").length : read).toBe(1);
+  });
+
+  it("a pass moves the records an older factory kept in the project's clone to the factory's home (#810)", async () => {
+    const clone = join(home, "clone");
+    const former = join(clone, ".claude", "runs");
+    mkdirSync(join(former, "12", H), { recursive: true });
+    writeFileSync(join(former, "12", H, "act-on.json"), "[]\n");
+    writeFileSync(join(former, "reviewer-12.pid"), "4242");
+    const log: string[] = [];
+    await tick(setup({ team, open: [], merged: [] }, log, { clone }));
+    expect(readFileSync(join(home, "kept", "ledger", "12", H, "act-on.json"), "utf8")).toBe("[]\n");
+    expect(existsSync(join(former, "12"))).toBe(false);
+    expect(existsSync(join(former, "reviewer-12.pid"))).toBe(true);
+    expect(log).toContain(`log moved 1 change's kept records from ${former} to ${join(home, "kept", "ledger")}`);
+  });
+
   it("a merge recorded before its timeline line was gets the line on the next pass, and only once (#488)", async () => {
     const changes = { team, open: [], merged: [{ number: 9, branch: "factory/PROJ-9", fork: false }] };
     const where = { home, project: "ledger", ticket: "PROJ-9" };
@@ -1832,6 +1870,148 @@ describe("tick", () => {
     });
     expect(expired.some((l) => l.includes("quarantined"))).toBe(false);
     expect(expired.some((l) => l.includes("writer"))).toBe(true);
+  });
+
+  it("an infra red reruns the gate once with no implementer run, recorded first; a second goes to a person (#873)", async () => {
+    await approved();
+    const where = { home, project: "ledger", ticket: "PROJ-1" };
+    const events: readonly Event[] = [
+      {
+        at: "2026-11-07T09:00:00Z",
+        kind: "writer-ended",
+        mode: "cleanup",
+        head: H,
+        outcome: "done",
+        reason: "done",
+        patch: "p",
+        evidence: [],
+        hung: false,
+      },
+      { at: "2026-11-07T09:05:00Z", kind: "ready-ended", reason: "done", head: H, passed: true, why: "" },
+    ];
+    for (const event of events) {
+      await record({ where, event });
+    }
+    const changes = { team, open: [open({ pipeline: { kind: "failed" } })], merged: [] };
+    const exit137 = { kind: "tail", text: "ERROR: Job failed: exit code 137" } as const;
+    const red = (log: string[]): Forge => ({
+      ...forge(changes, log),
+      failedJobs: async () => ({ kind: "ok", value: [{ name: "e2e", reason: "script_failure", log: exit137 }] }),
+      retryJobs: async ({ number, head }) => {
+        const read = await readRecords(where);
+        const kinds = read.kind === "ok" ? read.value.map((e) => e.kind) : [];
+        log.push(`retry #${number} ${head.slice(0, 8)} after ${kinds.at(-1) ?? "nothing"}`);
+        return { kind: "ok" };
+      },
+    });
+    const code: string[] = [];
+    await tick({ ...setup(changes, code), forge: red(code), dryRun: true });
+    expect(code.some((l) => l.includes("writer (ci)"))).toBe(true);
+    const first: string[] = [];
+    await tick({ ...setup(changes, first), forge: red(first), infraExit: [137] });
+    expect(first.filter((l) => l.startsWith("retry"))).toEqual([`retry #12 ${H.slice(0, 8)} after gate-rerun`]);
+    expect(first.some((l) => l.includes("writer"))).toBe(false);
+    const read = await readRecords(where);
+    const kept = read.kind === "ok" ? read.value.filter((e) => e.kind === "gate-rerun") : [];
+    expect(kept).toEqual([
+      {
+        at: "2026-11-07T10:00:00.000Z",
+        kind: "gate-rerun",
+        head: H,
+        why: "the gate is red from the infrastructure (e2e exited 137, an exit the project file lists as infrastructure); it runs again once, with no implementer run",
+      },
+    ]);
+    const second: string[] = [];
+    await tick({ ...setup(changes, second), forge: red(second), infraExit: [137] });
+    expect(second.some((l) => l.startsWith("retry"))).toBe(false);
+    expect(second).toContain("label +needs-human #12");
+    expect(second.find((l) => l.startsWith("note #12")) ?? "").toContain("infrastructure again after one re-run");
+  });
+
+  it("a local gate whose forge check is red from the infrastructure asks the git host to retry it once (#873)", async () => {
+    await approved();
+    const where = { home, project: "ledger", ticket: "PROJ-1" };
+    const events: readonly Event[] = [
+      {
+        at: "2026-11-07T09:00:00Z",
+        kind: "writer-ended",
+        mode: "cleanup",
+        head: H,
+        outcome: "done",
+        reason: "done",
+        patch: "p",
+        evidence: [],
+        hung: false,
+      },
+      { at: "2026-11-07T09:05:00Z", kind: "ready-ended", reason: "done", head: H, passed: true, why: "" },
+      { at: "2026-11-07T09:10:00Z", kind: "review-ended", reason: "done", head: H, actOn: 0 },
+      { at: "2026-11-07T09:20:00Z", kind: "verify-ended", reason: "done", head: H, passed: true },
+    ];
+    for (const event of events) {
+      await record({ where, event });
+    }
+    const changes = { team, open: [open({ pipeline: { kind: "failed" } })], merged: [] };
+    const log: string[] = [];
+    await tick({
+      ...setup(changes, log),
+      gate: "local",
+      forge: {
+        ...forge(changes, log),
+        failedJobs: async () => ({
+          kind: "ok",
+          value: [{ name: "sonar", reason: "runner_system_failure", log: { kind: "none", why: "x" } }],
+        }),
+        retryJobs: async ({ number }) => {
+          log.push(`retry #${number}`);
+          return { kind: "ok" };
+        },
+      },
+    });
+    expect(log.filter((l) => l.startsWith("retry"))).toEqual(["retry #12"]);
+    const read = await readRecords(where);
+    expect(read.kind === "ok" ? read.value.filter((e) => e.kind === "gate-rerun") : read).toMatchObject([
+      { kind: "gate-rerun", head: H },
+    ]);
+  });
+
+  it("a rerun the git host refuses fails the pass's action and starts no implementer run (#873)", async () => {
+    await approved();
+    const where = { home, project: "ledger", ticket: "PROJ-1" };
+    await record({
+      where,
+      event: {
+        at: "2026-11-07T09:00:00Z",
+        kind: "writer-ended",
+        mode: "cleanup",
+        head: H,
+        outcome: "done",
+        reason: "done",
+        patch: "p",
+        evidence: [],
+        hung: false,
+      },
+    });
+    await record({
+      where,
+      event: { at: "2026-11-07T09:05:00Z", kind: "ready-ended", reason: "done", head: H, passed: true, why: "" },
+    });
+    const changes = { team, open: [open({ pipeline: { kind: "failed" } })], merged: [] };
+    const log: string[] = [];
+    const out = await tick({
+      ...setup(changes, log),
+      forge: {
+        ...forge(changes, log),
+        failedJobs: async () => ({
+          kind: "ok",
+          value: [{ name: "e2e", reason: "runner_system_failure", log: { kind: "none", why: "x" } }],
+        }),
+        retryJobs: async () => ({ kind: "failed", reason: "HTTP 403" }),
+      },
+    });
+    expect(out.kind === "ok" ? out.value.map((r) => [r.action.kind, r.result.kind]) : out).toEqual([
+      ["rerun", "failed"],
+    ]);
+    expect(log.some((l) => l.includes("writer"))).toBe(false);
   });
 
   it("a review round records its Act on count, what it spent (#131) and each lens's unique findings (#237)", async () => {

@@ -28,6 +28,18 @@ let loginAnswer = { code: 0, stdout: ACCEPTED };
 const agentCalls: FolderCall[] = [];
 const ME = { uid: process.getuid?.() ?? -1, gid: process.getgid?.() ?? -1 };
 type Run = { readonly code: number; readonly out: string; readonly err: string };
+type Asked = { readonly bin: string; readonly args: readonly string[] };
+type Said = { readonly code: number; readonly stdout: string; readonly stderr: string };
+const NO_CLI: Said = { code: 1, stdout: "", stderr: "no CLI in this test" };
+let hostSays: (call: Asked) => Said | undefined = () => undefined;
+const SOUND_VM = (call: Asked): Said | undefined => {
+  if (call.bin === "systemctl" && call.args.join(" ") === "--user show-environment") {
+    return { code: 0, stdout: "", stderr: "" };
+  }
+  return call.bin === "docker" && call.args[0] === "info"
+    ? { code: 0, stdout: "runc\nsysbox-runc\n", stderr: "" }
+    : undefined;
+};
 async function cli(
   argv: readonly string[],
   env: NodeJS.ProcessEnv = { FACTORY_HOME: home },
@@ -44,7 +56,7 @@ async function cli(
     system: {
       platform: "linux",
       ...ME,
-      run: async () => ({ code: 1, stdout: "", stderr: "no CLI in this test" }),
+      run: async (call) => hostSays(call) ?? NO_CLI,
       interactive: async (call) => (started.push(call), 0),
       background: async (call) => (backgrounded.push(call), { kind: "ok", value: 4242 }),
       agent: async (call) => (agentCalls.push(call), { ...loginAnswer, stderr: "" }),
@@ -62,6 +74,7 @@ beforeEach(() => {
   backgrounded.length = 0;
   agentCalls.length = 0;
   loginAnswer = { code: 0, stdout: ACCEPTED };
+  hostSays = () => undefined;
 });
 afterEach(() => rmSync(home, { recursive: true, force: true }));
 
@@ -744,6 +757,52 @@ describe("agent-factory dispatch", () => {
     expect(await cli(["dispatch", "ledger", "--service", "--dry-run"])).toMatchObject({ code: 64, err: usage });
   });
 
+  describe("refuses to start while the coordinator's OS user can write the approvals (ADR-0032 V2)", () => {
+    const asUser = async (env: NodeJS.ProcessEnv, uid: number): Promise<Run> => {
+      let out = "";
+      let err = "";
+      const ids: Readonly<Record<string, string>> = { "-u": `${uid}\n`, "-G": `${uid}\n` };
+      const code = await runCli(["dispatch", "ledger", "--once"], {
+        env: { FACTORY_HOME: home, FACTORY_PROJECT: "a/b", ...env },
+        out: (t) => (out += t),
+        err: (t) => (err += t),
+        readSecret: async () => "",
+        readStdin: async () => "",
+        system: {
+          platform: "linux",
+          ...ME,
+          run: async (call) =>
+            call.bin === "id" && call.args[1] === "ram"
+              ? { code: 0, stdout: ids[call.args[0] ?? ""] ?? "", stderr: "" }
+              : { code: 1, stdout: "", stderr: "id: no such user" },
+          interactive: async () => 0,
+          background: async () => ({ kind: "ok", value: 1 }),
+          agent: async () => ({ code: 1, stdout: "", stderr: "" }),
+        },
+      });
+      return { code, out, err };
+    };
+
+    it("refuses when coordinator.user names the user that owns the factory home", async () => {
+      const run = await asUser({ FACTORY_COORDINATOR_USER: "ram" }, ME.uid);
+      expect(run.code).toBe(1);
+      expect(run.err).toContain("the coordinator's OS user ram can write the approvals: ");
+      expect(run.err).toMatch(ME.uid === 0 ? /ram can write every file on the host/ : `ram owns ${home}`);
+    });
+
+    it("refuses a coordinator.user the host does not know", async () => {
+      const run = await asUser({ FACTORY_COORDINATOR_USER: "bob" }, ME.uid);
+      expect(run).toMatchObject({ code: 1, err: expect.stringContaining("cannot read the OS user bob") });
+    });
+
+    it("goes on to its other checks when the approvals are out of the user's reach, or no user is named", async () => {
+      const other = await asUser({ FACTORY_COORDINATOR_USER: "ram" }, ME.uid + 4242);
+      expect(other.err).not.toContain("approvals");
+      expect(other.err).toContain("no coordinator settings");
+      expect((await asUser({}, ME.uid)).err).toContain("no coordinator settings");
+    });
+  });
+
   it("refuses a bad quiet time, and a project that is not a plain name", async () => {
     const bad = await cli(["dispatch", "ledger", "--once"], {
       FACTORY_HOME: home,
@@ -834,6 +893,7 @@ describe("agent-factory setup", () => {
   });
 
   it("status names the box, its risks and a valid token, exit 0", async () => {
+    hostSays = SOUND_VM;
     await cli(["setup", "claude"], { FACTORY_HOME: home }, TOKEN);
     const run = await cli(["setup", "status"], { FACTORY_HOME: home, FACTORY_BOX: "vm" });
     expect(run.code).toBe(0);
@@ -852,6 +912,16 @@ describe("agent-factory setup", () => {
     expect(run.code).toBe(1);
     expect(run.out).toMatch(/^box: srt\n {2}risk: /);
     expect(run.out).toContain('  refused: srt.readOnly "/usr" is not under your home');
+  });
+
+  it("status fails a vm runner with no Sysbox, and names the host's checks (ADR-0032 V3)", async () => {
+    await cli(["setup", "claude"], { FACTORY_HOME: home }, TOKEN);
+    hostSays = (call) => (call.bin === "docker" ? { code: 0, stdout: "runc\n", stderr: "" } : SOUND_VM(call));
+    const run = await cli(["setup", "status"], { FACTORY_HOME: home, FACTORY_BOX: "vm" });
+    expect(run.code).toBe(1);
+    expect(run.out).toContain(`node: ${process.versions.node}\n`);
+    expect(run.out).toContain("user services: systemctl --user answers for this user\n");
+    expect(run.out).toContain("vm runner: docker has no sysbox-runc runtime");
   });
 
   it("status fails when no box is chosen", async () => {
@@ -931,6 +1001,7 @@ describe("agent-factory setup", () => {
     });
 
     it("status shows the copilot token's age once one is stored", async () => {
+      hostSays = SOUND_VM;
       await cli(["setup", "claude"], { FACTORY_HOME: home }, TOKEN);
       expect((await cli(["setup", "status"], { FACTORY_HOME: home, FACTORY_BOX: "vm" })).out).not.toContain(
         "copilot token",

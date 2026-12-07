@@ -7,7 +7,7 @@ import type { Io } from "../src/cli-common.js";
 import { loopFile } from "../src/core/dispatch/orchestrator-loop.js";
 import { takeLock } from "../src/core/lock.js";
 import { runSettings } from "../src/core/project.js";
-import { serviceCommand, serviceLines } from "../src/service-cli.js";
+import { serviceCheck, serviceCommand, serviceLines } from "../src/service-cli.js";
 import { tempDir } from "./temp.js";
 
 type Ran = { readonly bin: string; readonly args: readonly string[] };
@@ -354,7 +354,7 @@ describe("setup service refuses before it writes", () => {
     async (words) => {
       expect(await service(words)).toBe(64);
 
-      expect(err).toBe("usage: agent-factory setup service <project> [remove]\n");
+      expect(err).toBe("usage: agent-factory setup service <project>|door-discord [remove]\n");
       expect(ran).toEqual([]);
     },
   );
@@ -492,14 +492,90 @@ describe("setup status shows each installed service", () => {
   });
 });
 
+describe("setup service door-discord installs the Discord door as a service of the user (ADR-0032 V4)", () => {
+  const doorUnit = (): string => join(userHome, ".config", "systemd", "user", "agent-factory-door-discord.service");
+  const doorLog = (): string => join(home, "door", "discord", "door.log");
+
+  it("writes the door's unit with no project file, private to the user, then reloads, enables and restarts it", async () => {
+    expect(await service(["door-discord"])).toBe(0);
+
+    const text = readFileSync(doorUnit(), "utf8");
+    expect(text).toContain('ExecStart="/opt/node/bin/node" "/opt/agent-factory/dist/cli.js" door discord');
+    expect(text).toContain(`Environment="FACTORY_HOME=${home}"`);
+    expect(text).toContain("RestartSec=60");
+    expect(statSync(doorUnit()).mode & 0o777).toBe(0o600);
+    expect(statSync(doorLog()).mode & 0o777).toBe(0o600);
+    expect(commands()).toEqual([
+      "systemctl --user show-environment",
+      "systemctl --user daemon-reload",
+      "systemctl --user enable agent-factory-door-discord.service",
+      "systemctl --user restart agent-factory-door-discord.service",
+      `loginctl show-user ${UID} --property=Linger --value`,
+    ]);
+    expect(out).toContain(`installed the service for the Discord door: ${doorUnit()}`);
+    expect(out).toContain(
+      `it runs \`agent-factory door discord\` and starts again after a failed exit; log ${doorLog()}`,
+    );
+  });
+
+  it("names a setting only this shell holds, as for a project's loop", async () => {
+    expect(await service(["door-discord"], { env: { FACTORY_MAX_USD: "3" } })).toBe(0);
+    expect(err).toContain("FACTORY_MAX_USD (key caps.usdPerRun)");
+  });
+
+  it("removes the door's unit", async () => {
+    await service(["door-discord"]);
+    ran = [];
+    expect(await service(["door-discord", "remove"])).toBe(0);
+    expect(existsSync(doorUnit())).toBe(false);
+    expect(commands()).toContain("systemctl --user disable --now agent-factory-door-discord.service");
+  });
+
+  it("shows the door in setup status with what the service manager says of it, and never as a project", async () => {
+    await service(["door-discord"]);
+    const active = (call: Ran): Answer =>
+      call.bin === "systemctl" && call.args[1] === "is-active" ? { ...OK, stdout: "active\n" } : lingerIs("yes")(call);
+    expect(await serviceLines(io({ answer: active }), userHome)).toEqual([
+      "service door-discord: installed; systemd says it is active",
+      "service: lingering is on for this user, so its services start at boot",
+    ]);
+    const failed = (call: Ran): Answer =>
+      call.bin === "systemctl" ? { code: 3, stdout: "failed\n", stderr: "" } : lingerIs("yes")(call);
+    expect((await serviceLines(io({ answer: failed }), userHome))[0]).toBe(
+      "service door-discord: installed; systemd says it is failed; systemctl --user status agent-factory-door-discord.service says why",
+    );
+  });
+
+  it("asks launchd about the door on macOS", async () => {
+    await service(["door-discord"], { platform: "darwin", answer: launchd({ held: false }) });
+    const held = (call: Ran): Answer => (call.bin === "launchctl" ? OK : NOT_FOUND);
+    expect(await serviceLines(io({ platform: "darwin", answer: held }), userHome)).toEqual([
+      "service door-discord: installed; launchd holds it",
+    ]);
+    expect(await serviceLines(io({ platform: "darwin", answer: () => NOT_FOUND }), userHome)).toEqual([
+      "service door-discord: installed; launchd does not hold it",
+    ]);
+  });
+});
+
+describe("setup status fails a service that will not start at boot (ADR-0032 V3)", () => {
+  it("fails while lingering is off and a unit is installed, and not while none is", async () => {
+    expect((await serviceCheck(io({ answer: lingerIs("no") }), userHome)).ok).toBe(true);
+    project("ledger");
+    await service(["ledger"]);
+    expect((await serviceCheck(io({ answer: lingerIs("no") }), userHome)).ok).toBe(false);
+    expect((await serviceCheck(io({ answer: lingerIs("yes") }), userHome)).ok).toBe(true);
+  });
+});
+
 describe("the setup command", () => {
   it("routes `setup service` to the service command and names it in its usage line", async () => {
     expect(await runCli(["setup", "service"], io())).toBe(64);
-    expect(err).toBe("usage: agent-factory setup service <project> [remove]\n");
+    expect(err).toBe("usage: agent-factory setup service <project>|door-discord [remove]\n");
 
     err = "";
     expect(await runCli(["setup", "nonsense"], io())).toBe(64);
-    expect(err).toContain("| coordinator | service <project> [remove]\n");
+    expect(err).toContain("| coordinator | service <project>|door-discord [remove]\n");
   });
 
   it("prints the service lines in `setup status`", async () => {
