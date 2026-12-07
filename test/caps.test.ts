@@ -13,7 +13,7 @@ import { ticketCapped } from "../src/core/dispatch/ticket-cap.js";
 import { hoursOf, openAt, within } from "../src/core/dispatch/hours.js";
 import { keyById } from "../src/core/settings/keys.js";
 import { settingName } from "../src/core/settings/machine.js";
-import { writerArgv } from "../src/core/agent/claude-writer.js";
+import { NO_SESSION, writerArgv } from "../src/core/agent/claude-writer.js";
 import type { Spent } from "../src/core/dispatch/usage.js";
 
 describe("the caps are cap-class settings keys", () => {
@@ -76,7 +76,13 @@ describe("the caps are cap-class settings keys", () => {
   it("per run: the writer's run carries the run cap as --max-budget-usd", () => {
     const argv = writerArgv(
       "claude",
-      { claude: { maxUsd: "2", model: "" }, settings: { kind: "none" }, plugins: 1, tools: ["Read"] },
+      {
+        claude: { maxUsd: "2", model: "" },
+        settings: { kind: "none" },
+        plugins: 1,
+        tools: ["Read"],
+        session: NO_SESSION,
+      },
       "vm",
     );
     expect(argv.slice(argv.indexOf("--max-budget-usd"), argv.indexOf("--max-budget-usd") + 2)).toEqual([

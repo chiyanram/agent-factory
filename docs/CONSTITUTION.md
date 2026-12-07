@@ -30,7 +30,7 @@ when it departs from one.
 | # | principle | kind |
 |---|---|---|
 | [P1](#p1-the-engine-decides) | The engine decides every routine step | non-negotiable |
-| [P2](#p2-every-run-is-fresh) | Every run is fresh | guidance |
+| [P2](#p2-a-run-is-fresh-or-resumes-its-own-work) | A run is fresh, or resumes its own work | guidance |
 | [P3](#p3-one-record-per-ticket) | One record per ticket; a restart loses nothing | non-negotiable |
 | [P4](#p4-no-run-holds-a-login) | No run holds a login, and no record holds a secret | non-negotiable |
 | [P5](#p5-the-judge-never-comes-from-the-change) | The judge never comes from the change; outside text is data | non-negotiable (first sentence) |
@@ -60,13 +60,18 @@ when it departs from one.
 **How it's checked:** the decision table reaches no model, runner or git-host module, and is pure
 (`test/non-negotiables.test.ts`, P1).
 
-## P2. Every run is fresh
+## P2. A run is fresh, or resumes its own work
 
-> Every run is fresh. A run is never resumed.
+> A run is fresh, or resumes its own kept session for the same work. A new judgment is always fresh.
 
 **Kind:** guidance.
 **Why:** a fresh run reads only what the engine hands it, so what it saw is known and a bad run leaves nothing behind.
+A run that continues the same work, such as an answered question or a fix round, keeps what it already read rather
+than paying to read it again. Its session is that work's own, kept by the engine and scrubbed, and a cap on rounds
+starts it fresh again ([ADR-0035](adr/0035-the-same-work-resumes-its-own-session.md)). A review never resumes, so no
+run judges work in the session that made it.
 **How it's checked:** review only.
+**Today:** no run resumes yet: every implementer run starts fresh and its session is kept; #971 resumes it.
 
 ## P3. One record per ticket
 

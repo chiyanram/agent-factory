@@ -5,6 +5,8 @@
 Status: accepted 2026-10-23 (supersedes the discovery seat of 2026-10-20 and #23 Q1)
 
 Amended by [ADR-0011](0011-crq-pipeline-in-the-factory.md) and [ADR-0012](0012-safety-design-for-unattended-runs.md).
+Amended by [ADR-0035](0035-the-same-work-resumes-its-own-session.md): a run that continues the same work resumes its
+own kept session; a new judgment still starts fresh.
 
 ## Context
 
@@ -25,7 +27,7 @@ and a fresh reviewer per ticket. Workers do one job and go away. Workers never t
 ## Why
 
 - One point of contact for the human (firstmate, openclaw, Pocock chief-of-staff, Factory).
-- A fresh worker avoids drift and context rot; never resume one (pstack, Factory, Cognition 2026, HumanLayer). **Today:** the HumanLayer cite does not hold: its daemon resumes and forks sessions (`resume`, `forkSession` in humanlayer/humanlayer `apps/riptide-daemon`). #970 changes this rule.
+- A fresh worker avoids drift and context rot; never resume one (pstack, Factory, Cognition 2026, HumanLayer). **Today:** the HumanLayer cite does not hold: its daemon resumes and forks sessions (`resume`, `forkSession` in humanlayer/humanlayer `apps/riptide-daemon`). ADR-0035 changes this rule for the same work; no run resumes until #971.
 - Workers cannot ask questions, so human contact belongs to the coordinator (pstack, Claude Code subagents, firstmate).
 - No source puts the human-facing planner in a separate agent (docs/archive/research/38 §4).
 - The human agrees the design before any build (HumanLayer RPI; Factory Missions; docs/archive/research/38, 2026-10-23 section).

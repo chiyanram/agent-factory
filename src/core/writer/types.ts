@@ -15,6 +15,7 @@ import type { Approver, Spec, SpecStore } from "../spec.js";
 import type { BoxSetup } from "../ready/boxrun.js";
 import type { ClaudeWriter } from "../agent/claude-writer.js";
 import type { RunNamed } from "../agent/ran.js";
+import type { SessionWant } from "../agent/session.js";
 import type { Start } from "./clone.js";
 import type { WriterSettings } from "./settings.js";
 
@@ -44,7 +45,7 @@ export type WriterSetup = {
   readonly cards?: string;
 };
 
-export type Input = RunInput & { readonly task: Task; readonly folder: string };
+export type Input = RunInput & { readonly task: Task; readonly folder: string; readonly session?: SessionWant };
 export type WriterOut = {
   readonly head: string;
   readonly patch: string;

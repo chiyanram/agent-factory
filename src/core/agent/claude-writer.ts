@@ -5,6 +5,10 @@
 //             or srt), each plugin with --plugin-dir, the card's tools and claude's helpers, streamed output
 //   settings  the deny list, one set of rules per guardrail ID the card carries (process/guardrails.ts); test-first's
 //             edit scope as a PreToolUse hook (writer/scope.ts writerScope); the project's lint after each edit
+//   session   the run's own session (session.ts): --session-id on a fresh run, --resume on a resumed one, and
+//             CLAUDE_CONFIG_DIR at .factory/agent in the clone, so the CLI writes its transcript where the host reads
+//             it once the runner stops. The path is relative: the CLI starts in the clone on either runner and keeps
+//             the folder it started with, and a resumed run finds the session put back under projects/kept/.
 // Skip-all reads no allow rule, but every deny rule and hook still holds ("Deny rules block in every mode, including
 // bypassPermissions", Claude Code's permission modes). The runner is the wall; these are the second line.
 //
@@ -15,6 +19,7 @@
 // A deny rule with // is absolute, because inside the srt runner ~ is the run's private HOME, not the person's.
 // https://code.claude.com/docs/en/permissions#read-and-edit
 // https://code.claude.com/docs/en/settings#environment-variables
+// https://code.claude.com/docs/en/cli-reference
 
 import type { BoxPlace } from "../box/types.js";
 import type { GuardrailId } from "../process/guardrails.js";
@@ -31,12 +36,53 @@ export type Claude = {
 
 export type SettingsArg = { readonly kind: "none" } | { readonly kind: "file"; readonly path: string };
 
+export type SessionArg =
+  | { readonly kind: "none" }
+  | { readonly kind: "fresh"; readonly id: string }
+  | { readonly kind: "resume"; readonly id: string };
+
+export const NO_SESSION: SessionArg = { kind: "none" };
+
 export type WriterCall = {
   readonly claude: Claude;
   readonly settings: SettingsArg;
   readonly plugins: number;
   readonly tools: readonly string[];
+  readonly session: SessionArg;
 };
+
+export type SessionFiles = { readonly root: string; readonly name: string; readonly put: string };
+
+export type SessionCli = {
+  readonly dir: string;
+  readonly env: Readonly<Record<string, string>>;
+  readonly files: (id: string) => SessionFiles;
+};
+
+export type Can = { readonly resume?: SessionCli };
+
+const AGENT_DIR = ".factory/agent";
+
+export const CLAUDE_SESSIONS: SessionCli = {
+  dir: AGENT_DIR,
+  env: { CLAUDE_CONFIG_DIR: AGENT_DIR },
+  files: (id) => ({ root: "projects", name: `${id}.jsonl`, put: `projects/kept/${id}.jsonl` }),
+};
+
+export function sessionEnv(can: Can, session: SessionArg): Readonly<Record<string, string>> {
+  return session.kind === "none" ? {} : (can.resume?.env ?? {});
+}
+
+export function sessionArgs(session: SessionArg): readonly string[] {
+  switch (session.kind) {
+    case "none":
+      return [];
+    case "fresh":
+      return ["--session-id", session.id];
+    case "resume":
+      return ["--resume", session.id];
+  }
+}
 
 const CLAUDE_TOOLS: Readonly<Record<string, readonly string[]>> = {
   Read: ["Read"],
@@ -78,6 +124,7 @@ export function writerArgv(bin: string, call: WriterCall, place: BoxPlace): Argv
     "--verbose",
     ...(call.claude.maxUsd === "" ? [] : ["--max-budget-usd", call.claude.maxUsd]),
     ...(call.claude.model === "" ? [] : ["--model", call.claude.model]),
+    ...sessionArgs(call.session),
     ...(call.settings.kind === "file" ? ["--settings", call.settings.path] : []),
   ];
 }
@@ -170,6 +217,7 @@ export function writerSettings(policy: WriterPolicy): FileText {
 
 export type ClaudeWriter = {
   readonly name: "claude";
+  readonly can: Can;
   readonly env: Readonly<Record<string, string>>;
   readonly bin: (place: BoxPlace) => string;
   readonly argv: (call: WriterCall, place: BoxPlace) => Argv;
@@ -180,6 +228,7 @@ export type ClaudeWriter = {
 export function claudeWriter(bin: string): ClaudeWriter {
   return {
     name: "claude",
+    can: { resume: CLAUDE_SESSIONS },
     env: WRITER_ENV,
     bin: (place) => writerBin(bin, place),
     argv: (call, place) => writerArgv(bin, call, place),
