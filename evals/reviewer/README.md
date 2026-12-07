@@ -120,13 +120,13 @@ needs no model and no token.
 
 **The bar** (`src/core/eval/bar.ts`). The noise is read from `baseline.json`'s own repeat runs (`per_case`): the most
 seeds one run matched less the fewest, never under one seed; and for cost, the spread of one run's cost times the runs.
-On today's baseline that is 1 of 24 seeds and $3.0222 a pass.
+On today's baseline that is 2 of 24 seeds and $2.5983 a pass.
 
 - **Hold**, for every change: `recall_at_act_on.overall` found/of is not below the baseline's less the noise (today at
-  least 47 of 72).
+  least 51 of 72).
 - **Aim**, which the pass records from `agent-factory eval reviewer --aim quality` or `--aim cost`: quality is recall
-  above the baseline's plus the noise (today at least 54 of 72); cost is a pass that costs less than the baseline's
-  less the noise (today under $38.2159). A pass with no aim proves no change.
+  above the baseline's plus the noise (today at least 64 of 72); cost is a pass that costs less than the baseline's
+  less the noise (today under $31.3142). A pass with no aim proves no change.
 
 Recall is compared in counts and cost in whole hundredths of a cent, not as rounded floats, so a pass exactly on the
 line does not beat it. Only a pass over the baseline's own cases can aim at cost: fewer cases cost less without being
