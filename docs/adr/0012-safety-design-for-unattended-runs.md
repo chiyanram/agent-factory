@@ -16,6 +16,8 @@ S4's order and S3's quiet release are changed by [ADR-0029](0029-ci-before-revie
 runs before the review, and a wait on CI keeps its claim until a cap.
 S2 and S8 are refined by [ADR-0032](0032-the-vm-install.md): srt is refused on a Linux host another person has an
 account on, and the orchestrator refuses to start while the coordinator's OS user can write the approvals.
+S15's build-cache folder is refined by [ADR-0034](0034-a-per-project-dependency-cache.md): a setup step with the run's
+network fills one cache per project, and every other run mounts it read-only.
 
 Revised 2026-11-06 by the review of this ADR on map #30 ([issues 1–11](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6682341406), with the
 [factory comparison](https://github.com/chiyanram/agent-factory/issues/30#issuecomment-6682831580)). The rows below are the revised decisions; each names the review issue that changed it.

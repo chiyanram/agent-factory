@@ -11,6 +11,9 @@
 // On Linux each command runs inside a systemd user scope with the box caps (srt-scope.ts), and a command that did not
 // exit 0 is read as oomKilled when its scope ended on an OOM kill. The probe refuses a Linux host where no such scope
 // can be made.
+//
+// **Today:** the srt runner ignores a spec's dependency cache (ADR-0034), so its runs download what they need as before;
+// only the vm runner mounts it (#1057).
 
 import { randomUUID } from "node:crypto";
 import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";

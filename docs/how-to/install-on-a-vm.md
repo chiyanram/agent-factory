@@ -111,6 +111,27 @@ up the Discord door](set-up-discord-door.md) has the bot's steps). Build the run
 $F agent-factory box build <project>
 ```
 
+Then list what the project's build downloads in the project file's `cache` section, add the hosts it downloads from
+(the Maven, Gradle and npm registries, and the image registries) to `egress.allow`, and fill the project's dependency
+cache once. Every run reads that cache read-only, so a second run downloads only what its branch adds, and a pass fills
+it again on its own when a file in `keyFiles` changes on the default branch
+([ADR-0034](../adr/0034-a-per-project-dependency-cache.md)):
+
+```json
+"cache": {
+  "warm": [["./gradlew", "--no-daemon", "dependencies"]],
+  "images": ["postgres:16-alpine", "testcontainers/ryuk:0.11.0"],
+  "keyFiles": ["gradle/libs.versions.toml", "gradle/wrapper/gradle-wrapper.properties"]
+}
+```
+
+```bash
+$F agent-factory box cache <project>
+```
+
+Run the same ready check twice to see it work: the egress proxy's log shows no request to a dependency host on the
+second run.
+
 When the coordinator runs on this host as your own user, name that user in the same file, so the orchestrator refuses
 to start while it can write the approvals, and `setup status` shows the check:
 

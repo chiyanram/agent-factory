@@ -1,5 +1,5 @@
-// setup-cli — `agent-factory setup`, `agent-factory box build <project>` and `agent-factory app-token <owner/name>`:
-// each setup step (a runner's token, the Discord webhook and door, the coordinator's settings, and the status lines for
+// setup-cli — `agent-factory setup`, `agent-factory box build <project>`, `box cache <project>` (cache-cli.ts) and
+// `agent-factory app-token <owner/name>`: each setup step (a runner's token, the Discord webhook and door, the coordinator's settings, and the status lines for
 // the box, each runner's token and the release), the token stores a step writes to (the factory's and the coordinator
 // seat's), the box image build, and the GitHub App token for one repository that the factory user mints through its
 // one sudo rule. setup status also checks the host itself (host-check.ts): the Node, the user service manager, Sysbox for
@@ -34,7 +34,10 @@ import { factoryHome, type Io, nodeWanted, packageDir, placesOf, resolvedRun, ve
 import { serviceCheck, serviceCommand } from "./service-cli.js";
 import { hostChecks } from "./core/host-check.js";
 import { othersOnHost } from "./core/box/people.js";
-import { approvalsGuard } from "./dispatch-cli.js";
+import { approvalsGuard, hostBoxPlan } from "./dispatch-cli.js";
+import { cacheCommand, type CacheHost } from "./cache-cli.js";
+import { openProjectForge } from "./core/forge/index.js";
+import { pluginSetup } from "./plugin-cli.js";
 
 type AppTokenArgs = {
   readonly positionals: readonly string[];
@@ -278,20 +281,47 @@ function builtLine(project: string, b: Built): string {
     : `box ${project}: ${b.image} (the base; no box.Dockerfile)`;
 }
 
-type BoxArgs = { readonly kind: "build"; readonly project: string } | { readonly kind: "usage" };
+type BoxArgs = { readonly kind: "build" | "cache"; readonly project: string } | { readonly kind: "usage" };
 
 function boxArgs(positionals: readonly string[]): BoxArgs {
   const [sub, project] = positionals;
-  return sub === "build" && project !== undefined && positionals.length === 2
-    ? { kind: "build", project }
+  return (sub === "build" || sub === "cache") && project !== undefined && positionals.length === 2
+    ? { kind: sub, project }
     : { kind: "usage" };
+}
+
+function boxCache(project: string, io: Io): Promise<number> {
+  return resolvedRun("box cache", project, io, async (resolved) => {
+    const home = factoryHome(resolved.env);
+    if (home.kind === "refused") {
+      resolved.err(`agent-factory box cache: ${home.reason}\n`);
+      return 1;
+    }
+    const host: CacheHost = {
+      home: home.path,
+      env: resolved.env,
+      plan: () => hostBoxPlan(resolved, home.path, project),
+      gitHost: async () => {
+        const opened = await openProjectForge(
+          { env: resolved.env, log: (line) => resolved.err(`${line}\n`) },
+          { home: home.path, project, plugins: await pluginSetup(home.path, resolved.env) },
+        );
+        return opened.kind === "ok" ? { kind: "ok", value: opened.value.forge } : opened;
+      },
+      now: Date.now,
+    };
+    return cacheCommand(project, host, { out: resolved.out, err: resolved.err });
+  });
 }
 
 export async function boxCommand({ positionals, io }: BoxCommandArgs): Promise<number> {
   const parsed = boxArgs(positionals);
   if (parsed.kind === "usage") {
-    io.err("usage: agent-factory box build <project>\n");
+    io.err("usage: agent-factory box build <project> | box cache <project>\n");
     return 64;
+  }
+  if (parsed.kind === "cache") {
+    return boxCache(parsed.project, io);
   }
   const home = factoryHome(io.env);
   if (home.kind === "refused") {

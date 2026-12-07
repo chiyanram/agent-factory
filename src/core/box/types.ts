@@ -11,6 +11,10 @@
 // reads as oomKilled, never as its exit code, so the run's end line can say oom_killed and the orchestrator can retry
 // it in code rather than send a red to the implementer.
 //
+// A spec may name the project's dependency cache (ADR-0034): "read" mounts the newest complete fill read-only, "fill"
+// mounts a new fill read-write for the setup step (cache.ts, fill.ts). None, or no cache at all, runs as if there were
+// no cache.
+//
 // Every spec names the project and the ticket its run is for. The vm box writes them on its container as labels, with a
 // run id that names the process that started it, so a runner a dead run left can be found and removed (orphans.ts).
 
@@ -23,6 +27,13 @@ export const NO_IMAGE: NoImage = { kind: "none" };
 
 export type BoxLabels = { readonly project: string; readonly ticket: string };
 
+export type CacheUse =
+  | { readonly kind: "none" }
+  | { readonly kind: "read"; readonly dir: string }
+  | { readonly kind: "fill"; readonly dir: string };
+
+export const NO_CACHE: CacheUse = { kind: "none" };
+
 export type BoxSpec = {
   readonly image: PinnedImage | NoImage;
   readonly worktree: string;
@@ -31,6 +42,7 @@ export type BoxSpec = {
   readonly proxy: string;
   readonly network: string;
   readonly labels: BoxLabels;
+  readonly cache?: CacheUse;
 };
 
 export type Session = { readonly id: string; readonly place: BoxPlace };
