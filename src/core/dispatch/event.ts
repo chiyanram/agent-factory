@@ -22,11 +22,14 @@ export type DesignStep = "review" | "verify";
 // fast-forward and a person's push in between is never overwritten; the name stays, so older lines still read)
 // "cleanup" is the cleanup run after the implementer's done run: the same branch, its own role card. **Today:** no
 // dispatcher rule starts one; an older ledger's cleanup lines still read
-export type WriterMode = "test-first" | "fix" | "rework" | "ci" | "rebase" | "cleanup";
+// "qa" is the QA run after the implementer's ready check passes, in a lane with QA (next-task.ts): the same branch, its
+// own role card, test files only
+export type WriterMode = "test-first" | "fix" | "rework" | "ci" | "rebase" | "cleanup" | "qa";
 
 export type Task =
   | { readonly kind: "test-first"; readonly answers?: readonly Answer[] }
   | { readonly kind: "fix"; readonly answers?: readonly Answer[] }
+  | { readonly kind: "qa"; readonly answers?: readonly Answer[] }
   | { readonly kind: "ready-failed"; readonly head: string }
   | { readonly kind: "act-on"; readonly head: string }
   | { readonly kind: "ci-red"; readonly head: string }
@@ -37,6 +40,7 @@ export type Task =
 const MODE_OF: Readonly<Record<Task["kind"], WriterMode>> = {
   "test-first": "test-first",
   fix: "fix",
+  qa: "qa",
   "ready-failed": "rework",
   "act-on": "rework",
   "ci-red": "ci",
@@ -46,7 +50,7 @@ const MODE_OF: Readonly<Record<Task["kind"], WriterMode>> = {
 };
 
 export type ParkedTask =
-  | { readonly kind: "test-first" | "fix" }
+  | { readonly kind: "test-first" | "fix" | "qa" }
   | { readonly kind: "ready-failed" | "act-on" | "ci-red" | "verify-failed" | "conflict"; readonly head: string };
 
 export function parkedTaskOf(task: Task): ParkedTask | undefined {

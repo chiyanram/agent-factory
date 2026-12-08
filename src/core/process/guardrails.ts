@@ -14,7 +14,7 @@ export const GUARDRAILS = {
     "reads of the credential paths under the person's home are denied (agent/claude-writer.ts writerDenies)",
   "judge-files-locked": "a change to a judge file stops the ready check (ready/floor.ts)",
   "edit-scope":
-    "an edit outside the card's Edit(…) globs, or test-first's outside the project's test files, is refused in the run and blocks it on the host (writer/scope.ts)",
+    "an edit outside the card's Edit(…) globs, or test-first's or QA's outside the project's test files, is refused in the run and blocks it on the host (writer/scope.ts)",
 } as const;
 
 export type GuardrailId = keyof typeof GUARDRAILS;
@@ -25,6 +25,7 @@ export const GUARDRAIL_FLOOR: Readonly<Record<Role, readonly GuardrailId[]>> = {
   implementer: [...WRITER, "judge-files-locked"],
   "test-first": [...WRITER, "edit-scope"],
   cleanup: [...WRITER, "judge-files-locked"],
+  qa: [...WRITER, "edit-scope"],
   "design-reviewer": ["read-only"],
   "verify-pass": ["read-only"],
   onboarder: ["read-only"],
@@ -35,7 +36,7 @@ export function testFilesOnly(role: Role): boolean {
   return GUARDRAIL_FLOOR[role].includes("edit-scope");
 }
 
-const EDITS: ReadonlySet<Role> = new Set(["implementer", "test-first", "cleanup"]);
+const EDITS: ReadonlySet<Role> = new Set(["implementer", "test-first", "cleanup", "qa"]);
 
 export function allowedGuardrails(role: Role): readonly GuardrailId[] {
   const floor = GUARDRAIL_FLOOR[role];

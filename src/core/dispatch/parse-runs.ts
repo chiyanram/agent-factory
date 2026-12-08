@@ -239,7 +239,7 @@ export function writerExtras(
   return deferred === BAD || notes === BAD ? BAD : { ...spend, ...card, ...deferred, ...notes };
 }
 
-const UNHEADED = ["test-first", "fix"] as const;
+const UNHEADED = ["test-first", "fix", "qa"] as const;
 const HEADED = ["ready-failed", "act-on", "ci-red", "verify-failed", "conflict"] as const;
 
 function parkedTaskField(raw: unknown): { readonly task?: ParkedTask } | Bad {

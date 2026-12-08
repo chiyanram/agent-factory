@@ -5,8 +5,8 @@
 //                exits 2, but a hook that cannot start at all lets the edit through, so the host check below is the wall
 //   on the host  after the box stops, every path the run's commits touch must match each scope, because Bash can
 //                still write any file. An edit outside one blocks the run, and the reason names the paths
-// The scopes: the card's Edit(…) globs, and for test-first the project's test files (ready.testFiles), so a card's
-// globs only narrow them.
+// The scopes: the card's Edit(…) globs, and for test-first and QA the project's test files (ready.testFiles), so a
+// card's globs only narrow them.
 
 import { relative, sep } from "node:path";
 import { deny, fileOf, real, type Scoped } from "../edit-scope.js";

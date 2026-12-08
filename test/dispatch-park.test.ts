@@ -34,7 +34,7 @@ function state(events: readonly Event[], now: string, design: TicketState["desig
   return {
     ticket: "PROJ-1",
     gate: "forge-ci",
-    approval: { kind: "approved", at: APPROVED_AT, lane: "feature", testFirst: false },
+    approval: { kind: "approved", at: APPROVED_AT, lane: "feature", testFirst: false, qa: false },
     change: { kind: "open", line: line() },
     runs: summarize({ events, since: APPROVED_AT }),
     now: Date.parse(now),

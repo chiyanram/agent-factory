@@ -10,6 +10,7 @@ import type { SessionWant } from "../agent/session.js";
 import type { DesignFinding, Kept } from "../design/findings.js";
 import type { Result } from "../forge/api.js";
 import type { Evidence } from "../report.js";
+import type { RedFrom } from "../ready/red.js";
 import type { KeptInput, KeptRun } from "../left.js";
 import type { Lane } from "../spec.js";
 import type { EarlierRound } from "./design.js";
@@ -82,7 +83,7 @@ export type Steps = {
     WriterExtras
   >;
   readonly ready: Step<
-    RunInput & { readonly evidence: readonly Evidence[] } & ReadyFacts,
+    RunInput & { readonly evidence: readonly Evidence[]; readonly red?: RedFrom } & ReadyFacts,
     { readonly passed: boolean; readonly why: string; readonly human: boolean; readonly lane?: Lane },
     FailedSpent
   >;

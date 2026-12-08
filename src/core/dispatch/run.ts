@@ -14,6 +14,7 @@ import type { Post } from "../post.js";
 import { oneWayDoorPathsOf } from "../lane.js";
 import { type Lane } from "../spec.js";
 import type { Evidence } from "../report.js";
+import type { RedFrom } from "../ready/red.js";
 import {
   modeOf,
   nextTryOf,
@@ -86,7 +87,7 @@ async function specHashOf(setup: TickSetup, ticket: string): Promise<string> {
 }
 
 async function answeredFirst(setup: TickSetup, state: TicketState, task: Task): Promise<Done> {
-  const answers = task.kind === "fix" || task.kind === "test-first" ? (task.answers ?? []) : [];
+  const answers = "answers" in task ? (task.answers ?? []) : [];
   if (answers.length === 0) {
     return { kind: "ok" };
   }
@@ -267,6 +268,11 @@ function evidenceOf(state: TicketState): readonly Evidence[] {
   return w.kind === "ended" ? w.evidence : [];
 }
 
+export function redOf(state: TicketState, head: string): { readonly red?: RedFrom } {
+  const qa = state.runs.qa;
+  return qa.kind === "done" && qa.head === head && qa.from !== "" ? { red: { from: qa.from } } : {};
+}
+
 async function readyFacts(setup: TickSetup, state: TicketState): Promise<Result<ReadyFacts>> {
   const spec = await currentSpec(ticketAt(setup, state.ticket));
   if (spec.kind !== "spec") {
@@ -298,6 +304,7 @@ export async function runReady(setup: TickSetup, state: TicketState, head: strin
     change: state.change,
     head,
     evidence: evidenceOf(state),
+    ...redOf(state, head),
     ...facts.value,
   });
   return ran.kind === "ok"

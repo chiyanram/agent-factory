@@ -14,7 +14,7 @@ swappable part, are in [Connectors](../reference/connectors.md).
  $FACTORY_HOME/marketplaces/<marketplace>   ──copy──▶  $FACTORY_HOME/plugins/<marketplace>/<name>/<sha256>/
         │                                               pin: commit + hash in projects/<project>.plugins.json
         ▼  each dispatch pass
- hash checked again ──▶ an implementer, test-first or cleanup run: copied into its clone as .factory/plugins/<n>
+ hash checked again ──▶ an implementer, test-first, cleanup or QA run: copied into its clone as .factory/plugins/<n>
         │                  (read-only) ──▶ claude --plugin-dir; any other run: the engine reads the card and rubrics
         │
         ▼
@@ -43,14 +43,15 @@ A card is frontmatter, then a body the model reads (`src/core/process/cards.ts`)
 | field | the engine | how |
 |---|---|---|
 | `role` | enforces | the card must name the role it is read for |
-| `tools` | enforces the tool names, and an `Edit` path scope | the run gets only the card's tools, each one the engine gives that role. `Edit(src/test/**)`, in Claude Code's permission syntax, is a path scope: the host checks the run's commits after it stops, and an edit outside the scope blocks the run (`src/core/writer/scope.ts`). Only `Edit` takes a scope. A note with a space, such as "Edit (test files only)", is text. Test-first may edit only the project's test files (`ready.testFiles`), whatever its card says: a hook refuses an edit outside them in the run, and the host blocks a run whose commits touch one. Its card's own `Edit(…)` scope only narrows them. The onboarder gets Read, Grep and Glob alone |
+| `tools` | enforces the tool names, and an `Edit` path scope | the run gets only the card's tools, each one the engine gives that role. `Edit(src/test/**)`, in Claude Code's permission syntax, is a path scope: the host checks the run's commits after it stops, and an edit outside the scope blocks the run (`src/core/writer/scope.ts`). Only `Edit` takes a scope. A note with a space, such as "Edit (test files only)", is text. Test-first and QA may edit only the project's test files (`ready.testFiles`), whatever the card says: a hook refuses an edit outside them in the run, and the host blocks a run whose commits touch one. Its card's own `Edit(…)` scope only narrows them. The onboarder gets Read, Grep and Glob alone |
 | `must_not_see` | enforces | those inputs are left out of the run, on top of the role's own floor, which no card can drop |
 | `hand_off` | enforces | every field it names must be a field of the engine's schema for the role; what the run returns is read with that schema |
 | `enforced_guardrails` | enforces | a `[list]` of IDs from the engine's closed list (`src/core/process/guardrails.ts`): `read-only`, `no-push`, `no-web`, `no-credentials`, `judge-files-locked`, `edit-scope`. Each ID names the code that enforces it: the agent CLI's adapter builds an implementer run's deny list from the IDs the run carries (`src/core/agent/claude-writer.ts`). The role's floor always applies; a card may add an ID its role can have, never drop one. An unknown ID, or one the role cannot have, refuses the card. **Today:** plain text, the old form, is still read and ignored for one release |
 | `input`, `steps`, `skills` | reads no meaning | text the model reads; `skills` names the rulebook skills the role reads. `next` is dropped, because the lanes hold the flow. **Today:** a card that still has it is read for one release |
 
-The engine starts a run from a card for seven roles: implementer, test-first, cleanup, design-reviewer, verify pass,
-onboarder and retro. Every run record carries the card's hash. A person starts the retro run, with
+The engine starts a run from a card for eight roles: implementer, test-first, cleanup, QA, design-reviewer, verify pass,
+onboarder and retro. QA's floor leaves out the implementer's report, its task and its transcript, and the last run's
+report, whatever its card says. Every run record carries the card's hash. A person starts the retro run, with
 `agent-factory retro <project> --draft`; no pass starts one. **Today:** no orchestrator rule starts a cleanup run; a person
 runs cleanup by hand.
 
@@ -74,7 +75,7 @@ declared this way is not confirmed.
 
 | role | returns | checked by the engine |
 |---|---|---|
-| implementer, test-first, cleanup | `.factory/report.json`: `done` with evidence rows, `asked` with questions, or `blocked` | yes (`src/core/report.ts`) |
+| implementer, test-first, cleanup, QA | `.factory/report.json`: `done` with evidence rows, `asked` with questions, or `blocked` | yes (`src/core/report.ts`) |
 | design-reviewer | a **Finding** per design decision, with its verdict: aligned, conflict or open | yes (`src/core/design/findings.ts`) |
 | verify pass | one bucket per finding: act on, consider, noted, dismissed; it may set a lower severity or grade, never a higher one | yes (`src/core/finding.ts`): a verdict that raises either is refused, and the finding is Consider. **Today:** only the design review's card asks for it; the review's verify prompt does not (#674) |
 | onboarder | the brief and the glossary | yes (`src/core/onboard/answer.ts`) |

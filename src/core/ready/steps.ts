@@ -18,6 +18,9 @@
 //            why it failed with the head (kept.ts), and a failed row's output with it, before its result is recorded:
 //            the writer's rework run reads it (#199). Once the rows ran, the host posts each row's re-run beside the
 //            result the writer claimed (rerun-note.ts, #430).
+//            At a QA head, two checks come first (qa-head.ts): every AC has a test the QA run added that names it, and
+//            every row fails at the base with those tests laid over it. Either one that fails stops the check for a
+//            person, before any row runs at the head.
 //   verify   the project file's one verify command runs at the head (gate "local" only), and the host posts its result
 //            as the commit status agent-factory/verify, for people and branch protection. The dispatcher decides from
 //            its own record of the run, never from the forge, where any other check could read as green. It posts
@@ -40,6 +43,8 @@ import { floorGuard, forHuman, hitsLine, type FloorInput } from "./floor.js";
 import { judgeFiles } from "./judge.js";
 import { diffLane } from "./lane.js";
 import { rerunPost } from "./rerun-note.js";
+import type { RedFrom } from "./red.js";
+import { qaHead } from "./qa-head.js";
 
 export const VERIFY_CONTEXT = "agent-factory/verify";
 
@@ -67,7 +72,7 @@ function failedRow(rows: readonly Row[]): Row | "none" {
 
 type Checked = { readonly passed: boolean; readonly why: string; readonly human: boolean; readonly lane?: Lane };
 
-type ReadyInput = RunInput & { readonly evidence: readonly Evidence[] } & ReadyFacts;
+type ReadyInput = RunInput & { readonly evidence: readonly Evidence[]; readonly red?: RedFrom } & ReadyFacts;
 
 const PASSED: Checked = { passed: true, why: "", human: false };
 
@@ -170,7 +175,7 @@ async function covered(
   g: Guarding,
   open: Open,
   input: ReadyInput,
-  at: { readonly guarded: Checked; readonly base: string },
+  at: { readonly guarded: Checked; readonly floor: FloorInput },
 ): Promise<Result<Judged>> {
   const { guarded } = at;
   if (!guarded.passed) {
@@ -178,7 +183,7 @@ async function covered(
   }
   const missing = uncovered(input.criteria, input.evidence);
   return missing.length === 0
-    ? rerun(g, open, input, at.base)
+    ? rerun(g, open, input, at.floor)
     : {
         kind: "ok",
         value: judged({
@@ -198,10 +203,6 @@ async function guardedLane(at: FloorInput, input: ReadyInput): Promise<Result<Ch
   return lane.kind === "ok" ? { kind: "ok", value: { ...guarded.value, lane: lane.value.lane } } : lane;
 }
 
-function baseOf(at: Result<FloorInput>): string {
-  return at.kind === "ok" ? at.value.base : "";
-}
-
 async function check(g: Guarding, open: Open, input: ReadyInput): Promise<Result<Judged>> {
   if (input.evidence.length === 0) {
     return {
@@ -210,15 +211,45 @@ async function check(g: Guarding, open: Open, input: ReadyInput): Promise<Result
     };
   }
   const at = await floorInput(g, open, input);
-  const guarded = at.kind === "ok" ? await guardedLane(at.value, input) : at;
+  return at.kind === "ok" ? checkAt(g, open, input, at.value) : at;
+}
+
+async function checkAt(g: Guarding, open: Open, input: ReadyInput, at: FloorInput): Promise<Result<Judged>> {
+  const guarded = await guardedLane(at, input);
   if (guarded.kind === "failed") {
     return guarded;
   }
-  const ran = await covered(g, open, input, { guarded: guarded.value, base: baseOf(at) });
+  const ran = await covered(g, open, input, { guarded: guarded.value, floor: at });
   return ran.kind === "ok" ? { kind: "ok", value: { ...ran.value, lane: guarded.value.lane } } : ran;
 }
 
-async function rerun(g: Guarding, open: Open, input: ReadyInput, base: string): Promise<Result<Judged>> {
+async function qaFirst(
+  g: Guarding,
+  open: Open,
+  input: ReadyInput,
+  at: { readonly floor: FloorInput; readonly commands: readonly Argv[] },
+): Promise<Result<Judged | "pass">> {
+  if (input.red === undefined) {
+    return { kind: "ok", value: "pass" };
+  }
+  const held = await qaHead({
+    setup: g.plan.setup,
+    floor: at.floor,
+    open,
+    from: input.red.from,
+    evidence: input.evidence,
+    commands: at.commands,
+    timeoutSeconds: g.plan.project.ready.timeoutSeconds,
+    criteria: input.criteria,
+  });
+  if (held.kind === "failed") {
+    return held;
+  }
+  const stop = held.value;
+  return { kind: "ok", value: stop.kind === "pass" ? "pass" : judged({ passed: false, why: stop.why, human: true }) };
+}
+
+async function rerun(g: Guarding, open: Open, input: ReadyInput, at: FloorInput): Promise<Result<Judged>> {
   const { plan } = g;
   const parsed = argvs(input.evidence, plan.project.ready.programs);
   if (parsed.kind === "failed") {
@@ -229,7 +260,25 @@ async function rerun(g: Guarding, open: Open, input: ReadyInput, base: string): 
   if (reused !== "") {
     return { kind: "ok", value: judged({ passed: false, why: reused, human: false }) };
   }
-  const rows = await boxRows(plan, open, input.head, { commands: boxed(commands, plan.project), base });
+  return qaThenHead(g, open, input, { floor: at, commands });
+}
+
+async function qaThenHead(
+  g: Guarding,
+  open: Open,
+  input: ReadyInput,
+  at: { readonly floor: FloorInput; readonly commands: readonly Argv[] },
+): Promise<Result<Judged>> {
+  const qa = await qaFirst(g, open, input, at);
+  if (qa.kind === "failed") {
+    return qa;
+  }
+  if (qa.value !== "pass") {
+    return { kind: "ok", value: qa.value };
+  }
+  const { plan } = g;
+  const { commands } = at;
+  const rows = await boxRows(plan, open, input.head, { commands: boxed(commands, plan.project), base: at.floor.base });
   return rows.kind === "ok" ? reported(g, open, input, lined(commands, rows.value, plan.project)) : rows;
 }
 

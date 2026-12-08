@@ -11,6 +11,8 @@
 // in and resolves the conflicts; the push stays a fast-forward, so nothing rebases or force-pushes. A cleanup run (#236)
 // gets the implementer's evidence rows as its task, with the default branch fetched in to diff against; what it defers
 // goes in the PR body. **Today:** no dispatcher rule starts a cleanup run; a person runs cleanup by hand.
+// A QA run's input is the spec and the code at the head alone: no implementer report, task or transcript, and no last
+// run's report.
 //
 // Every run is started from its role card (process/cards.ts): its prompt is prompt.ts's, the run gets only the card's
 // tools, the card's must_not_see leaves its input out of the run, and the card's hash goes in the run record. A run
@@ -398,7 +400,7 @@ async function cleanupPlan(
 
 const ANSWERS: Part = { names: ["the person's answers", "the answers"], needed: true };
 
-const plain = (mode: "test-first" | "fix", answers: readonly Answer[] = []): Promise<Drafted> =>
+const plain = (mode: "test-first" | "fix" | "qa", answers: readonly Answer[] = []): Promise<Drafted> =>
   Promise.resolve({
     kind: "run",
     work: {
@@ -415,6 +417,7 @@ type Planners = {
 const PLANNERS: Planners = {
   "test-first": (_setup, _input, task) => plain("test-first", task.answers),
   fix: (_setup, _input, task) => plain("fix", task.answers),
+  qa: (_setup, _input, task) => plain("qa", task.answers),
   "ready-failed": reworkPlan,
   "act-on": reworkPlan,
   "ci-red": ciPlan,

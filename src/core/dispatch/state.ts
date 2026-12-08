@@ -18,7 +18,7 @@ import {
 } from "../approval.js";
 import type { Result } from "../forge/api.js";
 import { poll, type MergedLine, type OpenLine } from "../poll.js";
-import { needsApproval, needsTestFirst, plannedCheck, raisedWhy, type LaneProps } from "../lane.js";
+import { needsApproval, needsQa, needsTestFirst, plannedCheck, raisedWhy, type LaneProps } from "../lane.js";
 import { plainName, type Lane, type Spec } from "../spec.js";
 import { readStart, type StartRecord } from "../start.js";
 import { readWaiver } from "../waiver.js";
@@ -101,7 +101,13 @@ function approvedView(
 ): ApprovalView {
   return started === "none"
     ? { kind: "unstarted" }
-    : { kind: "approved", at: newest(approval.at, started.at), lane, testFirst: needsTestFirst(lane, lanes) };
+    : {
+        kind: "approved",
+        at: newest(approval.at, started.at),
+        lane,
+        testFirst: needsTestFirst(lane, lanes),
+        qa: needsQa(lane, lanes),
+      };
 }
 
 async function startedView(
@@ -116,7 +122,13 @@ async function startedView(
   }
   const { lane } = spec.spec;
   if (!needsApproval(lane, setup.lanes)) {
-    return { kind: "started", at: started.at, lane, testFirst: needsTestFirst(lane, setup.lanes) };
+    return {
+      kind: "started",
+      at: started.at,
+      lane,
+      testFirst: needsTestFirst(lane, setup.lanes),
+      qa: needsQa(lane, setup.lanes),
+    };
   }
   return stale ? { kind: "stale", started: true } : { kind: "unapproved", lane };
 }

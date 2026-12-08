@@ -1596,6 +1596,20 @@ describe("the writer step: a rework run reads the last run's own report (#810)",
     expect(task).toContain(OPEN[0]);
   });
 
+  it("hands a QA run none of the implementer's output: no report, task, findings or PR body (#1021)", async () => {
+    await lastRunKept();
+    expect(
+      (await keepActOn({ recordsDir: recordsDirOf(home, "ledger"), change: 12, head: p.head2, sorted: [FINDING] }))
+        .kind,
+    ).toBe("ok");
+    expect(await reworkSeen({ kind: "qa" })).toBe("none");
+    expect(prompt).toMatch(/^# QA\n/);
+    expect(prompt).toContain(".factory/spec.md");
+    for (const part of [APPROACH, OPEN[0], PR, LAST_RUN_LINE, "finding 1", "OLDER-"]) {
+      expect(prompt).not.toContain(part);
+    }
+  });
+
   it("a card whose must_not_see names the last run's report gets none, and the run still starts", async () => {
     await lastRunKept();
     const cards = cardsDir({
@@ -2003,6 +2017,22 @@ describe("test-first edits only the project's test files (#688)", () => {
     expect(seen[0]?.settings).toContain("agent-factory writer-scope");
   });
 
+  it("blocks a QA run that commits product code the same way, and names the path (#1021)", async () => {
+    const fake = fakeBox({ runs: [{ kind: "exited", code: 0, stdout: "", stderr: "" }] });
+    const seen: Seen[] = [];
+    const s = setup(writer(fake, { commit: true, report: DONE, exit: 0 }, seen), forge(), []);
+    const out = await run({ ...s, settings: { ...s.settings, plugins: [] } }, { kind: "qa" }, openLine());
+    expect(out).toMatchObject({
+      kind: "ok",
+      value: {
+        outcome: "blocked",
+        why: expect.stringContaining("Renewal.java, outside the project's test files (ready.testFiles)"),
+      },
+    });
+    expect(seen[0]?.settings).toContain("agent-factory writer-scope");
+    expect(command(fake).stdin).toMatchObject({ kind: "text", text: expect.stringMatching(/^# QA\n/) });
+  });
+
   it("lets it through when the project's test files name what it committed", async () => {
     const fake = fakeBox({ runs: [{ kind: "exited", code: 0, stdout: "", stderr: "" }] });
     const seen: Seen[] = [];
@@ -2147,6 +2177,7 @@ describe("a full run runs the engine's cards with no plugin, the rulebook plugin
       implementer: at("implementer"),
       "test-first": at("test-first"),
       cleanup: at("cleanup"),
+      qa: at("qa"),
       "design-reviewer": at("design-reviewer"),
       "verify-pass": at("verify-pass"),
     };

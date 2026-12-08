@@ -138,9 +138,9 @@ function line(over: Partial<OpenLine> = {}): OpenLine {
 
 const AT = "2026-11-07T08:00:00Z";
 const APPROVALS: readonly ApprovalView[] = [
-  { kind: "approved", at: AT, lane: "feature", testFirst: false },
-  { kind: "started", at: AT, lane: "tiny", testFirst: false },
-  { kind: "approved", at: AT, lane: "bug", testFirst: true },
+  { kind: "approved", at: AT, lane: "feature", testFirst: false, qa: false },
+  { kind: "started", at: AT, lane: "tiny", testFirst: false, qa: false },
+  { kind: "approved", at: AT, lane: "bug", testFirst: true, qa: false },
   { kind: "stale", started: true },
   { kind: "stale", started: false },
   { kind: "missing" },
@@ -246,7 +246,7 @@ describe("P7: every loop has a cap and a stop", () => {
     const at = (runs: Partial<Summary>, pipeline: OpenLine["pipeline"] = { kind: "success" }): TicketState => ({
       ticket: "PROJ-1",
       gate: "forge-ci",
-      approval: { kind: "approved", at: AT, lane: "feature", testFirst: false },
+      approval: { kind: "approved", at: AT, lane: "feature", testFirst: false, qa: false },
       waiver: { kind: "none" },
       change: { kind: "open", line: line({ lastNoteAt: now, pipeline }) },
       runs: { ...EMPTY, lastWriter: done, lastAt: now, ...runs },

@@ -54,7 +54,7 @@ function decided(ticket: string, over: Partial<TicketState>, approved: ApprovalR
   const state: TicketState = {
     ticket,
     gate: "forge-ci",
-    approval: { kind: "approved", at: "2026-11-13T08:00:00Z", lane: "feature", testFirst: false },
+    approval: { kind: "approved", at: "2026-11-13T08:00:00Z", lane: "feature", testFirst: false, qa: false },
     change: { kind: "open", line: line() },
     runs: done,
     now: NOW,

@@ -33,7 +33,7 @@ function state(events: readonly Event[], now: number, gate: TicketState["gate"] 
   return {
     ticket: "PROJ-1",
     gate,
-    approval: { kind: "approved", at: APPROVED_AT, lane: "feature", testFirst: false },
+    approval: { kind: "approved", at: APPROVED_AT, lane: "feature", testFirst: false, qa: false },
     change: { kind: "open", line: line() },
     runs: summarize({ events, since: APPROVED_AT }),
     now,

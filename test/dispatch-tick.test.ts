@@ -62,6 +62,7 @@ const NO_DESIGN_REVIEW = DEFAULT_LANES.map((l) => ({
   approval: l.approval,
   lenses: l.lenses,
   designReview: false,
+  qa: false,
 }));
 const COPY = (ticket: string, lane: Lane = "feature") =>
   `[coordinator] approved by ram via terminal, the hash ${specHash(SPEC(lane).replace("PROJ-1", ticket))}`;

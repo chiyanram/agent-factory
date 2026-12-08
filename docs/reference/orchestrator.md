@@ -101,7 +101,7 @@ the ticket's folder, where `agent-factory trace` lists them, though the `parked`
 Every implementer prompt also says to run subagents and commands in the foreground and wait for them (#192, `FOREGROUND`
 in `src/core/writer/prompt.ts`), so nothing is left in the background when the run ends.
 Every build run starts from its role card (#232): test-first, the implementer (fix, rework, CI and merge runs) or
-cleanup, from the engine's `prompts/roles/`. The prompt is the card's
+cleanup, from the engine's `prompts/roles/`, and so does a QA run. The prompt is the card's
 body, then the run's task in the engine's words, then the engine's floor (`FLOOR` in `src/core/writer/prompt.ts`),
 which no card can drop. The engine enforces the card's frontmatter (`src/core/process/cards.ts`): its `tools` are
 the run's only tools (`claude --tools`, with the task list, skills and subagents, which add no reach); its
@@ -494,6 +494,7 @@ runs none of these steps (its settings deny `dispatch`, `review` and `setup`).
 | the PR's ticket is approved (`agent-factory approval <project> <ticket>` exits 0), with `asks=0`, `needs_human=no` and no `stop` newer than the approval | `agent-factory dispatch <project>` (`approve` starts it): it claims the change and starts the implementer on a runner; in a lane with `test_first` (bug by default), the test-first run first |
 | a test-first run (a lane with `test_first`, bug by default) ended with a pushed `test:` commit and `asks=0` | the orchestrator loop starts the fix run |
 | the implementer's report is `done` and the host pushed and posted it | the ready check runs its evidence rows at the head on a runner; with a git host CI gate, the pass then waits for CI at the head, and runs `agent-factory review <project> <pr>` only once it is green |
+| the ready check passed at the implementer's head, in a lane with `qa` (feature and one-way door by default), and no QA run is done | the orchestrator loop starts the QA run, once, before CI and the review; its head then gets a ready check that first needs a test named for each `AC-n`, then runs QA's rows at the base, where each must fail; one that passes there, or an AC no test names, labels `needs-human` (a waiver at that head lets it on), and a QA test that fails at the head starts a rework run |
 | the ready check passed, the gate is the git host's CI, and CI at the head is running, pending or not started | wait on CI; the claim is kept, however long the wait; after `FACTORY_CI_WAIT_MINUTES` (default 120) since the ready check passed, label `needs-human` and ping |
 | an open Act on thread, or the gate is red from the code or for no known reason, with `needs_human=no` | the orchestrator loop starts a rework run; after 3 posted review rounds (a reused verdict is no round), label `needs-human`; after 2 CI rounds, label `needs-human`; a red head gets no review |
 | the gate is red from the infrastructure (every failed job: a host reason that is not a script failure, or an exit listed in `infraExit`) | the pass records a `gate-rerun` and asks the git host to retry the failed jobs, once per head, with no implementer run and no CI round; a second infra red at that head: label `needs-human` with the evidence |

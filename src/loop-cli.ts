@@ -1,6 +1,6 @@
 // loop-cli — the coordinator's note commands and the run hooks on the command line: status, ask and grill
 // (core/loop.ts), lint-edit (core/lint-edit.ts), the coordinator's edit-scope hook (core/edit-scope.ts) and the
-// test-first run's writer-scope hook (core/writer/scope.ts). Each prints one line per action;
+// test-first or QA run's writer-scope hook (core/writer/scope.ts). Each prints one line per action;
 // with FACTORY_DRY_RUN=1 the seam prints each write on stderr instead, and the line ends in "(dry run)".
 //
 // Each forge command may name its project first: `status ledger 12 <sha> "<line>"`. Its words are checked before the project's
@@ -287,5 +287,5 @@ export const LOOP_HELP = `  status [<project>] <number> <sha> "<line>"
                                list of {question, choices (2 to 4), recommended (the index)}, 1 to 20; the same head rule
   lint-edit '<lint command>'   the writer's PostToolUse hook: lint the file an Edit or Write changed, no shell
   edit-scope <specs folder>    the coordinator's PreToolUse hook: refuse an Edit or Write outside the spec drafts
-  writer-scope '<glob lists>'  the test-first run's PreToolUse hook: refuse an Edit or Write outside the test files
+  writer-scope '<glob lists>'  a test-first or QA run's PreToolUse hook: refuse an Edit or Write outside the test files
 `;
