@@ -11,7 +11,7 @@ export const COPILOT_TICKET = { readOnly: "#697", writer: "#698" } as const;
 
 export const COPILOT_ROLES = {
   readOnly: ["design-reviewer", "verify-pass", "onboarder", "finder"],
-  writer: ["implementer", "test-first", "cleanup"],
+  writer: ["implementer", "test-first", "cleanup", "qa"],
 } as const;
 
 export type AgentRole = (typeof COPILOT_ROLES)["readOnly" | "writer"][number];

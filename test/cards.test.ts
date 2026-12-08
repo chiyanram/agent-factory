@@ -8,6 +8,7 @@ const ROLES: readonly Role[] = [
   "implementer",
   "test-first",
   "cleanup",
+  "qa",
   "design-reviewer",
   "verify-pass",
   "retro",
@@ -228,6 +229,29 @@ describe("test-first's edit scope and the onboarder's tools (#688)", () => {
   it("gives the built-in test-first card edit-scope from the role's floor", async () => {
     const builtIn = await readCard("test-first");
     expect(builtIn).toMatchObject({ kind: "ok", value: { guardrails: expect.arrayContaining(["edit-scope"]) } });
+  });
+
+  it("gives the built-in QA card the writer's tools and edit-scope from the role's floor (#1021)", async () => {
+    const builtIn = await readCard("qa");
+    expect(builtIn).toMatchObject({
+      kind: "ok",
+      value: {
+        tools: ["Read", "Grep", "Glob", "Edit", "Bash"],
+        guardrails: ["no-push", "no-web", "no-credentials", "edit-scope"],
+      },
+    });
+  });
+
+  it("leaves every implementer output out of a QA run, whatever its card says, and keeps the spec in (#1021)", () => {
+    const team = card("qa", "tools: [Read, Edit]\nmust_not_see: none");
+    if (team.kind !== "ok") throw new Error(team.reason);
+    const out = (name: string) => withheld(team.value, { names: [name], needed: false });
+    expect(out("the implementer's report")).toBe(true);
+    expect(out("the last run's report")).toBe(true);
+    expect(out("the implementer's task")).toBe(true);
+    expect(out("the implementer's transcript")).toBe(true);
+    expect(out("the approved spec")).toBe(false);
+    expect(out("the person's answers")).toBe(false);
   });
 
   it("lets test-first name edit-scope with no Edit(…) path: its scope is the project's test files", () => {

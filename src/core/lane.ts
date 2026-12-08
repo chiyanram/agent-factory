@@ -23,8 +23,9 @@
 // The engine acts on a lane's properties, never on its name (section 3), with one exception: the approval floor goes
 // by the lane's name, so only tiny may skip the approval, whatever lanes a caller passes (needsApproval). The lanes
 // also say how many lenses the automated review runs (review/lenses.ts pickLenses), whether the spec and design get a
-// design review before the human's approval (designReview: a design-reviewer run, then a verify pass), and whether the
-// build starts with a failing test (testFirst). In the settings the floor is "approval.floor", a locked key fixed to
+// design review before the human's approval (designReview: a design-reviewer run, then a verify pass), whether the
+// build starts with a failing test (testFirst), and whether a QA run writes the acceptance tests once the implementer's
+// ready check passes (qa). In the settings the floor is "approval.floor", a locked key fixed to
 // tiny (settings/keys.ts).
 //
 // The one-way-door paths are a project setting, the deny-list key "lanes.oneWayDoor" (#229; settings/keys.ts): every
@@ -51,6 +52,7 @@ export type LaneProps = {
   readonly lenses: LensCount;
   readonly designReview?: boolean;
   readonly testFirst?: boolean;
+  readonly qa?: boolean;
   readonly asks?: LaneAsks;
 };
 
@@ -61,19 +63,21 @@ export const DEFAULT_LANES: readonly LaneProps[] = [
     lenses: 1,
     designReview: false,
     testFirst: false,
+    qa: false,
     asks: {
       conditions: ["doc", "comments-only", "config-values"],
       why: "changes only docs, comments or config values",
     },
   },
-  { name: "bug", approval: true, lenses: 3, designReview: true, testFirst: true },
-  { name: "feature", approval: true, lenses: 3, designReview: true, testFirst: false },
+  { name: "bug", approval: true, lenses: 3, designReview: true, testFirst: true, qa: false },
+  { name: "feature", approval: true, lenses: 3, designReview: true, testFirst: false, qa: true },
   {
     name: "one-way door",
     approval: true,
     lenses: "all",
     designReview: true,
     testFirst: false,
+    qa: true,
     asks: { conditions: ["one-way-door-path"], why: "is under a one-way-door path" },
   },
 ];
@@ -96,6 +100,10 @@ function defaultTestFirst(lane: Lane): boolean {
   return DEFAULT_LANES.find((l) => l.name === lane)?.testFirst ?? false;
 }
 
+function defaultQa(lane: Lane): boolean {
+  return DEFAULT_LANES.find((l) => l.name === lane)?.qa ?? false;
+}
+
 function failed(reason: string): { readonly kind: "failed"; readonly reason: string } {
   return { kind: "failed", reason };
 }
@@ -112,6 +120,10 @@ export function needsDesignReview(lane: Lane, lanes: readonly LaneProps[] = DEFA
 
 export function needsTestFirst(lane: Lane, lanes: readonly LaneProps[] = DEFAULT_LANES): boolean {
   return lanes.find((l) => l.name === lane)?.testFirst ?? defaultTestFirst(lane);
+}
+
+export function needsQa(lane: Lane, lanes: readonly LaneProps[] = DEFAULT_LANES): boolean {
+  return lanes.find((l) => l.name === lane)?.qa ?? defaultQa(lane);
 }
 
 export function matches(path: string, globs: readonly string[]): boolean {

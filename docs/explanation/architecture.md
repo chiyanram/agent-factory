@@ -44,6 +44,8 @@ human START ──▶ coordinator: research, ask, spec (+ design)           the 
                    ▼                       │ first finish: the host pushes and opens the PR, ready
               ready check: evidence rows re-run (forge-ci: CI runs the test rows) · every AC has a row · test checks S1-S4 · lane from the real diff
                    ▼
+              QA (feature, one-way door), once: tests from the spec alone, named AC-n · its head's ready check: every AC named, every row red at the base
+                   ▼
               git host CI green at the head (forge-ci gate; a code red goes back to the implementer, an infra red runs again once, no review spent)
                    ▼
               automated review: finder per lens ──▶ verify pass ──▶ act_on? back to the implementer (3 posted rounds max)
@@ -159,7 +161,7 @@ human START ──▶ coordinator: research, ask, spec (+ design)           the 
 **The engine owns its process**: the lanes, the review baseline and one role card per role (`prompts/roles/`). No
 plugin replaces them.
 - **The approval floor:** no lane above tiny runs without an approval.
-- **The roles:** coordinator, design-reviewer, test-first, implementer, cleanup, finder, verify pass, retro and
+- **The roles:** coordinator, design-reviewer, test-first, implementer, cleanup, QA, finder, verify pass, retro and
   onboarder. **Today:** the engine starts no cleanup run; a person runs cleanup by hand.
 - **A role card's frontmatter**: the engine enforces `role`, `tools` (with an `Edit(…)` path scope), `must_not_see`,
   `hand_off` and `enforced_guardrails` (IDs from a closed list); `input`, `steps` and `skills` are text the model reads ([Plugins and role cards](plugins-and-roles.md#what-a-role-card-controls)).

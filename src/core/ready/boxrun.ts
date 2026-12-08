@@ -14,6 +14,9 @@
 // this user cannot remove also fails the run, so the disk never fills unseen. Every box is started with the project and
 // the ticket its run is for, which the vm box writes on its container as labels (box/orphans.ts).
 //
+// A run at the base (ready/red.ts) copies the tree at the base instead, lays the named files of the head over it, and
+// runs every command, not only up to the first that fails, since each one must fail there.
+//
 // The folder is box-XXXXXX in <home>/box-runs, beside the implementer's writer-XXXXXX. A folder a dead run left is
 // removed when the orchestrator starts (dispatch/sweep.ts).
 
@@ -22,10 +25,10 @@ import { join } from "node:path";
 import type { Box, NoImage, PinnedImage, Ran, Session } from "../box/index.js";
 import { proxyEnv } from "../egress/env.js";
 import type { Started as EgressStarted } from "../egress/start.js";
-import type { Result } from "../forge/api.js";
+import type { Done, Result } from "../forge/api.js";
 import { hostGit, type RepoTarget } from "../git.js";
 import type { Argv } from "../project.js";
-import { copyCode } from "../review/code.js";
+import { copyCode, copyPaths } from "../review/code.js";
 import { attempt } from "../review/safe.js";
 import { BASE_REF } from "./floor.js";
 
@@ -53,7 +56,10 @@ export type BoxJob = {
   readonly commands: readonly Argv[];
   readonly timeoutSeconds: number;
   readonly history?: { readonly base: string };
+  readonly atBase?: AtBase;
 };
+
+export type AtBase = { readonly sha: string; readonly paths: readonly string[] };
 
 export type Row = {
   readonly argv: Argv;
@@ -119,7 +125,7 @@ async function runAll(job: BoxJob, session: Session): Promise<Result<readonly Ro
       return row;
     }
     rows.push(row);
-    if (lastRow(row)) {
+    if (lastRow(row) && job.atBase === undefined) {
       break;
     }
   }
@@ -224,11 +230,25 @@ async function withHistory(job: BoxJob, code: string, base: string): Promise<Res
   return { kind: "ok", value: code };
 }
 
+function laid(job: BoxJob, code: string, base: AtBase): Promise<Done> {
+  const { repo, env } = job.setup;
+  return base.paths.length === 0
+    ? Promise.resolve({ kind: "ok" })
+    : copyPaths({ repo, sha: job.head, into: code, env, paths: base.paths });
+}
+
+async function copied(job: BoxJob, code: string): Promise<Done> {
+  const { repo, env } = job.setup;
+  const base = job.atBase;
+  const tree = await copyCode({ repo, sha: base?.sha ?? job.head, into: code, env, prune: "none" });
+  return tree.kind === "ok" && base !== undefined ? laid(job, code, base) : tree;
+}
+
 async function inFolder(job: BoxJob, dir: string): Promise<Result<readonly Row[]> | OomFailed> {
   const code = join(dir, "code");
-  const copied = await copyCode({ repo: job.setup.repo, sha: job.head, into: code, env: job.setup.env, prune: "none" });
-  if (copied.kind !== "ok") {
-    return copied;
+  const copy = await copied(job, code);
+  if (copy.kind !== "ok") {
+    return copy;
   }
   if (job.history === undefined) {
     return inBox(job, code, {});

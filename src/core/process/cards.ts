@@ -8,7 +8,8 @@
 //   tools         only tools the engine gives that role; the run then gets the card's tools and no others. An Edit may
 //                 carry a path scope in Claude Code's permission syntax, Edit(src/test/**): an edit outside it blocks
 //                 the run (writer/scope.ts). Only Edit takes one. "Bash (on the runner)", with a space, is a note.
-//                 Test-first may edit only the project's test files, whatever its card says; its Edit(…) only narrows
+//                 Test-first and QA may edit only the project's test files, whatever the card says; its Edit(…) only
+//                 narrows
 //   enforced_guardrails  a [list] of IDs from the engine's closed list (guardrails.ts): an unknown ID, or one the role
 //                 cannot have, refuses the card. The role's floor always applies. Plain text is the old form: read for
 //                 one release and ignored, then refused (#424)
@@ -40,6 +41,7 @@ export const ROLE_TOOLS = {
   implementer: WRITES,
   "test-first": WRITES,
   cleanup: WRITES,
+  qa: WRITES,
   "design-reviewer": READS,
   "verify-pass": READS,
   onboarder: READS,
@@ -52,6 +54,7 @@ export const MUST_NOT_SEE: Readonly<Record<Role, readonly string[]>> = {
   implementer: ["review findings other than the act_on list", "earlier verdicts"],
   "test-first": ["any fix", "the implementer's work"],
   cleanup: ["review findings", "earlier verdicts"],
+  qa: ["the implementer's report", "the last run's report", "the implementer's task", "the implementer's transcript"],
   "design-reviewer": ["the coordinator's conversation with the human"],
   "verify-pass": ["the implementer's report", "the coordinator's conversation with the human"],
   onboarder: [],
@@ -78,6 +81,7 @@ export const HAND_OFF: Readonly<Record<Role, readonly string[]>> = {
   implementer: REPORT_FIELDS,
   "test-first": REPORT_FIELDS,
   cleanup: REPORT_FIELDS,
+  qa: REPORT_FIELDS,
   "design-reviewer": fieldsOf(DESIGN_SCHEMA),
   "verify-pass": fieldsOf(VERIFY_SCHEMA),
   onboarder: fieldsOf(ANSWER_SCHEMA),

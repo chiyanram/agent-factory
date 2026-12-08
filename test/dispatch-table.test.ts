@@ -66,7 +66,7 @@ function state(over: Partial<TicketState> = {}): TicketState {
   return {
     ticket: "PROJ-1",
     gate: "forge-ci",
-    approval: { kind: "approved", at: APPROVED_AT, lane: "feature", testFirst: false },
+    approval: { kind: "approved", at: APPROVED_AT, lane: "feature", testFirst: false, qa: false },
     change: { kind: "open", line: line() },
     runs: wrote({ ...reviewed(0) }),
     now: NOW,
@@ -145,7 +145,7 @@ describe("decide: one row each", () => {
       decide(
         state({
           runs: quiet,
-          approval: { kind: "approved", at: "2026-11-05T08:00:00Z", lane: "feature", testFirst: false },
+          approval: { kind: "approved", at: "2026-11-05T08:00:00Z", lane: "feature", testFirst: false, qa: false },
           change: { kind: "open", line: line(over) },
         }),
       );
@@ -207,7 +207,7 @@ describe("decide: one row each", () => {
       task: { kind: "fix" },
       why: "approved; no run yet",
     });
-    const bug = { kind: "approved", at: APPROVED_AT, lane: "bug", testFirst: true } as const;
+    const bug = { kind: "approved", at: APPROVED_AT, lane: "bug", testFirst: true, qa: false } as const;
     expect(decide(state({ approval: bug, change: { kind: "none" }, runs: EMPTY }))).toMatchObject({
       kind: "writer",
       task: { kind: "test-first" },
@@ -271,7 +271,7 @@ describe("decide: one row each", () => {
 
   it("a bug-lane test-first run that asked, was answered and ended done hands the answers to the fix run (#486)", () => {
     const answers = [{ question: 1, choice: "A", text: "", asked: "which store?", chosen: "a file" }];
-    const bug = { kind: "approved", at: APPROVED_AT, lane: "bug", testFirst: true } as const;
+    const bug = { kind: "approved", at: APPROVED_AT, lane: "bug", testFirst: true, qa: false } as const;
     const testIn = wrote({
       lastWriter: { kind: "ended", mode: "test-first", head: H, outcome: "done", patch: "t1", evidence: [] },
       testFirstDone: true,
@@ -296,17 +296,17 @@ describe("decide: one row each", () => {
   });
 
   it("test-first follows the lane's testFirst property, never its name (#417)", () => {
-    const featureFirst = { kind: "approved", at: APPROVED_AT, lane: "feature", testFirst: true } as const;
+    const featureFirst = { kind: "approved", at: APPROVED_AT, lane: "feature", testFirst: true, qa: false } as const;
     expect(decide(state({ approval: featureFirst, change: { kind: "none" }, runs: EMPTY }))).toMatchObject({
       kind: "writer",
       task: { kind: "test-first" },
     });
-    const bugNoTest = { kind: "approved", at: APPROVED_AT, lane: "bug", testFirst: false } as const;
+    const bugNoTest = { kind: "approved", at: APPROVED_AT, lane: "bug", testFirst: false, qa: false } as const;
     expect(decide(state({ approval: bugNoTest, change: { kind: "none" }, runs: EMPTY }))).toMatchObject({
       kind: "writer",
       task: { kind: "fix" },
     });
-    const tinyFirst = { kind: "started", at: APPROVED_AT, lane: "tiny", testFirst: true } as const;
+    const tinyFirst = { kind: "started", at: APPROVED_AT, lane: "tiny", testFirst: true, qa: false } as const;
     expect(decide(state({ approval: tinyFirst, change: { kind: "none" }, runs: EMPTY }))).toMatchObject({
       kind: "writer",
       task: { kind: "test-first" },
@@ -314,7 +314,7 @@ describe("decide: one row each", () => {
   });
 
   it("a bug's test-first run that asked or was blocked runs as test-first again, never as the fix", () => {
-    const bug = { kind: "approved", at: APPROVED_AT, lane: "bug", testFirst: true } as const;
+    const bug = { kind: "approved", at: APPROVED_AT, lane: "bug", testFirst: true, qa: false } as const;
     const asked = wrote({
       lastWriter: { kind: "ended", mode: "test-first", head: H, outcome: "asked", patch: "t", evidence: [] },
     });
@@ -576,14 +576,14 @@ describe("the lane the diff needs: raise only (#230)", () => {
     });
   const RAISED =
     "the lane is raised from tiny to bug (the ready check read the real diff): the coordinator corrects the spec's facts, and a human approves it";
-  const tinyStart = { kind: "started", at: APPROVED_AT, lane: "tiny", testFirst: false } as const;
+  const tinyStart = { kind: "started", at: APPROVED_AT, lane: "tiny", testFirst: false, qa: false } as const;
 
   it("a START in the tiny lane whose diff changes code stops for a person, whatever else the check found", () => {
     for (const passed of [true, false]) {
       expect(
         decide(
           state({
-            approval: { kind: "started", at: APPROVED_AT, lane: "tiny", testFirst: false },
+            approval: { kind: "started", at: APPROVED_AT, lane: "tiny", testFirst: false, qa: false },
             runs: readAs("bug", passed),
           }),
         ),
@@ -595,7 +595,7 @@ describe("the lane the diff needs: raise only (#230)", () => {
   });
 
   it("an approved lane is raised to the one-way door, and never lowered by a lighter diff", () => {
-    const bug = { kind: "approved", at: APPROVED_AT, lane: "bug", testFirst: true } as const;
+    const bug = { kind: "approved", at: APPROVED_AT, lane: "bug", testFirst: true, qa: false } as const;
     expect(decide(state({ approval: bug, runs: readAs("one-way door") }))).toMatchObject({
       kind: "needs-human",
       why: expect.stringContaining("raised from bug to one-way door"),
@@ -1034,7 +1034,7 @@ describe("a rework at the same head after a failed ready check (#444)", () => {
     const blocked: Event = { at: t(41), kind: "blocked", why: `the ready check failed ${MAX_READY_FAILURES} times` };
     const quoted = [AC(1, "grep -n 'records each factory ticket' README.md", "3:ledger records each factory ticket")];
     const events = [...FAILED, ended(30, "rework", "", GATE), blocked, ended(50, "fix", "", quoted)];
-    const restart = { kind: "approved" as const, at: t(45), lane: "tiny" as const, testFirst: false };
+    const restart = { kind: "approved" as const, at: t(45), lane: "tiny" as const, testFirst: false, qa: false };
     const fresh = state({ runs: summarize({ events, since: restart.at }), approval: restart, programs: AFTER });
     expect(decide(fresh)).toEqual({ kind: "ready", head: H });
     expect(inFlight(fresh)).toBe(true);
@@ -1060,7 +1060,7 @@ describe("a rework at the same head after a failed ready check (#444)", () => {
       wait: "handed-over",
       why: expect.stringContaining("handed to a person earlier: the writer's run changed nothing; START again"),
     });
-    const restarted = { kind: "approved" as const, at: t(45), lane: "feature" as const, testFirst: false };
+    const restarted = { kind: "approved" as const, at: t(45), lane: "feature" as const, testFirst: false, qa: false };
     const fresh = state({ runs: summarize({ events: same, since: restarted.at }), approval: restarted, ...cleared });
     expect(decide(fresh)).toMatchObject({ kind: "writer", task: { kind: "fix" } });
     expect(inFlight(fresh)).toBe(true);
@@ -1111,8 +1111,8 @@ describe("can it get stuck? (#485)", () => {
     wrote({ parked: { ...parkedAt("2026-11-07T09:00:00Z"), repeated: true } }),
   ];
   const approvals: readonly TicketState["approval"][] = [
-    { kind: "approved", at: APPROVED_AT, lane: "feature", testFirst: false },
-    { kind: "started", at: APPROVED_AT, lane: "tiny", testFirst: false },
+    { kind: "approved", at: APPROVED_AT, lane: "feature", testFirst: false, qa: false },
+    { kind: "started", at: APPROVED_AT, lane: "tiny", testFirst: false, qa: false },
     { kind: "stale", started: true },
     { kind: "missing" },
     { kind: "unapproved", lane: "feature" },

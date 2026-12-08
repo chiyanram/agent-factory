@@ -169,6 +169,10 @@ implementer could not merge, a rule that contradicts what you see, and anything 
 the person; a canceled pipeline waits for the person. Any other red is a fail: it goes back to the implementer as a CI
 round; only a person re-runs it, or quarantines a CI job in the project file's `quarantine.checks` (#485; the
 reference).
+In the feature and one-way-door lanes a QA run writes tests from the spec once the implementer's ready check passes.
+When an AC has no QA test named for it, or a QA test passes at the base, the change carries `needs-human`: the person
+reads the tests and either waives at that head (`agent-factory waive`), for an AC that keeps behaviour the base
+already has, or approves again.
 
 # Terms
 

@@ -31,7 +31,7 @@ function state(runs: Partial<Summary> = {}): TicketState {
   return {
     ticket: "PROJ-1",
     gate: "forge-ci",
-    approval: { kind: "approved", at: "2026-11-07T08:00:00Z", lane: "feature", testFirst: false },
+    approval: { kind: "approved", at: "2026-11-07T08:00:00Z", lane: "feature", testFirst: false, qa: false },
     change: { kind: "open", line: line() },
     runs: { ...EMPTY, ...runs },
     now: Date.parse("2026-11-07T10:00:00Z"),

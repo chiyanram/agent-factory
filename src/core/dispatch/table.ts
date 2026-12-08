@@ -55,6 +55,8 @@
 //   git-host CI gate, ready check passed, CI not green yet     wait for CI; red → sorted (red-gate.ts), with no
 //                                                              review spent; still running past the CI-wait cap
 //                                                              → needs-human; canceled → wait for a person
+//   ready check passed at an implementer's head, in a QA lane,  QA writer (writer-task.ts), once; its head gets a ready
+//   no QA run yet                                              check that runs its rows at the base first (ready/red.ts)
 //   ready check passed (and CI green), no review at this head  reviewer            3 posted rounds → needs-human
 //   Act on findings                                            writer again        3 posted rounds → needs-human
 //   CI red from the infrastructure (red-gate.ts)               run the gate again, no writer; again → needs-human
@@ -97,7 +99,7 @@ import { parkHandedOver, parkHeld, PARK_WAIT, type ParkedRun } from "./park.js";
 import { waitingWhy, type BlockersView } from "./blockers.js";
 import type { DesignView } from "./design.js";
 import type { DesignStep } from "./records.js";
-import type { Answer } from "../answers.js";
+import { answered, qaDue, writerAgain } from "./writer-task.js";
 import type { Evidence } from "../report.js";
 import { ciWait } from "./ci-wait.js";
 import { gateRed, MAX_CI_ROUNDS, UNSORTED, type RedSort } from "./red-gate.js";
@@ -105,8 +107,20 @@ import { gateRed, MAX_CI_ROUNDS, UNSORTED, type RedSort } from "./red-gate.js";
 export { MAX_CI_ROUNDS };
 
 export type ApprovalView =
-  | { readonly kind: "approved"; readonly at: string; readonly lane: Lane; readonly testFirst: boolean }
-  | { readonly kind: "started"; readonly at: string; readonly lane: Lane; readonly testFirst: boolean }
+  | {
+      readonly kind: "approved";
+      readonly at: string;
+      readonly lane: Lane;
+      readonly testFirst: boolean;
+      readonly qa: boolean;
+    }
+  | {
+      readonly kind: "started";
+      readonly at: string;
+      readonly lane: Lane;
+      readonly testFirst: boolean;
+      readonly qa: boolean;
+    }
   | { readonly kind: "stale"; readonly started: boolean }
   | { readonly kind: "missing" }
   | { readonly kind: "unapproved"; readonly lane: Lane }
@@ -352,36 +366,6 @@ const noChange: Rule = (s) =>
     ? { kind: "needs-human", why: `a run ended, but no change is open on factory/${s.ticket} (closed?)` }
     : "next";
 
-function nextTask(s: TicketState): Task {
-  const said = s.approval.kind === "approved" || s.approval.kind === "started";
-  const testFirst = said && s.approval.testFirst;
-  return { kind: testFirst && !s.runs.testFirstDone ? "test-first" : "fix" };
-}
-
-const AGAIN: Readonly<Record<"asked" | "blocked", string>> = {
-  asked: "the question was answered",
-  blocked: "a person removed needs-human",
-};
-
-function answered(s: TicketState, task: Task): Task {
-  const answers = answersOn(s);
-  return answers.length === 0 || (task.kind !== "fix" && task.kind !== "test-first") ? task : { ...task, answers };
-}
-
-function answersOn(s: TicketState): readonly Answer[] {
-  const line = open(s);
-  return line === "none" ? [] : (line.answers ?? []);
-}
-
-function after(s: TicketState, w: Extract<Summary["lastWriter"], { kind: "ended" }>): Action | "next" {
-  if (w.outcome !== "done") {
-    return { kind: "writer", task: answered(s, nextTask(s)), why: AGAIN[w.outcome] };
-  }
-  return w.mode === "test-first"
-    ? { kind: "writer", task: answered(s, { kind: "fix" }), why: "the failing test is in; now the fix" }
-    : "next";
-}
-
 const blocked: Rule = (s) => {
   const b = s.blockers ?? { kind: "none" };
   return begun(s) || b.kind === "none" ? "next" : blockedAs(b.kind, s, b);
@@ -434,14 +418,6 @@ function afterReset(s: TicketState, p: ParkedRun, task: Task): Action {
     ? { kind: "wait", wait: "usage-limit", why: `${PARK_WAIT} ${p.until}` }
     : { kind: "writer", task: answered(s, task), why: `the provider's usage limit reset at ${p.until}` };
 }
-
-const writerAgain: Rule = (s) => {
-  const w = s.runs.lastWriter;
-  const said = s.approval.kind === "started" ? "started" : "approved";
-  return w.kind === "none"
-    ? { kind: "writer", task: answered(s, nextTask(s)), why: `${said}; no run yet` }
-    : after(s, w);
-};
 
 function writerHead(s: TicketState): string {
   return s.runs.lastWriter.kind === "ended" ? s.runs.lastWriter.head : "";
@@ -711,6 +687,7 @@ const RULES: readonly Rule[] = [
   conflict,
   laneRaised,
   ready,
+  qaDue,
   ciFirst,
   review,
   localGate,

@@ -181,7 +181,7 @@ _Avoid_: perspective, reviewer type
 **Role card**: one markdown file per role, the engine's own. Its frontmatter (tools, inputs, hand-off, hard guardrails)
 is enforced by the engine, and its body is what the model reads.
 
-**Roles**: coordinator, design-reviewer, test-first, implementer, cleanup, finder, verify pass, retro, onboarder.
+**Roles**: coordinator, design-reviewer, test-first, implementer, cleanup, QA, finder, verify pass, retro, onboarder.
 
 **Coordinator**: the role that talks with the human: research, questions, spec and design. It never approves and
 never starts a run.
@@ -198,6 +198,10 @@ host posts cleaned (#335).
 _Avoid_: writer
 
 **Test-first**: in the bug lane, the separate run that writes the failing test before the implementer runs.
+
+**QA**: in the feature and one-way door lanes, the separate run after the implementer's ready check passes that writes
+tests from the spec's acceptance criteria alone, each named with its `AC-n`, and never sees the implementer's output.
+Each of its tests must fail at the base before it counts.
 
 **Design-reviewer**: the run that gives every decision in a design one verdict (aligned, conflict, open) before
 approval; a verify pass checks its findings.
