@@ -4,7 +4,7 @@
 //   red    every evidence row fails at the base with those tests laid over it (red.ts)
 // Either one that fails stops the check for a person, like a test check, and the rows never run at the head. A
 // person's waiver at this head (waiver.ts) takes both off: the person read the tests and lets the change on. A QA test
-// that then fails at the head sends the implementer a ready-failed round, as any failed row does.
+// that then fails at the head sends the implementer a ready-failed round, like every failed row.
 
 import type { Result } from "../forge/api.js";
 import { hostGit } from "../git.js";
