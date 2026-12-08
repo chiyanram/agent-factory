@@ -1110,9 +1110,16 @@ describe("agent-factory edit-scope, the coordinator's hook (#676)", () => {
 });
 
 describe("agent-factory box (#113)", () => {
-  it("prints its usage for anything but box build <project>", async () => {
-    for (const argv of [["box"], ["box", "build"], ["box", "make", "ledger"], ["box", "build", "a", "b"]]) {
-      expect(await cli(argv)).toMatchObject({ code: 64, err: "usage: agent-factory box build <project>\n" });
+  it("prints its usage for anything but box build <project> or box cache <project>", async () => {
+    const usage = "usage: agent-factory box build <project> | box cache <project>\n";
+    for (const argv of [
+      ["box"],
+      ["box", "build"],
+      ["box", "make", "ledger"],
+      ["box", "build", "a", "b"],
+      ["box", "cache"],
+    ]) {
+      expect(await cli(argv)).toMatchObject({ code: 64, err: usage });
     }
   });
 

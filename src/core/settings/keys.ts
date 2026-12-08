@@ -98,6 +98,28 @@ export function infraExitWhy(value: unknown): string {
   return Array.isArray(value) && value.every(exitCode) ? "" : "a list of exit codes from 1 to 255";
 }
 
+const commands: Check = (value) =>
+  Array.isArray(value) && value.every((c) => list(c) === "") ? "" : 'a list of commands, such as [["npm", "ci"]]';
+
+function cacheKeys(): readonly FileKey[] {
+  const key = (name: string, check: Check, about: string): FileKey => ({
+    id: `cache.${name}`,
+    where: "file",
+    path: ["cache", name],
+    class: "locked",
+    check,
+    fallback: [],
+    projectOnly: true,
+    checkProject: true,
+    about,
+  });
+  return [
+    key("warm", commands, "the commands the setup step runs to fill the dependency cache (read by box/cache.ts)"),
+    key("images", list, "the images the setup step saves in the dependency cache for each vm runner to load"),
+    key("keyFiles", list, "the repository files whose change makes a pass fill the dependency cache again"),
+  ];
+}
+
 const FILE_KEYS: readonly FileKey[] = [
   {
     id: "gate",
@@ -202,6 +224,7 @@ const FILE_KEYS: readonly FileKey[] = [
     about:
       "the CI exits a person lists as infrastructure: a red with one runs the gate again once (read by infra-exit.ts)",
   },
+  ...cacheKeys(),
   {
     id: "quarantine.maxDays",
     where: "file",

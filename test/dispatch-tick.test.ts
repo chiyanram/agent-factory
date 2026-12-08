@@ -4436,3 +4436,17 @@ describe("the box's memory cap and the machine's one heavy run", () => {
     expect(reviews).toBe(1);
   });
 });
+
+describe("the dependency cache at a pass start (ADR-0034)", () => {
+  it("fills the cache again under the pass lock before any ticket is decided, and never in a dry run", async () => {
+    const order: string[] = [];
+    const cache = async () => {
+      order.push("cache");
+    };
+    const log: string[] = [];
+    await tick(setup({ team, open: [], merged: [] }, log, { cache }));
+    expect(order).toEqual(["cache"]);
+    await tick(setup({ team, open: [], merged: [] }, log, { cache, dryRun: true }));
+    expect(order).toEqual(["cache"]);
+  });
+});

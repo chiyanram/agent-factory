@@ -31,7 +31,7 @@ variable needs exporting.
 | `FACTORY_BOX` | the runner kind (`runner`, a ladder: `none` < `srt` < `vm`, so a team that sets `vm` keeps a user from `srt`): `vm` runs each runner as a container with its own Docker engine under Sysbox, on this host's Docker (#113; install Sysbox first, #158); `srt` runs each one inside Anthropic's sandbox runtime on a work laptop, with no Docker (#114); `none` starts no run. No runner starts without it | — (refused) |
 | `FACTORY_BOX_MEMORY_MIB`, `FACTORY_BOX_SWAP_MIB` | every runner's memory and its swap on top, in MiB (`box.memoryMiB`, 256 to 1048576; `box.swapMiB`, 0 to 1048576). The memory holds everything the runner runs: on `vm` its HOME and its own Docker's containers too. Past it the kernel kills a process in the runner, never one outside it, and the run ends `oom_killed` ([orchestrator](orchestrator.md#how-a-run-record-says-why-the-run-ended)). `vm` passes them to `docker run --memory --memory-swap`; `srt` on Linux to its systemd user scope's `MemoryMax=` and `MemorySwapMax=`. `srt` on macOS has no cgroup, so there they cap nothing. A value outside its range refuses every run, so no runner starts uncapped | `8192`, `0` |
 | `FACTORY_BOX_CPUS`, `FACTORY_BOX_PIDS` | the CPUs every runner may use and the processes and threads it may hold (`box.cpus`, 1 to 256; `box.pids`, 64 to 4194304): `docker run --cpus --pids-limit` on `vm`, `CPUQuota=` and `TasksMax=` on `srt` on Linux | `4`, `4096` |
-| `FACTORY_BOX_HOME_MIB` | the size of a `vm` runner's HOME, a tmpfs in its memory, in MiB (`box.homeMiB`, 16 to 65536). Gradle's cache is not in it: `GRADLE_USER_HOME` is `/cache/gradle`, a volume on disk that goes with the runner | `1024` |
+| `FACTORY_BOX_HOME_MIB` | the size of a `vm` runner's HOME, a tmpfs in its memory, in MiB (`box.homeMiB`, 16 to 65536). The tools' caches are not in it: `GRADLE_USER_HOME`, `MAVEN_USER_HOME` and `npm_config_cache` are under `/cache/rw`, a volume on disk that goes with the runner, and the project's dependency cache is mounted read-only at `/cache/ro` (`cache` below) | `1024` |
 | `FACTORY_WINDOW_HOURS` | `usage`: the length of the subscription's usage window, in hours, from 1 to 24 (`window.hours`) | `5` |
 | `FACTORY_MAX_USD_TICKET`, `FACTORY_MAX_TOKENS_TICKET` | `dispatch`: the most a ticket's runs may spend since its START or approval (`caps.usdPerTicket`, `caps.tokensPerTicket`); at either, the ticket goes to `needs-human` with what it spent, once. A new START or approval starts the count afresh | no cap; `init` writes `caps.usdPerTicket` `100` into the project file |
 | `FACTORY_MAX_USD_DAY`, `FACTORY_MAX_TOKENS_DAY` | `dispatch`: the most a project's runs may spend in a UTC day (`caps.usdPerProjectDay`, `caps.tokensPerProjectDay`); at either, no new run starts that day and one notice goes out | no cap; `init` writes `caps.usdPerProjectDay` `200` into the project file |
@@ -160,6 +160,16 @@ there.
   ([ADR-0030](../adr/0030-sort-a-red-gate.md)). A project whose CI waits for a service, or has a setup step that can
   time out, makes that step exit with its own code and lists it here. A team or user file, a branch or the rules pack
   cannot set it.
+- `cache.warm`, `cache.images` and `cache.keyFiles` (locked, the project file only; default none): the project's
+  dependency cache ([ADR-0034](../adr/0034-a-per-project-dependency-cache.md)). `agent-factory box cache <project>`, and
+  a pass when the cache's key changed, run each `warm` command (a list of words, no shell) in a `vm` runner on the
+  default branch, then pull and save each image in `images` (a name such as `postgres:16-alpine`), into
+  `<home>/projects/<project>/cache/`. Every other `vm` run mounts the newest fill read-only and loads its images: Gradle
+  reads it as `GRADLE_RO_DEP_CACHE`, Maven 3.9 and later as `maven.repo.local.tail`, and npm gets a copy, so a second
+  run downloads only what its branch adds. The key is a hash of this section, the runner image and each `keyFiles`
+  path at the default branch's head. A pass that finds the key of a fill that failed does not run it again until the
+  key changes; `box cache` by hand always runs. With no section nothing is filled, and runs download as before.
+  **Today:** the `srt` runner ignores the cache (#1057).
 - `work`: `true` marks a work project. Once a layer sets it, no lower layer unsets it, and `specStore` must stay
   `local`.
 - `repoCommits`: `true` lets the factory commit the spec, the brief and the glossary to the product repo (P9 in
@@ -233,7 +243,7 @@ Every key has a class, fixed in code (`src/core/settings/keys.ts`):
 | cap | the lowest value wins | `ready.timeoutMinutes`, `policy.<write>.cap`, `caps.*`, `eval.judgeUsdPerRun`, `implementer.minutes`, `implementer.stallMinutes`, `review.maxFinders`, `runHours`, `quarantine.maxDays` |
 | allow-list | the team's entries stay; a lower layer adds only where the team marks the key `open` | `ready.programs`, `egress.allow`, `srt.readOnly` |
 | deny-list | all layers add | `ready.testFiles`, `ready.judgeFiles`, `lanes.oneWayDoor` |
-| locked | the highest layer that sets it wins | `gate`, `verify`, `connectors`, `plugins`, `approval.floor`, `gitHost`, `gitHostName`, `identity`, `coordinator.user`, `quarantine.checks`, `infraExit`, `review.lenses`, `review.findPrompt`, `review.verifyPrompt`, `egress.image`, `rulebook` |
+| locked | the highest layer that sets it wins | `gate`, `verify`, `connectors`, `plugins`, `approval.floor`, `gitHost`, `gitHostName`, `identity`, `coordinator.user`, `quarantine.checks`, `infraExit`, `cache.warm`, `cache.images`, `cache.keyFiles`, `review.lenses`, `review.findPrompt`, `review.verifyPrompt`, `egress.image`, `rulebook` |
 | preference | the lowest layer wins | the models, `claimLabel`, `quietMinutes`, `ciWaitMinutes`, `questions`, `poll.minutes`, `window.hours`, `egress.upstreamProxy`, `egress.caCerts`, `gitHostProject` and `clone` (the project file only) |
 
 - A lower layer that loosens a safety key (any class but preference) stops the read, and so the run, with the key, the

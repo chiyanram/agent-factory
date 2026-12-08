@@ -33,7 +33,9 @@
 // shows a loop that stopped. Each pass first deletes the project's traces older than TRACE_DAYS (trace.ts), moves the
 // kept records an older factory left in the project's clone to the factory's home, and deletes the kept records of a
 // change merged more than KEPT_DAYS ago (kept-sweep.ts); reconcile marks them with the merge's time. A mark it cannot
-// write is a log line and leaves the claim to come off, so those records only stay.
+// write is a log line and leaves the claim to come off, so those records only stay. Then, outside a dry run, it fills
+// the project's dependency cache again when the cache's key changed (ready/fill.ts); a fill that fails is a log line,
+// and the pass goes on with the last fill.
 //
 // The ticket list is every ticket with a START record, an approval record, or a factory/<ticket> PR, less the merged
 // ones (state.ts). What lets the build begin is a human's word: a START and an approval, or in the tiny lane a START
@@ -112,6 +114,7 @@ export type TickSetup = {
   readonly quarantine?: readonly Quarantined[];
   readonly infraExit?: readonly number[];
   readonly passLock?: HeldLock;
+  readonly cache?: () => Promise<void>;
 };
 
 type ActionMap = { readonly [A in Action as A["kind"]]: A };
@@ -546,6 +549,13 @@ async function pruned(setup: TickSetup): Promise<void> {
   const kept = await pruneKept({ recordsDir, now: setup.now() });
   for (const problem of [...gone.problems, ...sessions.problems, ...moved.problems, ...kept.problems]) {
     setup.log(problem);
+  }
+  await cacheFilled(setup);
+}
+
+async function cacheFilled(setup: TickSetup): Promise<void> {
+  if (!setup.dryRun && setup.cache !== undefined) {
+    await setup.cache();
   }
 }
 

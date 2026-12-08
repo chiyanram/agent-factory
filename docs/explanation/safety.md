@@ -47,6 +47,7 @@ Two rules follow from this:
 | no git host login in a run | a run pushing, merging or posting by itself | Enforced (#113) | `src/core/push.ts` |
 | runner, srt | reading your home; writing outside the clone; a direct connection | Enforced: whole home hidden, only the clone, a private HOME and the tool folders allowed back (#362, #371) | `src/core/box/srt-plan.ts` |
 | runner, vm | the same, in a container under Sysbox; `--internal` network, one Squid proxy per project | Enforced (#113, #130) | `src/core/box/`, `src/core/egress/` |
+| dependency cache | a run planting a dependency, a wrapper or an image that a later run trusts | Enforced on `vm`: only the setup step writes the project's cache, and every run mounts it read-only (ADR-0034); **Today:** the `srt` runner keeps no cache (#1057) | `src/core/box/cache.ts`, `src/core/ready/fill.ts` |
 | runner caps | one run taking the machine's memory, CPUs or processes, so the kernel's OOM killer picks dockerd, the egress proxy or the orchestrator | Enforced on `vm` and on `srt` on Linux; none on macOS, which has no cgroup | `src/core/box/limits.ts`, `src/core/dispatch/heavy.ts` |
 | egress allow-list | reaching any host not on the list; the git host always refused | Enforced by host name only | `src/core/egress/allowlist.ts` |
 | host push guards | a run changing CI, its own settings or `.factory` | Enforced (#115, #110) | `src/core/ci-files.ts`, `src/core/agent-settings.ts` |

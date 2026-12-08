@@ -34,6 +34,7 @@ import type { LaneProps } from "./core/lane.js";
 import { readQuarantine, type Quarantined } from "./core/process/quarantine.js";
 import { readInfraExit } from "./core/process/infra-exit.js";
 import { readyPrograms, readyStep, verifyStep, type BoxPlan } from "./core/ready/steps.js";
+import { passRefresh } from "./core/ready/fill.js";
 import { designSteps } from "./core/design/step.js";
 import { designSetup } from "./core/design/settings.js";
 import { openAgentCli } from "./core/agent/index.js";
@@ -65,6 +66,7 @@ type Planned = {
   readonly lanes: readonly LaneProps[];
   readonly quarantine: readonly Quarantined[];
   readonly infraExit: readonly number[];
+  readonly cache?: () => Promise<void>;
 };
 
 export type Project = { readonly forge: Forge; readonly identity: Identity };
@@ -178,8 +180,32 @@ export async function stepsFor(io: Io, opened: Project, home: string, project: s
       quarantine: own.value.quarantine,
       infraExit: own.value.infraExit,
       ...programsOf(plan),
+      ...cacheOf({ io, plan, forge, home, project }),
     },
   };
+}
+
+function cacheOf(input: {
+  readonly io: Io;
+  readonly plan: BoxPlan;
+  readonly forge: Forge;
+  readonly home: string;
+  readonly project: string;
+}): { readonly cache?: () => Promise<void> } {
+  const { plan, forge } = input;
+  const refresh =
+    plan.kind === "ready"
+      ? passRefresh({
+          home: input.home,
+          project: input.project,
+          setup: plan.setup,
+          timeoutSeconds: plan.project.ready.timeoutSeconds,
+          defaultBranch: () => forge.defaultBranch(),
+          log: (line) => input.io.out(`${line}\n`),
+          now: Date.now,
+        })
+      : undefined;
+  return refresh === undefined ? {} : { cache: refresh };
 }
 
 function programsOf(plan: BoxPlan): { readonly readyPrograms?: readonly string[] } {

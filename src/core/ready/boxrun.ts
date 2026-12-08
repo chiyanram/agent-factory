@@ -17,12 +17,17 @@
 // A run at the base (ready/red.ts) copies the tree at the base instead, lays the named files of the head over it, and
 // runs every command, not only up to the first that fails, since each one must fail there.
 //
+// A box gets the project's dependency cache read-only when the setup has a cache folder and a fill is complete there
+// (box/cache.ts, ADR-0034); the setup step (fill.ts) asks for its own fill read-write instead.
+//
 // The folder is box-XXXXXX in <home>/box-runs, beside the implementer's writer-XXXXXX. A folder a dead run left is
 // removed when the orchestrator starts (dispatch/sweep.ts).
 
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Box, NoImage, PinnedImage, Ran, Session } from "../box/index.js";
+import { currentFill } from "../box/cache.js";
+import { NO_CACHE, type CacheUse } from "../box/types.js";
 import { proxyEnv } from "../egress/env.js";
 import type { Started as EgressStarted } from "../egress/start.js";
 import type { Done, Result } from "../forge/api.js";
@@ -45,6 +50,7 @@ export type BoxSetup = {
   readonly repo: string;
   readonly env: NodeJS.ProcessEnv;
   readonly runsDir: string;
+  readonly cache?: string;
 };
 
 export type BoxJob = {
@@ -137,7 +143,16 @@ export type RunSpec = {
   readonly worktree: string;
   readonly readOnly: readonly string[];
   readonly env: Readonly<Record<string, string>>;
+  readonly cache?: CacheUse;
 };
+
+async function cacheFor(setup: BoxSetup, spec: RunSpec): Promise<CacheUse> {
+  if (spec.cache !== undefined || setup.cache === undefined) {
+    return spec.cache ?? NO_CACHE;
+  }
+  const dir = await currentFill(setup.cache);
+  return dir === undefined ? NO_CACHE : { kind: "read", dir };
+}
 
 function behindProxy(egress: Exclude<Egress, { kind: "failed" }>): {
   readonly env: Readonly<Record<string, string>>;
@@ -165,6 +180,7 @@ export async function startBox(setup: BoxSetup, spec: RunSpec): Promise<Result<S
     proxy: net.proxy,
     network: net.network,
     labels: { project: setup.project, ticket: spec.ticket },
+    cache: await cacheFor(setup, spec),
   });
   return box.kind === "started"
     ? { kind: "ok", value: box.session }
