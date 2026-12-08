@@ -138,8 +138,8 @@ model) starts, one task on one ticket each. How the orchestrator decides and wha
    a planned file under a one-way-door path with `door-path: no`, a `## Lane` section, a `## Blocked by` line that is not
    one ticket, and a cite that does not hold in the project's clone; in the feature and one-way-door lanes also
    a `## Design` that is `none` or only links, and in every lane a `design.md` left beside the spec.
-4. **Design review and approval.** You do not start a design review: in a lane with one (bug, feature and one-way door
-   by default), the orchestrator runs it at its next pass once the spec is ready. A loop that saw no spec has ended:
+4. **Design review and approval.** You do not start a design review: in a lane with one (feature and one-way door, and
+   bug when its spec writes a design, which it does only for an interface change), the orchestrator runs it at its next pass once the spec is ready. A loop that saw no spec has ended:
    when `spec` exits 0 with a `next:` line, tell the person that one command, `agent-factory dispatch <project>`.
    Its kept findings go to the PR and the log, and the person is pinged once the ticket waits on them. Its findings feed **one grill round**: ask every CONFLICT and OPEN at once and write the answers into the
    spec. A Consider item never blocks the approval: one the person leaves goes into the design as a default the

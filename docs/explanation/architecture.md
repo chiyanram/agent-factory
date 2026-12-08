@@ -193,7 +193,8 @@ come from its role card's guardrails. **Today:** the coordinator still builds it
 **Tests are judged twice:**
 - **The engine's test checks** stop a removed test, an added skip, fewer assertions or a changed judge file (S1–S4).
   A human may clear one with a waiver scoped to the head; a new head re-checks only the new interdiff.
-- **A test-integrity lens** reviews every other edit to an existing test.
+- **A test-integrity lens** reviews every other edit to an existing test in a one-way door; below it the one finder's
+  `code` skill covers them.
 
 **Project knowledge.** Each part does what it is good at:
 - **structure:** a repo map built at run time, never stored;

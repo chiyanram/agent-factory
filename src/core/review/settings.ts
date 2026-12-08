@@ -2,7 +2,8 @@
 // review step (#138). A value that is set but not valid is refused, never replaced by the default.
 //
 //   FACTORY_REPO                  the project's clone; packs go to <repo>/.claude/packs
-//   FACTORY_REVIEW_FIND / _VERIFY the instructions (default: the package's prompts/review-*.md)
+//   FACTORY_REVIEW_FIND / _VERIFY the instructions (default: the package's prompts/review-find.md, and for the verify
+//                                 pass the verify-pass role card prompts/roles/verify-pass.md, the design review's too)
 //   FACTORY_FIND_MODEL, FACTORY_RULE_MODEL, FACTORY_LOGIC_MODEL   full model ids, never an alias (ADR-0015 E9, #213);
 //                                 default REVIEW_MODELS (pinned.ts)
 //   FACTORY_MAX_USD               the most one model run may spend, in US dollars (ADR-0011 D14)
@@ -155,10 +156,10 @@ export function paths(env: NodeJS.ProcessEnv): Result<Paths> {
   return most.kind === "ok" ? { kind: "ok", value: { ...where.value, ...most.value } } : most;
 }
 
-function prompts(env: NodeJS.ProcessEnv): ReviewSetup["prompts"] {
+export function reviewPrompts(env: NodeJS.ProcessEnv): ReviewSetup["prompts"] {
   return {
     find: settingOf(env, "review.findPrompt") ?? join(PROMPTS, "review-find.md"),
-    verify: settingOf(env, "review.verifyPrompt") ?? join(PROMPTS, "review-verify.md"),
+    verify: settingOf(env, "review.verifyPrompt") ?? join(PROMPTS, "roles", "verify-pass.md"),
   };
 }
 
@@ -196,7 +197,7 @@ export function reviewSetup(input: {
     packDir: join(p.repo, ".claude", "packs"),
     recordsDir: recordsDirOf(p.home, input.project),
     runsDir: join(p.home, "review-runs"),
-    prompts: prompts(env),
+    prompts: reviewPrompts(env),
     models: reviewModels(env),
     maxUsd: p.maxUsd,
     limits: p.limits,

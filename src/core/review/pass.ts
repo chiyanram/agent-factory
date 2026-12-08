@@ -1,6 +1,7 @@
 // pass — one model pass of a review round, the find runs and the verify runs alike: its instructions read from the
 // prompt file, the run in its folder under the pass's run limit, and its answer kept with the head when it carries a
-// usage. A pass with no instructions spends nothing.
+// usage. A pass with no instructions spends nothing. A prompt file that is a role card gives its body only, as the
+// design review reads it (process/cards.ts): the frontmatter is for the engine, not the model.
 
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -48,8 +49,14 @@ function limitFor(limits: RunLimits, part: RoundPart): RunLimit {
   return part.kind === "finder" ? limits.finder : limits.verify;
 }
 
+const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---\r?\n/;
+
+export function instructionsOf(text: string): string {
+  return FRONTMATTER.test(text) ? text.replace(FRONTMATTER, "").trimStart() : text;
+}
+
 export async function runPass(ctx: Ctx, folder: string, pass: Pass): Promise<Result<ModelAnswer>> {
-  const prompt = await readFile(pass.prompt, "utf8").catch(() => "");
+  const prompt = instructionsOf(await readFile(pass.prompt, "utf8").catch(() => ""));
   if (prompt === "") {
     return failed(`the review instructions are missing: ${pass.prompt}`);
   }

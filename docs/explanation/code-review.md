@@ -17,7 +17,7 @@ findings is not a pass. A human reviews the design and the intent of each change
 ## One round
 
 ```text
- pack ──▶ pick lenses ──▶ one finder per lens ──▶ merge ──▶ verify per kind ──▶ buckets ──▶ check cites ──▶ post
+ pack ──▶ pick lenses ──▶ one finder per lens ──▶ merge ──▶ verify ──▶ buckets ──▶ check cites ──▶ post
 ```
 
 1. **The context pack** (`pack.ts`), one per head: the diff (from round 2, the interdiff; when the merge-base moved,
@@ -26,13 +26,17 @@ findings is not a pass. A human reviews the design and the intent of each change
    rules from the default branch or the pinned plugin. The PR description is data, never the contract. Every
    `CLAUDE.md`, `AGENTS.md`, `.claude/` and `.agents/` is removed from the code copy, so a change cannot choose the
    rules it is judged by.
-2. **Pick the lenses** (`lenses.ts`): the lane sets how many (tiny 1, bug and feature about 3); a one-way door runs
-   every lens on the strongest model; the test-integrity lens runs whenever an existing test changed.
+2. **Pick the lenses** (`lenses.ts`): one finder in every lane below the one-way door, as the review's eval measures
+   it; a one-way door runs every lens on the strongest model, and the test-integrity lens too when an existing test
+   changed. A lens comes back to a lower lane only when an eval pass shows it adds findings no other finder reports
+   ([ADR-0031](../adr/0031-review-runs-what-is-measured.md)).
 3. **Find:** one fresh, read-only finder run per lens, in parallel. Each finding has a rule, a `file:line`, a severity,
    a category and a grade: how strong its proof is (`cited`, `walked` or `ran`).
 4. **Merge:** the same `file:line` with the same rule is one finding; the stronger grade is kept.
-5. **Verify:** one fresh verify pass per kind, rule findings on one model, logic findings on another
-   (`src/core/review/pinned.ts`). Each finding lands in one bucket:
+5. **Verify:** below the one-way door, one fresh verify pass sorts every finding on the logic model; a one-way door
+   runs one per kind, rule findings on the rule model and logic findings on the logic model
+   (`src/core/review/pinned.ts`). Its instructions are the verify-pass role card, the one the design review reads.
+   Each finding lands in one bucket:
 
    | bucket | means |
    |---|---|
@@ -59,7 +63,7 @@ From vendor docs and company papers (retrieved 2026-11-09):
 | question | what others do | here |
 |---|---|---|
 | where the rules come from | Anthropic Code Review: the base branch, "never from the pull request's own changes"; Copilot code review: the head branch | the default branch or a pinned plugin |
-| false positives | a verify step after finding (Anthropic; Cursor Bugbot's validator) | a verify pass per kind |
+| false positives | a verify step after finding (Anthropic; Cursor Bugbot's validator) | one verify pass; one per kind on a one-way door |
 | who approves | none of them approve by default | never |
 | learning | Bugbot learns rules from reactions and replies; Anthropic and GitLab Duo do not learn from feedback | a human turns a lesson into a rule ([The improvement loop](improvement-loop.md)) |
 | measure | Bugbot's resolution rate (published 52% → 78%); most publish no precision numbers | the acted-on rate |
@@ -77,6 +81,5 @@ Decided, not built yet:
 | a human reply marked `/act` on a review thread becomes an Act on item | today human review comments never reach the implementer |
 | a size cap; skip generated and lock files | they cost tokens and hold no review value |
 
-**Today:** the finder and verify-pass role cards are not used; the round runs `prompts/review-find.md` and
-`prompts/review-verify.md` until the review's eval has a baseline (#216). The review runs on the host with read-only
-tools, not on a runner (#674).
+**Today:** the finder role card is not used; the finders run `prompts/review-find.md`, and the verify pass reads the
+verify-pass role card. The review runs on the host with read-only tools, not on a runner (#674).

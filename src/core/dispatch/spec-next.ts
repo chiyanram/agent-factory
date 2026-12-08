@@ -26,7 +26,7 @@ async function unrun(input: SpecNextInput): Promise<boolean> {
   const started = await readStart({ home, project, ticket });
   return (
     started.kind === "record" &&
-    needsDesignReview(spec.lane, input.lanes) &&
+    needsDesignReview(spec, input.lanes) &&
     (await loopRunning({ home, project })) === "none"
   );
 }
