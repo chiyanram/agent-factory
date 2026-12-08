@@ -3382,6 +3382,23 @@ describe("the design review and the cleanup run (#236)", () => {
     expect(seen).toEqual([`review ${specHash(text).slice(0, 8)}`]);
   });
 
+  it("a bug-lane ticket gets a design review only when its spec writes a design, as for an interface change", async () => {
+    const text = SPEC("bug").replace("One check in the service; no new module.", "none");
+    mkdirSync(join(home, "specs", "ledger", "PROJ-1"), { recursive: true });
+    writeFileSync(join(home, "specs", "ledger", "PROJ-1", "spec.md"), text);
+    await started();
+    const seen: string[] = [];
+    const steps = designSteps(seen);
+    const none = await pass(steps, "2026-11-07T09:00:00Z");
+    expect(seen).toEqual([]);
+    expect(none).toEqual(["log PROJ-1: wait: the bug lane needs a human's approval; the ticket has a START only"]);
+    const designed = spec("bug");
+    expect(await pass(steps, "2026-11-07T09:01:00Z")).toContain(
+      `log PROJ-1: design review at spec ${specHash(designed).slice(0, 8)}`,
+    );
+    expect(seen).toEqual([`review ${specHash(designed).slice(0, 8)}`]);
+  });
+
   it("a feature-lane ticket: coordinator's spec → design review → verify pass → posted → waits for the approval → build", async () => {
     const text = spec("feature");
     await started();

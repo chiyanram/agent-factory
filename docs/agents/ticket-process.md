@@ -11,7 +11,7 @@ and no lane lowers the approval floor (P21):
 | lane | for | grilling | spec | design | operator approval |
 |---|---|---|---|---|---|
 | tiny | docs, comments, a config value, a patch bump | no | no | no | no |
-| bug | a defect | no | short, plus a failing test first | only when an interface or more than one module changes | yes |
+| bug | a defect | no | short, plus a failing test first | only when an interface changes; then it gets a design review | yes |
 | feature | something new | yes | yes | yes | spec and design, on the ticket |
 | one-way door | an irreversible change | yes | yes | yes | spec and design, plus a yes for each irreversible step |
 

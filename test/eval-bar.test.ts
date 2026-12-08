@@ -1,12 +1,12 @@
 // bar (ADR-0021, P11): the noise read from a baseline's own repeat runs, and the two-part bar a change must pass, on the
-// recorded baseline and on planted ones.
+// first recorded baseline, kept as its results file so a baseline refresh leaves these sums alone, and on planted ones.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { aimProblems, baselineOf, field, holdProblems, noiseOf, type Baseline } from "../src/core/eval/bar.js";
 
 const recorded: unknown = JSON.parse(
-  readFileSync(join(import.meta.dirname, "..", "evals/reviewer/baseline.json"), "utf8"),
+  readFileSync(join(import.meta.dirname, "..", "evals/reviewer/results/2026-11-12-65cdd0004177.json"), "utf8"),
 );
 
 function planted(matched: readonly number[], usd: readonly number[], seeds = 5): Record<string, unknown> {

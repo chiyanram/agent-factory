@@ -6,6 +6,7 @@ import {
   heavier,
   type LaneProps,
   needsApproval,
+  needsDesignReview,
   needsTestFirst,
   oneWayDoorPathsOf,
   plannedRaise,
@@ -91,6 +92,42 @@ describe("test-first, a lane's property (#417)", () => {
       false,
       true,
     ]);
+  });
+});
+
+describe("the lane table: lenses and the design review", () => {
+  const designed = (lane: Spec["lane"], design: string) => ({ lane, design });
+
+  it("runs one finder in every lane below the one-way door, and every lens in the one-way door", () => {
+    expect(DEFAULT_LANES.map((l) => [l.name, l.lenses])).toEqual([
+      ["tiny", 1],
+      ["bug", 1],
+      ["feature", 1],
+      ["one-way door", "all"],
+    ]);
+  });
+
+  it("reviews the design in feature and one-way door, never in tiny", () => {
+    expect(needsDesignReview(designed("feature", "One check in the service."))).toBe(true);
+    expect(needsDesignReview(designed("one-way door", "A new column."))).toBe(true);
+    expect(needsDesignReview(designed("tiny", "none"))).toBe(false);
+    expect(needsDesignReview(designed("tiny", "A note."))).toBe(false);
+  });
+
+  it("reviews a bug's design only when its spec writes one, which it does for an interface change", () => {
+    expect(needsDesignReview(designed("bug", "none"))).toBe(false);
+    expect(needsDesignReview(designed("bug", " None \n"))).toBe(false);
+    expect(needsDesignReview(designed("bug", ""))).toBe(false);
+    expect(needsDesignReview(designed("bug", "`renew(id)` now returns 409 for a reserved loan."))).toBe(true);
+  });
+
+  it("reads the design review from the lanes it is given", () => {
+    const lanes: readonly LaneProps[] = [
+      { name: "bug", approval: true, lenses: 1, designReview: true },
+      { name: "feature", approval: true, lenses: 1, designReview: false },
+    ];
+    expect(needsDesignReview(designed("bug", "none"), lanes)).toBe(true);
+    expect(needsDesignReview(designed("feature", "A design."), lanes)).toBe(false);
   });
 });
 

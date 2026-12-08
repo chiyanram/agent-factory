@@ -108,9 +108,9 @@ the run's only tools (`claude --tools`, with the task list, skills and subagents
 `must_not_see` leaves those inputs out of the run, on top of the role's own floor, and a card that leaves out what
 the run needs (the spec, its task) stops the run for a person; each field its `hand_off` names must be one the
 engine's schema for the role has, and what the run returns is read with that schema. A card that fails a check
-stops the run for a person. The design review's runs follow the same card rules. **Today:** the automated review's find
-and verify passes still read `prompts/review-find.md` and `prompts/review-verify.md`, not the finder and verify-pass
-cards: they and `prompts/eval-judge.md` stay until the automated review's eval has a baseline
+stops the run for a person. The design review's runs follow the same card rules. **Today:** the automated review's finders
+still read `prompts/review-find.md`, not the finder card; its verify pass reads the verify-pass card, the design
+review's. A change to either, or to `prompts/eval-judge.md`, needs an eval pass that proves it
 (`scripts/check-eval-proof.ts`).
 
 ## What a run record names
@@ -125,7 +125,8 @@ verify run; a ready check and the local verifier run no model, so their lines na
 - The end line (`writer-ended`, `review-ended`, `design-ended`, `spent` or `parked`) names `runs`: one entry per model
   run, each with `cli`, `asked`, and the `version` and `model` the CLI's own init event reported
   (`claude_code_version` and `model`). A review round's entries also name their `part`: the finder's lens, or
-  `verify` for a verify run, one per kind of finding, so a round can hold two.
+  `verify` for a verify run: one below the one-way door, one per kind of finding on a one-way door, so such a round
+  can hold two.
 - A run whose stream has no init event keeps `cli` and `asked` and has no `version` or `model`: read that as
   unreported, never as a guess. A run that died before its end line keeps its init event only in its trace.
 - Every Claude run starts with `DISABLE_AUTOUPDATER=1`, so no run updates its CLI mid-run.

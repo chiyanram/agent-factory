@@ -3,10 +3,12 @@
 //
 //   pickLenses     the blast radius. A lens applies when its `lanes` hold the change's lane and its `paths` match a
 //                  touched file (an empty list matches all). A file under a one-way-door path, or a lane whose lens
-//                  count is "all", runs every applicable lens on the strongest model; otherwise the lane's count
-//                  (tiny 1, bug and feature about 3) takes the first ones in the settings' order. The test-integrity
-//                  lens runs whenever an existing test file changed, on top of the count, and never otherwise. The diff
-//                  size reaches the pick through the lane, which the ready check sets from the real diff.
+//                  count is "all", runs every applicable lens on the strongest model; otherwise the lane's count (1 in
+//                  every lane below the one-way door) takes the first ones in the settings' order. The test-integrity
+//                  lens runs on the strongest pick when an existing test file changed, on top of every lens, and never
+//                  otherwise: below the one-way door one finder runs, as the eval measures it
+//                  (docs/adr/0031-review-runs-what-is-measured.md). The diff size reaches the pick through the lane,
+//                  which the ready check sets from the real diff.
 //   mergeFindings  one finder run per lens; the same file:line with the same rule is one finding: the report with the
 //                  stronger grade (ran, then walked, then cited) is kept, or the lower ID, the earlier report, when the
 //                  grades tie, as the rulebook's verify-pass card says. It names every lens that reported it, and the
@@ -69,11 +71,11 @@ export function pickLenses(input: {
   readonly oneWayDoor: readonly string[];
   readonly testFiles: readonly string[];
 }): Pick {
-  const tests = editsTest(input.touched, input.testFiles);
+  const strongest = input.count === "all" || input.touched.some((t) => matches(t.path, input.oneWayDoor));
+  const tests = strongest && editsTest(input.touched, input.testFiles);
   const integrity = input.lenses.filter((l) => l.name === TEST_INTEGRITY && tests);
   const others = input.lenses.filter((l) => l.name !== TEST_INTEGRITY && applies(l, input.lane, input.touched));
   const cap = input.count === "all" ? others.length : input.count;
-  const strongest = input.count === "all" || input.touched.some((t) => matches(t.path, input.oneWayDoor));
   const counted = strongest ? others : others.slice(0, Math.max(1, cap));
   return { lenses: [...counted, ...integrity], strongest };
 }
