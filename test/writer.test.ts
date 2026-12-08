@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { approve } from "../src/core/approval.js";
 import { openAgentCli } from "../src/core/agent/index.js";
@@ -45,6 +54,7 @@ import { MAX_TASK_CHARS } from "../src/core/writer/task.js";
 import { outputName, scrubSecrets, WHY_CHARS, whyOf, whyText } from "../src/core/writer/why.js";
 import { toolsOf, type Tools } from "../src/core/writer/tools.js";
 import {
+  NO_SESSION,
   quoted,
   skipAll,
   WRITER_ALLOW,
@@ -52,10 +62,12 @@ import {
   writerDenies as deniesFor,
   writerSettings,
   type Claude,
+  type SessionArg,
   type SettingsArg,
 } from "../src/core/agent/claude-writer.js";
 import { GUARDRAIL_FLOOR } from "../src/core/process/guardrails.js";
 import { fakeBox, type FakeBox } from "./fake-box.js";
+import { readKeptSession, type SessionWant } from "../src/core/agent/session.js";
 import { project, type Project } from "./review-repo.js";
 import { fakeToken } from "./planted.js";
 import { laneSections } from "./spec-facts.js";
@@ -66,7 +78,8 @@ const claudeArgv = (
   plugins: number,
   tools: readonly string[],
   place: "vm" | "srt",
-) => writerArgv("claude", { claude, settings, plugins, tools }, place);
+  session: SessionArg = NO_SESSION,
+) => writerArgv("claude", { claude, settings, plugins, tools, session }, place);
 const writerDenies = (home: string) => deniesFor(GUARDRAIL_FLOOR.implementer, home);
 const settingsOf = (tools: Tools, home: string) =>
   writerSettings({ guardrails: GUARDRAIL_FLOOR.implementer, home, lint: tools.lint, scopes: [] });
@@ -345,13 +358,23 @@ const openLine = (over: Partial<OpenChange> = {}): RunInput["change"] => ({
   },
 });
 
-async function run(s: WriterSetup, task: Task, change: RunInput["change"] = { kind: "none" }) {
+async function run(
+  s: WriterSetup,
+  task: Task,
+  change: RunInput["change"] = { kind: "none" },
+  asked: { readonly session?: SessionWant } = {},
+) {
+  const { step, folder } = await stepIn(s);
+  const head = change.kind === "open" ? change.line.head : "";
+  return step.run({ ticket: "PROJ-1", change, head, task, folder, ...asked });
+}
+
+async function stepIn(s: WriterSetup) {
   const step = writerStep({ kind: "ok", value: s });
   if (step.kind !== "available") throw new Error("unavailable");
   const folder = await runFolder(s.box);
   if (folder.kind !== "ok") throw new Error(folder.reason);
-  const head = change.kind === "open" ? change.line.head : "";
-  return step.run({ ticket: "PROJ-1", change, head, task, folder: folder.value });
+  return { step, folder: folder.value };
 }
 
 const FIX: Task = { kind: "fix" };
@@ -443,10 +466,13 @@ describe("the writer step: a ticket's first run (#113)", () => {
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
       AGENT_FACTORY_MODEL_RUN: "1",
       HTTPS_PROXY: "http://factory-egress-ledger:3128",
+      CLAUDE_CONFIG_DIR: ".factory/agent",
     });
     expect(Object.keys(spec.env)).not.toContain("GITHUB_TOKEN");
     expect(Object.keys(spec.env)).not.toContain("PATH");
     const ran = command(fake);
+    const id = ran.argv[ran.argv.indexOf("--session-id") + 1] ?? "";
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(ran.argv).toEqual(
       claudeArgv(
         { maxUsd: "2", model: "" },
@@ -454,6 +480,7 @@ describe("the writer step: a ticket's first run (#113)", () => {
         1,
         ["Read", "Grep", "Glob", "Edit", "Bash"],
         "vm",
+        { kind: "fresh", id },
       ),
     );
     expect(ran.stdin).toMatchObject({ kind: "text", text: expect.stringMatching(/^# Implementer\n/) });
@@ -1031,6 +1058,97 @@ describe("a writer run names its CLI, version and model", () => {
   });
 });
 
+type Heard = { readonly argv: readonly string[]; readonly env: Readonly<Record<string, string>>; readonly saw: string };
+
+function sessionFlag(argv: readonly string[]): { readonly id: string; readonly resumed: boolean } {
+  const flag = argv.findIndex((a) => a === "--session-id" || a === "--resume");
+  return { id: flag < 0 ? "" : (argv[flag + 1] ?? ""), resumed: argv[flag] === "--resume" };
+}
+
+function sessionFile(spec: BoxSpec, argv: readonly string[]): { readonly file: string; readonly resumed: boolean } {
+  const { id, resumed } = sessionFlag(argv);
+  const dir = spec.env.CLAUDE_CONFIG_DIR ?? "";
+  const file = join(spec.worktree, dir, "projects", resumed ? "kept" : "-work", `${id}.jsonl`);
+  return { file: id === "" || dir === "" ? "" : file, resumed };
+}
+
+function cliSession(spec: BoxSpec, argv: readonly string[]): string {
+  const { file, resumed } = sessionFile(spec, argv);
+  const saw = resumed && existsSync(file) ? readFileSync(file, "utf8") : "";
+  if (file !== "") {
+    mkdirSync(join(file, ".."), { recursive: true });
+    const said = JSON.stringify({ type: "user", message: { content: resumed ? "fix it" : "remember OTTER-7" } });
+    writeFileSync(file, `${saw}${said}\n`);
+  }
+  return saw;
+}
+
+function sessionCli(fake: FakeBox, heard: Heard[]): Box {
+  const base = writer(fake, { commit: false, report: DONE, exit: 0 }, []);
+  return {
+    ...base,
+    run: async (call) => {
+      const spec = started(fake);
+      heard.push({ argv: call.command.argv, env: spec.env, saw: cliSession(spec, call.command.argv) });
+      return base.run(call);
+    },
+  };
+}
+
+function nth(heard: readonly Heard[], i: number): Heard {
+  const one = heard[i];
+  if (one === undefined) throw new Error(`no run ${i + 1}`);
+  return one;
+}
+
+function flagValue(argv: readonly string[], flag: string): string {
+  return argv.includes(flag) ? (argv[argv.indexOf(flag) + 1] ?? "") : "";
+}
+
+describe("the same work resumes its own kept session (ADR-0035)", () => {
+  const sessions = () => join(home, "runs", "ledger", "PROJ-1", "sessions");
+  const work = { project: "ledger", ticket: "PROJ-1", role: "implementer" };
+
+  it("starts a run with a session id, keeps its transcript at 0600, and a second run resumes it and sees its context", async () => {
+    const heard: Heard[] = [];
+    await run(setup(sessionCli(fakeBox({ runs: [] }), heard), forge(), []), FIX, openLine());
+    const first = nth(heard, 0);
+    const id = flagValue(first.argv, "--session-id");
+    expect(id).not.toBe("");
+    expect(first.env.CLAUDE_CONFIG_DIR).toBe(".factory/agent");
+    expect(statSync(join(sessions(), "implementer.jsonl")).mode & 0o777).toBe(0o600);
+    expect(await readKeptSession({ home, ...work })).toMatchObject({ cli: "claude", id, runs: 1 });
+
+    const again = setup(sessionCli(fakeBox({ runs: [] }), heard), forge(), []);
+    await run(again, FIX, openLine(), { session: "resume" });
+    const second = nth(heard, 1);
+    expect(flagValue(second.argv, "--resume")).toBe(id);
+    expect(second.argv).not.toContain("--session-id");
+    expect(second.saw).toContain("remember OTTER-7");
+    const kept = readFileSync(join(sessions(), "implementer.jsonl"), "utf8");
+    expect(kept).toContain("remember OTTER-7");
+    expect(kept).toContain("fix it");
+    expect(await readKeptSession({ home, ...work })).toMatchObject({ id, runs: 2 });
+  });
+
+  it("names the session in the run's trace", async () => {
+    const out = valueOf(await run(setup(sessionCli(fakeBox({ runs: [] }), []), forge(), []), FIX, openLine()));
+    const text = readFileSync(join(home, "runs", "ledger", "PROJ-1", out.trace ?? ""), "utf8");
+    expect(text).toMatch(/"type":"session","id":"[0-9a-f-]{36}","resumed":false/);
+  });
+
+  it("runs a CLI without can: resume fresh, with no session flag, no config folder and nothing kept", async () => {
+    const heard: Heard[] = [];
+    const s = setup(sessionCli(fakeBox({ runs: [] }), heard), forge(), []);
+    await run({ ...s, agent: { ...s.agent, can: {} } }, FIX, openLine(), { session: "resume" });
+    const only = nth(heard, 0);
+    expect(only.argv).not.toContain("--session-id");
+    expect(only.argv).not.toContain("--resume");
+    expect(only.env).not.toHaveProperty("CLAUDE_CONFIG_DIR");
+    expect(existsSync(sessions())).toBe(false);
+  });
+});
+
 describe("why.ts: the reason a person reads, made safe (#62)", () => {
   it("scrubs what looks like a token or a key, and keeps the words around it", () => {
     const text = [
@@ -1478,6 +1596,20 @@ describe("the writer step: a rework run reads the last run's own report (#810)",
     expect(task).toContain(OPEN[0]);
   });
 
+  it("hands a QA run none of the implementer's output: no report, task, findings or PR body (#1021)", async () => {
+    await lastRunKept();
+    expect(
+      (await keepActOn({ recordsDir: recordsDirOf(home, "ledger"), change: 12, head: p.head2, sorted: [FINDING] }))
+        .kind,
+    ).toBe("ok");
+    expect(await reworkSeen({ kind: "qa" })).toBe("none");
+    expect(prompt).toMatch(/^# QA\n/);
+    expect(prompt).toContain(".factory/spec.md");
+    for (const part of [APPROACH, OPEN[0], PR, LAST_RUN_LINE, "finding 1", "OLDER-"]) {
+      expect(prompt).not.toContain(part);
+    }
+  });
+
   it("a card whose must_not_see names the last run's report gets none, and the run still starts", async () => {
     await lastRunKept();
     const cards = cardsDir({
@@ -1885,6 +2017,22 @@ describe("test-first edits only the project's test files (#688)", () => {
     expect(seen[0]?.settings).toContain("agent-factory writer-scope");
   });
 
+  it("blocks a QA run that commits product code the same way, and names the path (#1021)", async () => {
+    const fake = fakeBox({ runs: [{ kind: "exited", code: 0, stdout: "", stderr: "" }] });
+    const seen: Seen[] = [];
+    const s = setup(writer(fake, { commit: true, report: DONE, exit: 0 }, seen), forge(), []);
+    const out = await run({ ...s, settings: { ...s.settings, plugins: [] } }, { kind: "qa" }, openLine());
+    expect(out).toMatchObject({
+      kind: "ok",
+      value: {
+        outcome: "blocked",
+        why: expect.stringContaining("Renewal.java, outside the project's test files (ready.testFiles)"),
+      },
+    });
+    expect(seen[0]?.settings).toContain("agent-factory writer-scope");
+    expect(command(fake).stdin).toMatchObject({ kind: "text", text: expect.stringMatching(/^# QA\n/) });
+  });
+
   it("lets it through when the project's test files name what it committed", async () => {
     const fake = fakeBox({ runs: [{ kind: "exited", code: 0, stdout: "", stderr: "" }] });
     const seen: Seen[] = [];
@@ -2029,6 +2177,7 @@ describe("a full run runs the engine's cards with no plugin, the rulebook plugin
       implementer: at("implementer"),
       "test-first": at("test-first"),
       cleanup: at("cleanup"),
+      qa: at("qa"),
       "design-reviewer": at("design-reviewer"),
       "verify-pass": at("verify-pass"),
     };

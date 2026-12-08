@@ -138,8 +138,8 @@ model) starts, one task on one ticket each. How the orchestrator decides and wha
    a planned file under a one-way-door path with `door-path: no`, a `## Lane` section, a `## Blocked by` line that is not
    one ticket, and a cite that does not hold in the project's clone; in the feature and one-way-door lanes also
    a `## Design` that is `none` or only links, and in every lane a `design.md` left beside the spec.
-4. **Design review and approval.** You do not start a design review: in a lane with one (bug, feature and one-way door
-   by default), the orchestrator runs it at its next pass once the spec is ready. A loop that saw no spec has ended:
+4. **Design review and approval.** You do not start a design review: in a lane with one (feature and one-way door, and
+   bug when its spec writes a design, which it does only for an interface change), the orchestrator runs it at its next pass once the spec is ready. A loop that saw no spec has ended:
    when `spec` exits 0 with a `next:` line, tell the person that one command, `agent-factory dispatch <project>`.
    Its kept findings go to the PR and the log, and the person is pinged once the ticket waits on them. Its findings feed **one grill round**: ask every CONFLICT and OPEN at once and write the answers into the
    spec. A Consider item never blocks the approval: one the person leaves goes into the design as a default the
@@ -169,6 +169,10 @@ implementer could not merge, a rule that contradicts what you see, and anything 
 the person; a canceled pipeline waits for the person. Any other red is a fail: it goes back to the implementer as a CI
 round; only a person re-runs it, or quarantines a CI job in the project file's `quarantine.checks` (#485; the
 reference).
+In the feature and one-way-door lanes a QA run writes tests from the spec once the implementer's ready check passes.
+When an AC has no QA test named for it, or a QA test passes at the base, the change carries `needs-human`: the person
+reads the tests and either waives at that head (`agent-factory waive`), for an AC that keeps behaviour the base
+already has, or approves again.
 
 # Terms
 
@@ -179,6 +183,6 @@ The factory's words are defined once in [GLOSSARY.md](../GLOSSARY.md). How they 
 | **Coordinator** | the project coordinator: the one long-lived AI that talks with the person about a project, plans, routes, relays and reports; it never approves or STARTs, and it starts no runs |
 | **Ticket session** | a fresh session that does one ticket's work, started from `board` and that ticket's body and comments |
 | **Orchestrator** | code with no model that runs the decision table and holds the project's git host login |
-| **Run** | one start of a role on one ticket for one task; every run is fresh, never resumed |
+| **Run** | one start of a role on one ticket for one task; a run is fresh, or resumes its own kept session for the same work, and a review is always fresh |
 | **Round** | one numbered set of questions, or one review of one head |
 | **Act on** · **Consider** · **Noted** · **Dismissed** | the buckets of a verified finding: the implementer fixes it · the person decides · a follow-up · dropped, with one line why |

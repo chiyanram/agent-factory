@@ -14,6 +14,7 @@ import { HANDOFF_HELP } from "./handoff-cli.js";
 import { WAITING_HELP } from "./waiting-cli.js";
 import { DOOR_HELP } from "./door-cli.js";
 import { INIT_HELP } from "./init-cli.js";
+import { CACHE_HELP } from "./cache-cli.js";
 import { ONBOARD_HELP } from "./onboard-cli.js";
 
 export const HELP_COMMANDS = `  poll                         one line of facts per open change, read from the forge
@@ -98,7 +99,7 @@ export const HELP_COMMANDS = `  poll                         one line of facts p
 ${USAGE_HELP}${TRACE_HELP}${RETRO_HELP}${BOARD_HELP}${HANDOFF_HELP}${WAITING_HELP}${DOOR_HELP}${ONBOARD_HELP}${REQUEST_HELP}  box build <project>          build the box image on this host (the base, then <home>/projects/<project>/box.Dockerfile
                                if there is one) and pin its ID in <home>/projects/<project>/box.json; run it again
                                after an upgrade
-${INIT_HELP}${LOOP_HELP}${EVAL_HELP}${EGRESS_HELP}`;
+${CACHE_HELP}${INIT_HELP}${LOOP_HELP}${EVAL_HELP}${EGRESS_HELP}`;
 
 const HELP_TAIL = `options:
   --help      show this help

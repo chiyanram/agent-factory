@@ -11,9 +11,13 @@
 // in and resolves the conflicts; the push stays a fast-forward, so nothing rebases or force-pushes. A cleanup run (#236)
 // gets the implementer's evidence rows as its task, with the default branch fetched in to diff against; what it defers
 // goes in the PR body. **Today:** no dispatcher rule starts a cleanup run; a person runs cleanup by hand.
+// A QA run's input is the spec and the code at the head alone: no implementer report, task or transcript, and no last
+// run's report.
 //
 // Every run is started from its role card (process/cards.ts): its prompt is prompt.ts's, the run gets only the card's
-// tools, the card's must_not_see leaves its input out of the run, and the card's hash goes in the run record.
+// tools, the card's must_not_see leaves its input out of the run, and the card's hash goes in the run record. A run
+// starts fresh unless its input asks to resume its role's kept session on the ticket (agent/session.ts); either way the
+// host keeps the run's transcript after it, for the same work's next run.
 // No run rewrites the branch: test-first and fix only add commits. A host step that fails after the run still records
 // what the run spent. A failed step whose start line names the run folder writes no end, so the folder stays for the
 // next pass's hand-over.
@@ -25,6 +29,7 @@ import { BRANCH_PREFIX, type Steps } from "../dispatch/steps.js";
 import type { Result } from "../forge/api.js";
 import type { Evidence } from "../report.js";
 import { readKept, recordsDirOf } from "../kept.js";
+import { endSession, sessionArg, startSession } from "../agent/session.js";
 import { dataFence } from "../review/fence.js";
 import { makeClone, removeClone, runFolder, SETTINGS_FILE, type Start } from "./clone.js";
 import { keepLeft } from "../left.js";
@@ -191,6 +196,9 @@ async function inClone(
     programs: setup.programs,
   });
   const trace = await writerTrace(setup, input);
+  const where = { home: setup.home, project: setup.project, ticket: input.ticket, role: work.card.role };
+  const asked = { work: where, agent: setup.agent, repo: clone.value.repo };
+  const session = await startSession({ ...asked, want: input.session ?? "fresh" });
   const ran = await writerRun({
     trace,
     setup: setup.box,
@@ -205,11 +213,13 @@ async function inClone(
       settings: settings.kind === "text" ? { kind: "file", path: SETTINGS_FILE } : { kind: "none" },
       plugins: setup.settings.plugins.length,
       tools: work.card.tools,
+      session: sessionArg(session),
     },
     scopes,
     completion: setup.settings.completion,
     stallMs: setup.settings.stallMs,
   });
+  await endSession({ ...asked, plan: session, now: Date.now(), note: (line) => trace.write(line) });
   const ended = withTrace(ran, await trace.close());
   const result =
     ended.kind === "ok"
@@ -390,7 +400,7 @@ async function cleanupPlan(
 
 const ANSWERS: Part = { names: ["the person's answers", "the answers"], needed: true };
 
-const plain = (mode: "test-first" | "fix", answers: readonly Answer[] = []): Promise<Drafted> =>
+const plain = (mode: "test-first" | "fix" | "qa", answers: readonly Answer[] = []): Promise<Drafted> =>
   Promise.resolve({
     kind: "run",
     work: {
@@ -407,6 +417,7 @@ type Planners = {
 const PLANNERS: Planners = {
   "test-first": (_setup, _input, task) => plain("test-first", task.answers),
   fix: (_setup, _input, task) => plain("fix", task.answers),
+  qa: (_setup, _input, task) => plain("qa", task.answers),
   "ready-failed": reworkPlan,
   "act-on": reworkPlan,
   "ci-red": ciPlan,

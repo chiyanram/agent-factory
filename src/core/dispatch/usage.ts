@@ -69,6 +69,7 @@ const KIND_OF_MODE: Readonly<Record<WriterMode, RunKind>> = {
   ci: "implementer",
   rebase: "implementer",
   cleanup: "cleanup",
+  qa: "qa",
 };
 
 const KIND_OF_PHASE: Readonly<Record<Phase, RunKind>> = {
@@ -84,7 +85,8 @@ const KIND_OF_PHASE: Readonly<Record<Phase, RunKind>> = {
 const KIND_OF_STEP: Readonly<Record<DesignStep, RunKind>> = { review: "design-reviewer", verify: "verify pass" };
 
 function parkedKind(e: Extract<Spending, { kind: "parked" }>): RunKind {
-  return e.task?.kind === "test-first" ? "test-first" : KIND_OF_PHASE[e.phase];
+  const kind = e.task?.kind;
+  return kind === "test-first" || kind === "qa" ? kind : KIND_OF_PHASE[e.phase];
 }
 
 function kindOf(e: Spending): RunKind {

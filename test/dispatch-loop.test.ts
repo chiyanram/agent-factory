@@ -156,7 +156,13 @@ function tickSetup(gitHost: Forge, steps: Steps, lines: string[], over: Partial<
     notify: NO_NOTIFY,
     dryRun: false,
     log: (l) => lines.push(l),
-    lanes: DEFAULT_LANES.map((l) => ({ name: l.name, approval: l.approval, lenses: l.lenses, designReview: false })),
+    lanes: DEFAULT_LANES.map((l) => ({
+      name: l.name,
+      approval: l.approval,
+      lenses: l.lenses,
+      designReview: false,
+      qa: false,
+    })),
     ...over,
   };
 }
@@ -648,7 +654,13 @@ describe("a STARTed ticket whose spec is not written yet (#854)", () => {
     };
     const over: Partial<TickSetup> = {
       notify: async (ping) => (pings.push(ping), { kind: "ok" }),
-      lanes: DEFAULT_LANES.map((l) => ({ name: l.name, approval: l.approval, lenses: l.lenses, designReview: true })),
+      lanes: DEFAULT_LANES.map((l) => ({
+        name: l.name,
+        approval: l.approval,
+        lenses: l.lenses,
+        designReview: true,
+        qa: false,
+      })),
     };
     const quiet = () => ({ team, open: [], merged: [] });
     const first = loopWith(quiet, steps, over);

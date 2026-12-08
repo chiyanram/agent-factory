@@ -1,5 +1,5 @@
 // prompt — a writer run's prompt (ADR-0012 S3, S5; #232): its role card's body (test-first, the implementer for fix,
-// rework, CI and merge, or cleanup), then the run's own task in the engine's words, then the engine's floor (FLOOR),
+// rework, CI and merge, cleanup, or QA), then the run's own task in the engine's words, then the engine's floor (FLOOR),
 // which no card can drop, the foreground rule, the project's instructions and tools, then the report's schema. The
 // step (step.ts) plans the run and starts it with this prompt. The foreground rule exists because a run ends when the
 // model stops: a subagent or command left in the background is lost, or holds the process open.
@@ -9,7 +9,7 @@ import type { Card, Role } from "../process/cards.js";
 import { programsLine } from "../ready/command.js";
 import { REPORT_INSTRUCTIONS } from "../report.js";
 
-export type RunMode = "test-first" | "fix" | "rework" | "ci" | "merge" | "cleanup";
+export type RunMode = "test-first" | "fix" | "rework" | "ci" | "merge" | "cleanup" | "qa";
 
 export const ROLE_OF: Readonly<Record<RunMode, Role>> = {
   "test-first": "test-first",
@@ -18,6 +18,7 @@ export const ROLE_OF: Readonly<Record<RunMode, Role>> = {
   ci: "implementer",
   merge: "implementer",
   cleanup: "cleanup",
+  qa: "qa",
 };
 
 export const FOREGROUND =
@@ -52,6 +53,8 @@ const TASKS: Readonly<Record<RunMode, (n: Names) => string>> = {
     `This run makes CI pass for ticket ${n.ticket}, on branch ${n.branch} at head ${n.head}. Your contract is the approved spec in .factory/spec.md. What failed is in .factory/task.md: the failed jobs and the end of each log, or the output of the project's local verifier. Never change CI config: the host refuses a push that does. First find the root cause in the failed job's log: when it is in the code or a test, fix it. When you find no cause in the code (a runner, the network, or a test that fails for no cause you can find), change nothing and stop with "blocked": in "blocker", name the job, quote the log line and say what you checked. Never re-run a job, add a sleep or a retry, or skip or delete a test: a person re-runs a check or quarantines a job. ${LAST_RUN_LINE}`,
   merge: (n) =>
     `This run merges ${n.base} into ticket ${n.ticket}'s branch ${n.branch} at head ${n.head}: the two conflict. Your contract is the approved spec in .factory/spec.md. The host fetched ${n.base} into this clone as origin/${n.base}. Run \`git merge origin/${n.base}\`, resolve each conflict so that both the spec and the work on ${n.base} still hold, run the project's tests, and commit the merge. Never rebase or reset: the host pushes only a fast-forward. Keep ${n.base}'s version of CI config and the agent's settings. If a conflict needs a decision the spec does not settle, abort the merge (\`git merge --abort\`) and ask it in the report. When .factory/task.md is there, it holds the last implementer run's own report on this change: why it built it this way, what it left open, and its PR body; keep the choices it made on purpose.`,
+  qa: (n) =>
+    `This run writes the acceptance tests for ticket ${n.ticket}, on branch ${n.branch} at head ${n.head}. Your contract is the approved spec in .factory/spec.md: its acceptance criteria, AC-1 for the first. Read the code at the head only to learn how to call it; never read the branch's history or its diff against origin/${n.base}. When .factory/task.md is there, it holds the person's answers to your last questions.`,
   cleanup: (n) =>
     `This run tidies ticket ${n.ticket}'s branch ${n.branch} at head ${n.head}. The approved spec is in .factory/spec.md; the implementer's evidence rows, and how to diff against origin/${n.base}, are in .factory/task.md.`,
 };

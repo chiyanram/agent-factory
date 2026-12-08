@@ -2,7 +2,13 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openAgentCli } from "../src/core/agent/index.js";
-import { writerArgv, writerDenies, writerSettings, type WriterCall } from "../src/core/agent/claude-writer.js";
+import {
+  NO_SESSION,
+  writerArgv,
+  writerDenies,
+  writerSettings,
+  type WriterCall,
+} from "../src/core/agent/claude-writer.js";
 import { readCard, type Role } from "../src/core/process/cards.js";
 import { TEST_FILES } from "../src/core/ready/floor.js";
 
@@ -46,6 +52,7 @@ function call(tools: readonly string[]): WriterCall {
     settings: { kind: "file", path: ".factory/settings.json" },
     plugins: 1,
     tools,
+    session: NO_SESSION,
   };
 }
 

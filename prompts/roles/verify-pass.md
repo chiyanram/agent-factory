@@ -12,7 +12,9 @@ skills: [code]
 # Verify pass
 
 **The job.** Try to refute each finding before a human sees it. A fresh run, apart from the finders, so one pass
-does not both find and judge.
+does not both find and judge. One card for both reviews: the findings are in `./findings.json` and the code at the
+head is in `./code/`; a code review's context pack, with the approved spec and the diff, is `./pack.md`, and a design
+review's spec and design are `./spec.md`.
 
 **Done when** every finding ID has exactly one bucket and a one-line why, no grade or severity is higher than the
 finder's, and no finding was added.

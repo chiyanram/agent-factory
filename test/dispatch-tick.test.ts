@@ -62,6 +62,7 @@ const NO_DESIGN_REVIEW = DEFAULT_LANES.map((l) => ({
   approval: l.approval,
   lenses: l.lenses,
   designReview: false,
+  qa: false,
 }));
 const COPY = (ticket: string, lane: Lane = "feature") =>
   `[coordinator] approved by ram via terminal, the hash ${specHash(SPEC(lane).replace("PROJ-1", ticket))}`;
@@ -3382,6 +3383,23 @@ describe("the design review and the cleanup run (#236)", () => {
     expect(seen).toEqual([`review ${specHash(text).slice(0, 8)}`]);
   });
 
+  it("a bug-lane ticket gets a design review only when its spec writes a design, as for an interface change", async () => {
+    const text = SPEC("bug").replace("One check in the service; no new module.", "none");
+    mkdirSync(join(home, "specs", "ledger", "PROJ-1"), { recursive: true });
+    writeFileSync(join(home, "specs", "ledger", "PROJ-1", "spec.md"), text);
+    await started();
+    const seen: string[] = [];
+    const steps = designSteps(seen);
+    const none = await pass(steps, "2026-11-07T09:00:00Z");
+    expect(seen).toEqual([]);
+    expect(none).toEqual(["log PROJ-1: wait: the bug lane needs a human's approval; the ticket has a START only"]);
+    const designed = spec("bug");
+    expect(await pass(steps, "2026-11-07T09:01:00Z")).toContain(
+      `log PROJ-1: design review at spec ${specHash(designed).slice(0, 8)}`,
+    );
+    expect(seen).toEqual([`review ${specHash(designed).slice(0, 8)}`]);
+  });
+
   it("a feature-lane ticket: coordinator's spec → design review → verify pass → posted → waits for the approval → build", async () => {
     const text = spec("feature");
     await started();
@@ -4433,5 +4451,19 @@ describe("the box's memory cap and the machine's one heavy run", () => {
     await tick(setup({ team, open: [open()], merged: [] }, [], { steps }));
     await held.release();
     expect(reviews).toBe(1);
+  });
+});
+
+describe("the dependency cache at a pass start (ADR-0034)", () => {
+  it("fills the cache again under the pass lock before any ticket is decided, and never in a dry run", async () => {
+    const order: string[] = [];
+    const cache = async () => {
+      order.push("cache");
+    };
+    const log: string[] = [];
+    await tick(setup({ team, open: [], merged: [] }, log, { cache }));
+    expect(order).toEqual(["cache"]);
+    await tick(setup({ team, open: [], merged: [] }, log, { cache, dryRun: true }));
+    expect(order).toEqual(["cache"]);
   });
 });

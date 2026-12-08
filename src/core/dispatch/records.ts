@@ -217,6 +217,8 @@ export type LastWriter =
 
 export type RunFolder = { readonly folder: string; readonly head: string };
 
+export type QaRun = { readonly kind: "none" } | { readonly kind: "done"; readonly from: string; readonly head: string };
+
 export type Summary = {
   readonly interrupted:
     | { readonly kind: "none" }
@@ -232,6 +234,7 @@ export type Summary = {
   readonly previousPatch: string;
   readonly implementerPatch: string;
   readonly testFirstDone: boolean;
+  readonly qa: QaRun;
   readonly readyFailures: number;
   readonly lastReady:
     | { readonly kind: "none" }
@@ -294,6 +297,7 @@ export const EMPTY: Summary = {
   previousPatch: "",
   implementerPatch: "",
   testFirstDone: false,
+  qa: { kind: "none" },
   readyFailures: 0,
   lastReady: { kind: "none" },
   lastVerify: { kind: "none" },
@@ -324,7 +328,7 @@ function patches(
   s: Summary,
   e: Extract<Event, { kind: "writer-ended" }>,
 ): Pick<Summary, "previousPatch" | "implementerPatch"> {
-  return e.mode === "cleanup"
+  return e.mode === "cleanup" || e.mode === "qa"
     ? { previousPatch: s.previousPatch, implementerPatch: s.implementerPatch }
     : { previousPatch: s.implementerPatch, implementerPatch: e.patch };
 }
@@ -356,10 +360,16 @@ function writerEnded(s: Summary, e: Extract<Event, { kind: "writer-ended" }>): S
     },
     ...writerTurn(s, e),
     testFirstDone: s.testFirstDone || testFirst,
+    qa: qaRunOf(s, e),
     rebaseRuns: s.rebaseRuns + Number(e.mode === "rebase"),
     ciRounds: s.ciRounds + Number(e.mode === "ci"),
     spent: addSpend(s.spent, e.spend ?? NO_SPEND),
   };
+}
+
+function qaRunOf(s: Summary, e: Extract<Event, { kind: "writer-ended" }>): QaRun {
+  const from = s.lastReady.kind === "ended" ? s.lastReady.head : "";
+  return e.mode === "qa" && e.outcome === "done" ? { kind: "done", from, head: e.head } : s.qa;
 }
 
 const UNPARKED: Parked = { kind: "none" };

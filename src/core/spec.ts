@@ -87,7 +87,7 @@ export function template(ticket: string): string {
     "",
     "## Design",
     "",
-    "<the design: its shape, parts, contracts and data; none only in the tiny and bug lanes>",
+    "<the design: its shape, parts, contracts and data; none in the tiny lane, and in the bug lane unless an interface changes>",
     "",
     "## Facts",
     "",

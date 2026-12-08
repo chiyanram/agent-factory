@@ -7,7 +7,7 @@ team. The keys are in [Settings](../reference/settings.md#settings).
 
 | run | model | set by |
 |---|---|---|
-| implementer, test-first, cleanup | `claude-opus-5-5` unless `FACTORY_WRITER_MODEL` names another full id | pinned in `src/core/writer/settings.ts`; an alias is refused; the lowest settings layer (a preference) |
+| implementer, test-first, cleanup, QA | `claude-opus-5-5` unless `FACTORY_WRITER_MODEL` names another full id | pinned in `src/core/writer/settings.ts`; an alias is refused; the lowest settings layer (a preference) |
 | automated review: rule finder and verify | `claude-sonnet-5-5` | pinned in `src/core/review/pinned.ts`; an alias is refused |
 | automated review: logic finder and verify | `claude-opus-5-5` | the same |
 | eval judge | `claude-sonnet-5-5` | the same |

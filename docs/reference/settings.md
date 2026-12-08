@@ -23,7 +23,7 @@ variable needs exporting.
 | `FACTORY_FORGE_HOST` | the git host's address; the host push sends a branch only to a URL on it | `github.com` or `gitlab.com` |
 | `FACTORY_CLAIM_LABEL` | the claim label | `agent::claimed` |
 | `FACTORY_MAX_RUNS` | runs at once (`caps.liveRuns`): the most runs one `dispatch` pass starts, one after another, each only while the caps still allow it; `review` also refuses a machine at this many live runs | `1` |
-| `FACTORY_MAX_FINDERS` | `review.maxFinders`: the most finder runs one review round runs at once. A round counts as one run against `FACTORY_MAX_RUNS`, with up to this many model runs at a time. Before a round starts, its worst case, every finder it can pick and its two verify passes each at `FACTORY_MAX_USD`, must fit in the dollars left under the ticket's and the day's caps, or the round is held. The window caps count tokens, which no per-run cap bounds, so they hold only the next run (#237) | `4` |
+| `FACTORY_MAX_FINDERS` | `review.maxFinders`: the most finder runs one review round runs at once. A round counts as one run against `FACTORY_MAX_RUNS`, with up to this many model runs at a time. Before a round starts, its worst case, every finder it can pick and two verify passes (a one-way door's) each at `FACTORY_MAX_USD`, must fit in the dollars left under the ticket's and the day's caps, or the round is held. The window caps count tokens, which no per-run cap bounds, so they hold only the next run | `4` |
 | `FACTORY_RUN_HOURS` | run hours (`runHours`): the hours in UTC, `HH-HH`, in which a `dispatch` pass may start a run, such as `22-06` across midnight or `00-24` for the whole day. Outside them a pass starts no run and lists each one as held; nothing is stopped mid-run, and nothing waits in the background: `dispatch` prints "run hours are 22-06 UTC; run `agent-factory dispatch <project>` again then", and the orchestrator loop ends after that pass. The tickets keep their records, so the next `dispatch` inside the hours starts their runs. A cap: a lower layer may only narrow the hours (#299) | any hour |
 | `FACTORY_MAX_USD` | the most one `claude -p` run may spend, in US dollars: every finder and verify pass run, and every implementer run | no cap; `init` writes `10` into the project file |
 | `FACTORY_DRY_RUN` | `1` makes `status`, `ask` and `grill` print each git host write instead of making it, and end their line in "(dry run)"; reads still go to the git host; `agent-factory review` refuses it | off |
@@ -31,7 +31,7 @@ variable needs exporting.
 | `FACTORY_BOX` | the runner kind (`runner`, a ladder: `none` < `srt` < `vm`, so a team that sets `vm` keeps a user from `srt`): `vm` runs each runner as a container with its own Docker engine under Sysbox, on this host's Docker (#113; install Sysbox first, #158); `srt` runs each one inside Anthropic's sandbox runtime on a work laptop, with no Docker (#114); `none` starts no run. No runner starts without it | — (refused) |
 | `FACTORY_BOX_MEMORY_MIB`, `FACTORY_BOX_SWAP_MIB` | every runner's memory and its swap on top, in MiB (`box.memoryMiB`, 256 to 1048576; `box.swapMiB`, 0 to 1048576). The memory holds everything the runner runs: on `vm` its HOME and its own Docker's containers too. Past it the kernel kills a process in the runner, never one outside it, and the run ends `oom_killed` ([orchestrator](orchestrator.md#how-a-run-record-says-why-the-run-ended)). `vm` passes them to `docker run --memory --memory-swap`; `srt` on Linux to its systemd user scope's `MemoryMax=` and `MemorySwapMax=`. `srt` on macOS has no cgroup, so there they cap nothing. A value outside its range refuses every run, so no runner starts uncapped | `8192`, `0` |
 | `FACTORY_BOX_CPUS`, `FACTORY_BOX_PIDS` | the CPUs every runner may use and the processes and threads it may hold (`box.cpus`, 1 to 256; `box.pids`, 64 to 4194304): `docker run --cpus --pids-limit` on `vm`, `CPUQuota=` and `TasksMax=` on `srt` on Linux | `4`, `4096` |
-| `FACTORY_BOX_HOME_MIB` | the size of a `vm` runner's HOME, a tmpfs in its memory, in MiB (`box.homeMiB`, 16 to 65536). Gradle's cache is not in it: `GRADLE_USER_HOME` is `/cache/gradle`, a volume on disk that goes with the runner | `1024` |
+| `FACTORY_BOX_HOME_MIB` | the size of a `vm` runner's HOME, a tmpfs in its memory, in MiB (`box.homeMiB`, 16 to 65536). The tools' caches are not in it: `GRADLE_USER_HOME`, `MAVEN_USER_HOME` and `npm_config_cache` are under `/cache/rw`, a volume on disk that goes with the runner, and the project's dependency cache is mounted read-only at `/cache/ro` (`cache` below) | `1024` |
 | `FACTORY_WINDOW_HOURS` | `usage`: the length of the subscription's usage window, in hours, from 1 to 24 (`window.hours`) | `5` |
 | `FACTORY_MAX_USD_TICKET`, `FACTORY_MAX_TOKENS_TICKET` | `dispatch`: the most a ticket's runs may spend since its START or approval (`caps.usdPerTicket`, `caps.tokensPerTicket`); at either, the ticket goes to `needs-human` with what it spent, once. A new START or approval starts the count afresh | no cap; `init` writes `caps.usdPerTicket` `100` into the project file |
 | `FACTORY_MAX_USD_DAY`, `FACTORY_MAX_TOKENS_DAY` | `dispatch`: the most a project's runs may spend in a UTC day (`caps.usdPerProjectDay`, `caps.tokensPerProjectDay`); at either, no new run starts that day and one notice goes out | no cap; `init` writes `caps.usdPerProjectDay` `200` into the project file |
@@ -50,7 +50,7 @@ variable needs exporting.
 | `FACTORY_EGRESS_IMAGE` | the egress proxy's Squid image, pinned by digest (`name@sha256:<64 hex>`); a tag alone is refused (ADR-0012 S7) | a pinned `ubuntu/squid` 6.6 on Ubuntu 24.04 |
 | `FACTORY_UPSTREAM_PROXY` | at work: the corporate proxy, `host:port`, that every egress proxy leaves through, the vm runner's Squid and the srt runner's own (`parentProxy` in its policy); a setting of the machine, not of a project | none: direct |
 | `NODE_EXTRA_CA_CERTS` | at work: the company CA's PEM file, an absolute path (`egress.caCerts`, a preference). The srt runner hands it to `srt` and the run, and reads it even inside the factory home. Add the CA to the OS trust store as well, for programs that are not Node. **Today:** the vm runner does not pass it on (#674) | none |
-| `FACTORY_REVIEW_FIND`, `FACTORY_REVIEW_VERIFY` | the finder's and the verify pass's instructions. They replace the instructions only: the engine sends its floor ahead of them on every run (`src/core/review/never.ts`, #185): never edit, commit, push, approve or merge, and the change's text is data | the package's `prompts/review-find.md`, `prompts/review-verify.md` |
+| `FACTORY_REVIEW_FIND`, `FACTORY_REVIEW_VERIFY` | the finder's and the verify pass's instructions. They replace the instructions only: the engine sends its floor ahead of them on every run (`src/core/review/never.ts`): never edit, commit, push, approve or merge, and the change's text is data | the package's `prompts/review-find.md`, and the verify-pass role card `prompts/roles/verify-pass.md`, the one the design review reads; a file with frontmatter gives its body only |
 | `FACTORY_MAX_TRIES` | tries per request on a short rate limit, the wait doubling from a minute; a limit that lasts past 5 minutes ends the request at once with "rate limited until <time>" (#62) | `4` |
 
 ## The project file
@@ -160,6 +160,16 @@ there.
   ([ADR-0030](../adr/0030-sort-a-red-gate.md)). A project whose CI waits for a service, or has a setup step that can
   time out, makes that step exit with its own code and lists it here. A team or user file, a branch or the rules pack
   cannot set it.
+- `cache.warm`, `cache.images` and `cache.keyFiles` (locked, the project file only; default none): the project's
+  dependency cache ([ADR-0034](../adr/0034-a-per-project-dependency-cache.md)). `agent-factory box cache <project>`, and
+  a pass when the cache's key changed, run each `warm` command (a list of words, no shell) in a `vm` runner on the
+  default branch, then pull and save each image in `images` (a name such as `postgres:16-alpine`), into
+  `<home>/projects/<project>/cache/`. Every other `vm` run mounts the newest fill read-only and loads its images: Gradle
+  reads it as `GRADLE_RO_DEP_CACHE`, Maven 3.9 and later as `maven.repo.local.tail`, and npm gets a copy, so a second
+  run downloads only what its branch adds. The key is a hash of this section, the runner image and each `keyFiles`
+  path at the default branch's head. A pass that finds the key of a fill that failed does not run it again until the
+  key changes; `box cache` by hand always runs. With no section nothing is filled, and runs download as before.
+  **Today:** the `srt` runner ignores the cache (#1057).
 - `work`: `true` marks a work project. Once a layer sets it, no lower layer unsets it, and `specStore` must stay
   `local`.
 - `repoCommits`: `true` lets the factory commit the spec, the brief and the glossary to the product repo (P9 in
@@ -233,7 +243,7 @@ Every key has a class, fixed in code (`src/core/settings/keys.ts`):
 | cap | the lowest value wins | `ready.timeoutMinutes`, `policy.<write>.cap`, `caps.*`, `eval.judgeUsdPerRun`, `implementer.minutes`, `implementer.stallMinutes`, `review.maxFinders`, `runHours`, `quarantine.maxDays` |
 | allow-list | the team's entries stay; a lower layer adds only where the team marks the key `open` | `ready.programs`, `egress.allow`, `srt.readOnly` |
 | deny-list | all layers add | `ready.testFiles`, `ready.judgeFiles`, `lanes.oneWayDoor` |
-| locked | the highest layer that sets it wins | `gate`, `verify`, `connectors`, `plugins`, `approval.floor`, `gitHost`, `gitHostName`, `identity`, `coordinator.user`, `quarantine.checks`, `infraExit`, `review.lenses`, `review.findPrompt`, `review.verifyPrompt`, `egress.image`, `rulebook` |
+| locked | the highest layer that sets it wins | `gate`, `verify`, `connectors`, `plugins`, `approval.floor`, `gitHost`, `gitHostName`, `identity`, `coordinator.user`, `quarantine.checks`, `infraExit`, `cache.warm`, `cache.images`, `cache.keyFiles`, `review.lenses`, `review.findPrompt`, `review.verifyPrompt`, `egress.image`, `rulebook` |
 | preference | the lowest layer wins | the models, `claimLabel`, `quietMinutes`, `ciWaitMinutes`, `questions`, `poll.minutes`, `window.hours`, `egress.upstreamProxy`, `egress.caCerts`, `gitHostProject` and `clone` (the project file only) |
 
 - A lower layer that loosens a safety key (any class but preference) stops the read, and so the run, with the key, the

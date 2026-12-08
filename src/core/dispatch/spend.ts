@@ -27,6 +27,7 @@ export type RunKind =
   | "test-first"
   | "implementer"
   | "cleanup"
+  | "qa"
   | "finder"
   | "verify pass"
   | "onboarder"
@@ -39,6 +40,7 @@ export const RUN_KINDS: readonly RunKind[] = [
   "test-first",
   "implementer",
   "cleanup",
+  "qa",
   "finder",
   "verify pass",
   "onboarder",

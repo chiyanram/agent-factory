@@ -5,6 +5,7 @@
 // git archive, whose .gitattributes could hide files (export-ignore) or rewrite them (export-subst); and no
 // .gitattributes at all, from the change or this machine, so no encoding, eol, ident or filter rule changes what the
 // reviewer reads. Then every symlink goes (a link to a rule file or out of the folder), then every rule file and folder.
+// copyPaths lays some files of another commit over a copy the same way, for a test run at the base (ready/red.ts).
 
 import { lstat, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -85,6 +86,21 @@ async function checkout(input: CopyInput): Promise<Done> {
   const read = await step(input, ["read-tree", input.sha]);
   const dropped = read.kind === "ok" ? await dropAttributes(input) : read;
   return dropped.kind === "ok" ? step(input, ["checkout-index", "-a"]) : dropped;
+}
+
+export async function copyPaths(
+  input: Omit<CopyInput, "prune"> & { readonly paths: readonly string[] },
+): Promise<Done> {
+  const at: CopyInput = { ...input, prune: "none" };
+  try {
+    const read = await step(at, ["read-tree", input.sha]);
+    const dropped = read.kind === "ok" ? await dropAttributes(at) : read;
+    const out = dropped.kind === "ok" ? await step(at, ["checkout-index", "-f", "--", ...input.paths]) : dropped;
+    await rm(join(input.into, "..", "index"), { force: true });
+    return out;
+  } catch {
+    return { kind: "failed", reason: `cannot lay the files of ${input.sha.slice(0, 8)} over ${input.into}` };
+  }
 }
 
 export async function copyCode(input: CopyInput): Promise<Done> {

@@ -68,6 +68,19 @@ keeps none. A line still being printed that is past the room left cuts the trace
 held. Each orchestrator pass first deletes the project's traces older than 30 days, by the time in the name, as
 `agent-factory trace` does. `agent-factory trace <project> <ticket>` lists them; with a trace's name it prints it
 (`src/core/dispatch/trace.ts`).
+Every implementer, test-first and cleanup run also keeps its session, so the same work's next run can resume it
+(ADR-0035). The host starts the CLI with a new session id and `CLAUDE_CONFIG_DIR=.factory/agent`, so the CLI writes
+its transcript in the clone as it goes. After the runner stops, however the run ended, the host keeps that transcript
+as `$FACTORY_HOME/runs/<project>/<ticket>/sessions/<role>.jsonl`, each line scrubbed and a line that is not JSON
+dropped, with `<role>.json` naming the CLI, the session id, how many runs the session holds and when it was kept;
+both are 0600, and the run's trace ends with one `{"type":"session"}` line that says whether it was kept. One role on
+one ticket keeps one session, the last run's. A run asked to resume gets the kept transcript put back under
+`.factory/agent/projects/kept/` and the CLI's `--resume`; with nothing kept, or a transcript that cannot be put back,
+it starts fresh. A transcript over 50 MB, or with no line, is not kept and the older one is deleted; a run whose CLI
+wrote none, such as one whose runner never started, leaves the kept one as it was. Each orchestrator pass deletes a
+session not kept again for 30 days (`src/core/agent/session.ts`). **Today:** no run asks to resume, so each run starts
+fresh and only its transcript is kept; #971 resumes the implementer's session for an answered question and its fix
+rounds.
 Each pass of an automated review round streams too (`--output-format stream-json --verbose`), and its answer is the
 stream's last result event. Each finder keeps its stream as `finder-<lens>-<time>.jsonl` and each verify pass as
 `verify-<time>.jsonl`, in the same folder, named in the round's `review-ended` line, or its `spent` line when a pass
@@ -88,16 +101,16 @@ the ticket's folder, where `agent-factory trace` lists them, though the `parked`
 Every implementer prompt also says to run subagents and commands in the foreground and wait for them (#192, `FOREGROUND`
 in `src/core/writer/prompt.ts`), so nothing is left in the background when the run ends.
 Every build run starts from its role card (#232): test-first, the implementer (fix, rework, CI and merge runs) or
-cleanup, from the engine's `prompts/roles/`. The prompt is the card's
+cleanup, from the engine's `prompts/roles/`, and so does a QA run. The prompt is the card's
 body, then the run's task in the engine's words, then the engine's floor (`FLOOR` in `src/core/writer/prompt.ts`),
 which no card can drop. The engine enforces the card's frontmatter (`src/core/process/cards.ts`): its `tools` are
 the run's only tools (`claude --tools`, with the task list, skills and subagents, which add no reach); its
 `must_not_see` leaves those inputs out of the run, on top of the role's own floor, and a card that leaves out what
 the run needs (the spec, its task) stops the run for a person; each field its `hand_off` names must be one the
 engine's schema for the role has, and what the run returns is read with that schema. A card that fails a check
-stops the run for a person. The design review's runs follow the same card rules. **Today:** the automated review's find
-and verify passes still read `prompts/review-find.md` and `prompts/review-verify.md`, not the finder and verify-pass
-cards: they and `prompts/eval-judge.md` stay until the automated review's eval has a baseline
+stops the run for a person. The design review's runs follow the same card rules. **Today:** the automated review's finders
+still read `prompts/review-find.md`, not the finder card; its verify pass reads the verify-pass card, the design
+review's. A change to either, or to `prompts/eval-judge.md`, needs an eval pass that proves it
 (`scripts/check-eval-proof.ts`).
 
 ## What a run record names
@@ -112,7 +125,8 @@ verify run; a ready check and the local verifier run no model, so their lines na
 - The end line (`writer-ended`, `review-ended`, `design-ended`, `spent` or `parked`) names `runs`: one entry per model
   run, each with `cli`, `asked`, and the `version` and `model` the CLI's own init event reported
   (`claude_code_version` and `model`). A review round's entries also name their `part`: the finder's lens, or
-  `verify` for a verify run, one per kind of finding, so a round can hold two.
+  `verify` for a verify run: one below the one-way door, one per kind of finding on a one-way door, so such a round
+  can hold two.
 - A run whose stream has no init event keeps `cli` and `asked` and has no `version` or `model`: read that as
   unreported, never as a guess. A run that died before its end line keeps its init event only in its trace.
 - Every Claude run starts with `DISABLE_AUTOUPDATER=1`, so no run updates its CLI mid-run.
@@ -480,6 +494,7 @@ runs none of these steps (its settings deny `dispatch`, `review` and `setup`).
 | the PR's ticket is approved (`agent-factory approval <project> <ticket>` exits 0), with `asks=0`, `needs_human=no` and no `stop` newer than the approval | `agent-factory dispatch <project>` (`approve` starts it): it claims the change and starts the implementer on a runner; in a lane with `test_first` (bug by default), the test-first run first |
 | a test-first run (a lane with `test_first`, bug by default) ended with a pushed `test:` commit and `asks=0` | the orchestrator loop starts the fix run |
 | the implementer's report is `done` and the host pushed and posted it | the ready check runs its evidence rows at the head on a runner; with a git host CI gate, the pass then waits for CI at the head, and runs `agent-factory review <project> <pr>` only once it is green |
+| the ready check passed at the implementer's head, in a lane with `qa` (feature and one-way door by default), and no QA run is done | the orchestrator loop starts the QA run, once, before CI and the review; its head then gets a ready check that first needs a test named for each `AC-n`, then runs QA's rows at the base, where each must fail; one that passes there, or an AC no test names, labels `needs-human` (a waiver at that head lets it on), and a QA test that fails at the head starts a rework run |
 | the ready check passed, the gate is the git host's CI, and CI at the head is running, pending or not started | wait on CI; the claim is kept, however long the wait; after `FACTORY_CI_WAIT_MINUTES` (default 120) since the ready check passed, label `needs-human` and ping |
 | an open Act on thread, or the gate is red from the code or for no known reason, with `needs_human=no` | the orchestrator loop starts a rework run; after 3 posted review rounds (a reused verdict is no round), label `needs-human`; after 2 CI rounds, label `needs-human`; a red head gets no review |
 | the gate is red from the infrastructure (every failed job: a host reason that is not a script failure, or an exit listed in `infraExit`) | the pass records a `gate-rerun` and asks the git host to retry the failed jobs, once per head, with no implementer run and no CI round; a second infra red at that head: label `needs-human` with the evidence |

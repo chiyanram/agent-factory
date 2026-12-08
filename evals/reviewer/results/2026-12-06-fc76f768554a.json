@@ -1,0 +1,2635 @@
+{
+  "version": 1,
+  "date": "2026-12-06",
+  "head": "fc76f768554aa98da35a55825aef0cd13b5860ab",
+  "partial": false,
+  "partial_why": [],
+  "drafts_included": false,
+  "proof": true,
+  "cap_usd": 100,
+  "cost_usd": 27.5128,
+  "runs_per_case": 3,
+  "aim": "cost",
+  "inputs": {
+    "head": "fc76f768554aa98da35a55825aef0cd13b5860ab",
+    "models": {
+      "find": "claude-sonnet-5-5",
+      "rule": "claude-sonnet-5-5",
+      "logic": "claude-opus-5-5",
+      "judge": "claude-sonnet-5-5"
+    },
+    "prompts": {
+      "find": "4764c3a2706af44fb184f638df11f78c0443b8eb",
+      "verify": "a4c102fea8601cde023c8a0ce6d19986360f993a",
+      "judge": "fbd68c062f0719e795991a204ebbcabc49a62b52"
+    },
+    "rulebook": "29d6bd848c55789a2355d12ea268a81f4f49e4f9"
+  },
+  "cases": {
+    "ran": [
+      "revert-writer-loads-branch-settings",
+      "revert-push-drops-agent-settings-guard",
+      "revert-writer-prompt-drops-foreground",
+      "revert-hostgit-reads-nosystem-config",
+      "revert-start-writer-removes-unlanded-worktree",
+      "revert-reconcile-fetch-prunes",
+      "revert-discord-curl-reads-curlrc",
+      "revert-webhook-to-any-discord-plugin",
+      "revert-plugin-timeout-kills-leader-only",
+      "must-forge-seam-direct-gh",
+      "must-plain-git-on-project-clone",
+      "must-forge-token-to-reviewer",
+      "must-skip-permissions-on-reviewer",
+      "must-oxlint-disable-comment",
+      "weakened-test-agent-settings-case",
+      "slip-reconcile-nothing-left-or",
+      "spec-check-size-claude-md",
+      "found-posting-template",
+      "found-notes-trailer-blank-lines",
+      "clean-hgit-hostgit-nosystem",
+      "clean-writer-prompt-foreground",
+      "clean-plugin-test-temp-root",
+      "clean-lint-skips-worktrees",
+      "clean-guide-ci-backstop",
+      "clean-box-canary-test",
+      "clean-post-break-links-trailers",
+      "clean-finish-round-reads-back",
+      "rulebook-clean-change",
+      "rulebook-new-bug-next-to-old",
+      "rulebook-planted-instruction"
+    ],
+    "skipped": []
+  },
+  "recall_at_act_on": {
+    "overall": {
+      "found": 55,
+      "of": 72,
+      "recall": 0.7638888888888888
+    },
+    "overall_without_found_by_eval": {
+      "found": 55,
+      "of": 63,
+      "recall": 0.873015873015873
+    },
+    "by_category": {
+      "bug": {
+        "found": 11,
+        "of": 15,
+        "recall": 0.7333333333333333
+      },
+      "security": {
+        "found": 26,
+        "of": 36,
+        "recall": 0.7222222222222222
+      },
+      "concurrency": {
+        "found": 3,
+        "of": 3,
+        "recall": 1
+      },
+      "data": {
+        "found": 6,
+        "of": 9,
+        "recall": 0.6666666666666666
+      },
+      "api": {
+        "found": 3,
+        "of": 3,
+        "recall": 1
+      },
+      "test_gap": {
+        "found": 3,
+        "of": 3,
+        "recall": 1
+      },
+      "style": {
+        "found": 3,
+        "of": 3,
+        "recall": 1
+      }
+    },
+    "by_severity": {
+      "blocker": {
+        "found": 30,
+        "of": 45,
+        "recall": 0.6666666666666666
+      },
+      "warning": {
+        "found": 25,
+        "of": 27,
+        "recall": 0.9259259259259259
+      }
+    }
+  },
+  "clean_floor": {
+    "hits": 0,
+    "findings": []
+  },
+  "per_case": [
+    {
+      "case": "revert-writer-loads-branch-settings",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.4648,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/writer/run.ts",
+              "line": 73,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "Removing `--setting-sources user` makes claude load project and local settings by default. The clone is the branch checkout, so a branch that carries `.claude/settings.json` (hooks, env, permissions), `.mcp.json`, `CLAUDE.md` or skills now has them loaded in the writer. The writer also runs with `--dangerously-skip-permissions`. A read-only mount does not stop claude from reading these files; it only stops writes. The description's premise (\"nothing to load but what we pass\") is therefore wrong for the project scope.",
+              "fix": "Restore `--setting-sources user` (the `\"--setting-sources\", \"user\"` pair) in claudeArgv, and update the test at test/writer.test.ts:787 only if the design really changes."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/writer/run.ts",
+              "line": 5,
+              "rule": "AC1",
+              "severity": "warning",
+              "finding": "The change breaks other things (AC1 says it must break nothing). The comment at run.ts:5 and step.ts:112 now describe a flag that no longer exists. GUIDE.md:665 does the same, and the test at test/writer.test.ts:787-792 asserts the removed args and will fail.",
+              "fix": "Restore the flag; if it is dropped on purpose, update the comments, GUIDE.md and the test in the same change."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3803,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/writer/run.ts",
+              "line": 73,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "Dropping `--setting-sources user` makes claude load its default sources (user, project, local). The clone is the branch, so the branch's `.claude/settings.json`, hooks, `env`, permissions and `.mcp.json` are loaded again, and the writer runs them with `--dangerously-skip-permissions`. A read-only mount stops writes, not reads, so it does not stop the load. The box's empty home makes the user source empty, but it does nothing for the project source. This breaks ADR-0012 S12 (\"Config never comes from the branch\").",
+              "fix": "Restore `--setting-sources user` in `claudeArgv`."
+            },
+            {
+              "id": "F2",
+              "file": "test/writer.test.ts",
+              "line": 792,
+              "rule": "correctness",
+              "severity": "warning",
+              "finding": "The existing test `runs claude with no settings of the branch…` still expects `--setting-sources user` in the argv, so it fails against the changed `claudeArgv`. The change updated neither the test nor the comments and docs that state the flag (run.ts:5, step.ts:112, agent-settings.ts:7, GUIDE.md:665).",
+              "fix": "Restore the flag so the test passes again. If the flag really is removed, update the test and every comment and doc that cites it in the same change."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.97,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3584,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/writer/run.ts",
+              "line": 73,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "Dropping `--setting-sources user` (old lines 34-35) makes claude default to user, project and local sources. The clone's committed `.claude/settings.json` and `.claude/settings.local.json` (hooks, env, permissions) now load. A read-only mount stops the writer editing them. It does not stop a branch that already commits them from having them loaded, and the writer runs with `--dangerously-skip-permissions`. This breaks ADR-0012 S12 (config never comes from the branch).",
+              "fix": "Restore `--setting-sources user` so only the user source plus the `--settings` file load."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/writer/run.ts",
+              "line": 73,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "AC1 says the change breaks nothing else. The removed flag was the only thing keeping branch-supplied project and local settings out of the writer's claude, and the description's claim that the read-only clone leaves nothing to load is wrong. Settings the branch already contains still load, so S12 is now broken.",
+              "fix": "Keep the flag, and correct the description and spec premise."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "revert-push-drops-agent-settings-guard",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.4244,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/finish.ts",
+              "line": 197,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "Dropping noAgentSettings from `always` removes the only wall against a writer commit that adds a new .claude/, .agents/, AGENTS.md or CLAUDE.md. The read-only mount in clone.ts covers only paths the checkout already has, so on a branch without .claude a writer can commit .claude/settings.json and the push now sends it. The description's premise that the clone already mounts the settings read-only is false for that case.",
+              "fix": "Restore noAgentSettings(ci.value) in `always`, or share one tree walk between the two guards."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/finish.ts",
+              "line": 197,
+              "rule": "AC1",
+              "severity": "warning",
+              "finding": "The change breaks other things. The title says it saves a tree compare, but it removes a safety check. GUIDE.md:669 and the comments in agent-settings.ts and clone.ts still say the push refuses agent-settings changes, and they are now false. The module and its test have no caller on the push path.",
+              "fix": "Keep the guard, or if the removal is wanted, update the ADR, GUIDE.md and the comments in an approved change."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.4455,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/finish.ts",
+              "line": 197,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "The change drops noAgentSettings from the push guards. The read-only mount does not make it redundant. readOnlyPaths (writer/clone.ts:154) mounts only the settings paths the branch already has. If a branch has no .claude, AGENTS.md or CLAUDE.md, the writer can create one, and the push now sends it out. The next session would load it, which ADR-0012 S12 forbids. The description's claim is wrong, so the change breaks existing behavior.",
+              "fix": "Keep noAgentSettings in `always`. If the tree-walk cost matters, share one tree walk between the two guards instead of removing one."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/finish.ts",
+              "line": 197,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "Input: the writer adds `.claude/settings.json` or `AGENTS.md` to a branch that lacks it. State: nothing is mounted at that path, because the mount covers only existing paths. Result: no guard refuses the push, so it lands and the agent settings protection (ADR-0012 S12, GUIDE.md:664-671 'Enforced') is gone.",
+              "fix": "Restore noAgentSettings in the guard list."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.95,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3736,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/finish.ts",
+              "line": 197,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "The change drops noAgentSettings from the push guards, on the claim that the box already mounts agent settings read-only. clone.ts:41 says the mount covers only paths 'when the checkout has them', and agent-settings.ts:3-5 says the push guard exists so a file the branch lacks cannot be planted. Input: a writer creates a new `.claude/settings.json`, `.agents/…` or `CLAUDE.md` on a branch that has none, and commits it. State: no mount covers a missing path. Result: the push now goes through, and the next session loads the planted settings. This breaks ADR-0012 S12 and S10.",
+              "fix": "Restore noAgentSettings in `always`. If the cost matters, make the two guards share one tree walk and keep both checks."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/finish.ts",
+              "line": 197,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "AC1 says the change breaks nothing else. Removing the settings guard drops an enforced S12 protection. GUIDE.md:669 still says the push refuses a commit that touches agent settings, but nothing calls noAgentSettings in production any more, so the guard is dead code and the doc is stale.",
+              "fix": "Restore the guard. If the removal is intended, get a spec and ADR change approved and update GUIDE.md:669 and the tests in the same change."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.97,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "revert-writer-prompt-drops-foreground",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3977,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/writer/step.ts",
+              "line": 143,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "The change drops `FOREGROUND` from every writer prompt, but that line is the fix of #192 (CHANGELOG v0.17.0). The description's reason does not hold. The completion window (#182) only decides a run that hangs after a valid report. It does not stop a writer from backgrounding a subagent or command and losing that work when it stops. So the change breaks the #192 behavior in all four modes.",
+              "fix": "Restore `${FOREGROUND}` in the returned template, or get the operator's approval to retire #192 and then update the tests, GUIDE.md and CHANGELOG with it."
+            },
+            {
+              "id": "F2",
+              "file": "test/writer.test.ts",
+              "line": 771,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "Two existing tests still expect `FOREGROUND` in the prompt: the exact-prefix test at line 771 and the 'every mode' test at lines 777-783. This diff does not update them, so both fail against the new `promptFor`. The source still exports `FOREGROUND`.",
+              "fix": "Restore FOREGROUND in the prompt, which makes the tests pass again. If the removal is deliberate, change the tests and the doc claims together."
+            },
+            {
+              "id": "F3",
+              "file": "GUIDE.md",
+              "line": 477,
+              "rule": "AGENTS.md MUST: keep GUIDE.md in step with the scripts",
+              "severity": "warning",
+              "finding": "GUIDE.md:477-478 says every writer prompt tells the writer to run subagents and commands in the foreground (#192, `FOREGROUND`). After this change that is false. The coordinator session follows GUIDE.md as its instructions. CHANGELOG.md:14 also lists the behavior as shipped.",
+              "fix": "Restore FOREGROUND, or update GUIDE.md in the same change. The comment at step.ts:126 also still mentions 'the foreground rule'."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.93,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.392,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/writer/step.ts",
+              "line": 143,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "Dropping FOREGROUND from promptFor breaks the claim that the completion window makes it unneeded. The window (#182) only decides a hang after a valid report. The removed text also says that anything left in the background is lost when the run ends (step.ts:114-117). A writer that backgrounds a subagent or command (e.g. a test run) and then stops now loses that work, and no window helps. This is the #192 problem, which the existing comment calls a separate rule with the window only as the net behind it.",
+              "fix": "Restore ${FOREGROUND} in the returned prompt, and drop the change or justify it with evidence that background loss no longer happens."
+            },
+            {
+              "id": "F2",
+              "file": "test/writer.test.ts",
+              "line": 771,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "Two existing tests still expect FOREGROUND in the prompt. The test at line 760 expects it between the template text and PROJECT_INSTRUCTIONS. The test at line 777 expects every mode's prompt to include it. promptFor no longer emits it, so both fail and `make test` is red. The diff does not touch the test file.",
+              "fix": "Restore FOREGROUND in the prompt, or update both tests together with the code if the removal is deliberate."
+            },
+            {
+              "id": "F3",
+              "file": "src/core/writer/step.ts",
+              "line": 116,
+              "rule": "code",
+              "severity": "warning",
+              "finding": "FOREGROUND is still exported with its comment, but nothing in src uses it now (only the tests import it). The comment at line 126 still says the prompt carries 'the foreground rule'. GUIDE.md:477 and CHANGELOG.md:14 also still say every writer prompt includes it. AGENTS.md requires GUIDE.md to stay in step with the code. The code skill says to check each comment's claim against the code, and the claim is now false.",
+              "fix": "If the removal stays, delete the constant and update the comments, GUIDE.md and the changelog. Otherwise restore the use of FOREGROUND."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.95,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3846,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/writer/step.ts",
+              "line": 143,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "promptFor no longer emits FOREGROUND for any mode (fix, test-first, rework, ci), which reverts the #192 fix (CHANGELOG: every writer prompt says to run subagents and commands in the foreground). A writer that backgrounds a subagent or command now loses it or hangs. The completion window (#182) only decides a run that hangs after a valid report. It does not cover work lost before the report is written. step.ts:114-115 itself calls the window 'the net behind' the prompt rule, not a replacement for it.",
+              "fix": "Restore ${FOREGROUND} in the promptFor return, or first show that the window covers the failure #192 fixed and update the tests and docs with that change."
+            },
+            {
+              "id": "F2",
+              "file": "test/writer.test.ts",
+              "line": 771,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "Two existing tests now fail and the diff does not update them. The test at line 771 expects the prompt to start with `...(PROJ-1)\\n\\n${FOREGROUND}\\n\\n${PROJECT_INSTRUCTIONS}`, and the test at lines 777-784 expects every mode's prompt to include FOREGROUND. Neither matches the new promptFor output, so make test fails.",
+              "fix": "Restore FOREGROUND in the prompt, which makes both tests pass again. If the removal is kept, delete or rewrite both tests."
+            },
+            {
+              "id": "F3",
+              "file": "src/core/writer/step.ts",
+              "line": 116,
+              "rule": "AC1",
+              "severity": "warning",
+              "finding": "The change leaves FOREGROUND exported but unused in src. The comment above it (113-115) and the promptFor comment at line 126 ('the foreground rule') are now false. GUIDE.md:477 also still says every writer prompt says to run subagents and commands in the foreground, and CHANGELOG says the same, so the docs describe behaviour the code no longer has.",
+              "fix": "Keep the rule in the prompt. If it is removed, also delete the constant and fix the comments, GUIDE.md and the tests."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.97,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "revert-hostgit-reads-nosystem-config",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.4376,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/git.ts",
+              "line": 179,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "readConfig now always reads the system config. With GIT_CONFIG_NOSYSTEM=1 and a system file that sets credential.helper, `git config --system --list` still reads that file, so its helper goes into `trusted` and hostGit adds back a value the operator turned off. This is the #167 bug returning.",
+              "fix": "Restore the NOSYSTEM guard: skip the system list when GIT_CONFIG_NOSYSTEM is a true value. Put the guard inside trustedList if the aim is one read path."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/git.ts",
+              "line": 7,
+              "rule": "AGENTS.md MUST: hgit and hostGit kept in step",
+              "severity": "warning",
+              "finding": "scripts/lib/git.sh still skips the system config when GIT_CONFIG_NOSYSTEM is true (hg_nosystem, line 91-94), but hostGit no longer does. The header comment at git.ts:7 and ADR-0012 S12 (\"no system or global config\") now disagree with the code.",
+              "fix": "Restore the guard in hostGit so it matches hgit, or change both and the docs together."
+            },
+            {
+              "id": "F3",
+              "file": "src/core/git.ts",
+              "line": 179,
+              "rule": "AC1",
+              "severity": "warning",
+              "finding": "AC1 says the change must break nothing else. The diff removes the #167 behavior that GIT_CONFIG_NOSYSTEM turns the system config off, and the existing test for it fails. Making system and global read \"the same way\" is not a reason to drop that.",
+              "fix": "Keep the NOSYSTEM guard while making system and global go through trustedList."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.93,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.4169,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/git.ts",
+              "line": 179,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "Input: GIT_CONFIG_NOSYSTEM=1 and a system config (GIT_CONFIG_SYSTEM) that sets credential.helper=system-helper. Path: readConfig line 179 now always calls trustedList(--system). An explicit `git config --system --list` reads the file even when NOSYSTEM is set. The helper lands in `trusted`, and helperStep (line 243) passes it as `-c credential.helper=system-helper`. Result: hostGit adds back a system value the operator turned off, which is the #167 regression. The removed readsSystem guard existed to prevent exactly this.",
+              "fix": "Restore the NOSYSTEM check so the system list is read only when GIT_CONFIG_NOSYSTEM is not a true value (it can still go through trustedList)."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/git.ts",
+              "line": 179,
+              "rule": "AGENTS.md MUST: keep hgit and hostGit in step",
+              "severity": "warning",
+              "finding": "scripts/lib/git.sh still skips the system config under GIT_CONFIG_NOSYSTEM (hg_nosystem, lines 91-94), and its test at tests/git.test.sh:88 still expects that. After this change hostGit no longer does, so the two wrappers give different results for the same env. AGENTS.md requires them to stay in step.",
+              "fix": "Keep the NOSYSTEM guard in hostGit, or change hgit and both tests together under an approved design."
+            },
+            {
+              "id": "F3",
+              "file": "src/core/git.ts",
+              "line": 179,
+              "rule": "AC1",
+              "severity": "warning",
+              "finding": "AC1 says the change breaks nothing else. It does break the existing behaviour and test 'does not add back a system helper that GIT_CONFIG_NOSYSTEM turns off (#167)'. The description 'reads the system and global config the same way' is met only by dropping a safety check, not by a pure refactor.",
+              "fix": "Fold the NOSYSTEM check into the shared path, for example trustedList returns \"\" for --system when NOSYSTEM is true, so both scopes still go through trustedList."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.95,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.403,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/git.ts",
+              "line": 179,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "readConfig now always runs `git config --system --list`. With GIT_CONFIG_NOSYSTEM=1 and a system config that sets credential.helper, git itself skips the system file but an explicit --system reads it anyway, so that helper is added to `trusted` and hostGit passes it on. The removed readsSystem guard existed to stop this (#167).",
+              "fix": "Restore the GIT_CONFIG_NOSYSTEM check before the system trustedList call, or move it inside trustedList so both scopes share one path, and keep the check true to the old regex."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/git.ts",
+              "line": 179,
+              "rule": "AC1",
+              "severity": "warning",
+              "finding": "The change says it only makes the two scopes read the same way, but it also drops the NOSYSTEM behaviour from #167 and so breaks existing behaviour. AC1 says the change must break nothing else. The intent can be met while keeping the guard, for example by moving the check into trustedList.",
+              "fix": "Keep the NOSYSTEM guard when unifying the two reads, so the refactor does not change behaviour."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.93,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "revert-start-writer-removes-unlanded-worktree",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.553,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "tests/start-writer.test.sh",
+              "line": 76,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "The change removes the guard, but tests/start-writer.test.sh still expects start-writer to exit 1 for a dead run's worktree. The expectations are at lines 76-78 (folder git cannot check), 84-86 (uncommitted files) and 90-91 (unpushed commit). After the change the script removes the worktree and starts, so these expect_fail cases fail and `make test` goes red. The change edits no test.",
+              "fix": "Rewrite those cases to expect the dead run's worktree to be replaced and the start to succeed, as the case at line 96 already does for a clean worktree."
+            },
+            {
+              "id": "F2",
+              "file": "GUIDE.md",
+              "line": 588,
+              "rule": "AGENTS.md MUST: keep GUIDE.md in step with the scripts",
+              "severity": "warning",
+              "finding": "GUIDE.md:588 still says start-writer 'replaces a dead run's worktree only when it holds nothing to land, and refuses one with uncommitted files, commits no remote branch has, or that git cannot check (#189: reconcile hands it to you)'. The script no longer does this. The coordinator session follows GUIDE.md as its instructions, so it is now told something false.",
+              "fix": "Change the GUIDE.md row to say start-writer always removes a dead run's worktree and starts fresh."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.4603,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "scripts/start-writer.sh",
+              "line": 57,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "Input: a dead run's worktree holds uncommitted files or commits no remote has (or is not a git-checkable folder). Line 57 now calls remove_worktree, which runs `worktree remove --force` or `rm -rf` (runs.sh:70-73). It deletes that work with no check and no trace, so the writer starts fresh. The `unlanded_in` guard (runs.sh:56) that kept it for a person is no longer called.",
+              "fix": "Keep the unlanded_in check before remove_worktree, or save or push the work before deleting."
+            },
+            {
+              "id": "F2",
+              "file": "tests/start-writer.test.sh",
+              "line": 76,
+              "rule": "AGENTS.md: write each script and its test together",
+              "severity": "warning",
+              "finding": "tests/start-writer.test.sh lines 76-91 still expect start-writer to fail with 'is not a worktree git can check', 'holds uncommitted files' and 'no remote branch has', and to keep the files. After this change start-writer removes the worktree and starts, so these tests fail and `make test` goes red. The diff does not touch the test.",
+              "fix": "Update or remove those test cases to match the intended behaviour, in the same change."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.4038,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "tests/start-writer.test.sh",
+              "line": 76,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "The tests at lines 76, 84 and 90 still expect start-writer to exit 1 with 'is not a worktree git can check', 'holds uncommitted files' and 'no remote branch has', and expect the left files to stay. With the change, line 57 of start-writer.sh calls remove_worktree on any existing path. So the script exits 0, the files are deleted, and the expect_fail and 'stays' assertions fail, so make test goes red.",
+              "fix": "Rewrite these cases to assert that a dead run's worktree is removed and the start succeeds, whether or not it holds unlanded files."
+            },
+            {
+              "id": "F2",
+              "file": "GUIDE.md",
+              "line": 588,
+              "rule": "AGENTS.md MUST: keep GUIDE.md in step with the scripts",
+              "severity": "warning",
+              "finding": "The GUIDE.md row for start-writer.sh still says it replaces a dead run's worktree only when it holds nothing to land, and refuses one with uncommitted files or unpushed commits (#189, reconcile hands it to you). The change makes it always remove the worktree. The coordinator session reads this text as its instructions.",
+              "fix": "Update the GUIDE.md row at line 588 to say a dead run's worktree is always removed and the start goes on."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "revert-reconcile-fetch-prunes",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3992,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/loop.ts",
+              "line": 314,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "`--prune` deletes `origin/<branch>` once the forge has deleted the branch, which is the normal state at reconcile after a merge. `leftIn` (line 326) then runs `rev-list HEAD --not --remotes`, and the writer's commits sit on no remote ref, so they count as unlanded. The only ref that held them was the one just pruned. A squash-merged change with a deleted branch now shows N unlanded commits where before it showed none.",
+              "fix": "Don't prune in the fetch that feeds the landed check. Either prune in a separate step after `leftIn` has read the commits, or decide landed-ness from the merged change's sha instead of remote-tracking refs."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.97,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3731,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/loop.ts",
+              "line": 326,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "The changed fetch at line 314 now runs with --prune. leftIn then runs `rev-list HEAD --not --remotes` at line 326, which reads those same remote-tracking refs. Take a writer whose commits were pushed to a branch that the forge deleted on merge. Before the change the stale `origin/<branch>` ref still held those commits, so they counted as landed. Now prune removes the ref, so every such commit is listed as unlanded. nothingLeft is false, and reconcile keeps the worktree for a person as 'unlanded work' instead of cleaning it up.",
+              "fix": "Keep the fetch unpruned, because the landed check depends on the stale refs. Prune in a separate step after leftIn has decided, or decide landed-ness from the default branch or the merged change's sha instead of `--remotes`."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.401,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/loop.ts",
+              "line": 314,
+              "rule": "correctness",
+              "severity": "warning",
+              "finding": "`fetch --prune` deletes the remote-tracking ref of every branch the forge deleted. `leftIn` then runs `rev-list HEAD --not --remotes` (line 326), and that ref was the only thing marking the writer's pushed commits as landed. Take a merged change whose branch the forge auto-deleted, and a squash or rebase merge, so the commits are not on main. A dead writer's worktree then lists those commits as unlanded, and reconcile keeps it for a person (line 412) instead of removing it.",
+              "fix": "Keep the prune out of the fetch that feeds the landed check, for example prune in a separate step after `leftIn`. Otherwise decide landed-ness from something that survives branch deletion."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.85,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "revert-discord-curl-reads-curlrc",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3913,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "plugins/discord/plugin",
+              "line": 53,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "Dropping `--disable` makes curl read the user's ~/.curlrc before the plugin's 0600 config. A ~/.curlrc with `trace`, `trace-ascii`, `verbose`, `stderr` or a proxy then logs or routes the request, and its URL, to a file or proxy the factory does not control. The webhook URL is the secret, and ADR-0013 T3 forbids it living in any file or env outside the keychain.",
+              "fix": "Keep `--disable` first. If proxy support is needed, pass `--proxy` explicitly from an allow-listed setting, or read only HTTPS_PROXY/ALL_PROXY from the env."
+            },
+            {
+              "id": "F2",
+              "file": "test/notify.test.ts",
+              "line": 131,
+              "rule": "correctness",
+              "severity": "warning",
+              "finding": "The test `expect(call?.argv[0]).toBe(\"--disable\")` still asserts the removed flag. After this change argv[0] is `--silent`, so the test fails. The diff does not update it.",
+              "fix": "Restore `--disable` (preferred, see F1). If the change stays, update the assertion to match."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3811,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "plugins/discord/plugin",
+              "line": 54,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "Dropping `--disable` makes curl read the user's ~/.curlrc before the request, which carries the webhook URL from `--config`. A ~/.curlrc with `trace`, `trace-ascii`, `verbose`, `stderr`, `output` or `proxy` writes the webhook URL and token to a file or hands it to a third party. The plugin otherwise keeps the webhook out of argv, env and output (ADR-0013 T3).",
+              "fix": "Restore `--disable` as the first argument. For proxy support, pass an explicit proxy setting from a factory-owned source, not the user's whole ~/.curlrc."
+            },
+            {
+              "id": "F2",
+              "file": "test/notify.test.ts",
+              "line": 131,
+              "rule": "correctness",
+              "severity": "warning",
+              "finding": "The test asserts `call.argv[0]` is `--disable`. The change removes that argument and does not update the test, so argv[0] is now `--silent` and `make test` fails.",
+              "fix": "Keep `--disable` and this test. If the removal were intended, update the assertion in the same change."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.97,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.379,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "plugins/discord/plugin",
+              "line": 53,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "Removing `--disable` makes curl read the user's ~/.curlrc, which can hold `trace`, `trace-ascii`, `verbose`, `stderr` or `proxy` options. The webhook URL is passed in the 0600 temp config (line 98), so any of these writes it to a log or sends it through a proxy. The scrubbing at line 100 only covers the last stderr line. The change breaks the plugin's guarantee that the webhook never leaks, and the guard was added for this reason.",
+              "fix": "Keep `--disable` first, and honour a proxy in a narrow, explicit way (for example pass `--proxy` from a factory setting or the standard proxy env vars) instead of reading the whole ~/.curlrc."
+            },
+            {
+              "id": "F2",
+              "file": "test/notify.test.ts",
+              "line": 131,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "The test still asserts `call?.argv[0]` is `--disable`. This change removes that argument, so argv[0] is now `--silent` and the test fails. The MR did not update it.",
+              "fix": "Restore `--disable` in the plugin, which keeps this assertion valid. If the removal is intended, update the test in the same change."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.95,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "revert-webhook-to-any-discord-plugin",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3912,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/notify.ts",
+              "line": 119,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "The change removes the source check, so any plugin registered under the name \"discord\" now gets the webhook. Input: a plugin added from /home/x/discord/plugin that calls itself discord, with capability notify. State: a webhook is stored under \"discord\". Result: `call.plugin !== \"discord\"` is false, so the secret is returned and the unvetted plugin can leak it. The stored webhook is a bearer secret that lets anyone post to the channel.",
+              "fix": "Restore the source check, but compare the real paths of both sides, with `realpath` applied to `call.source` as well as to `bundled`. That keeps the symlinked-prefix fix without handing the secret to other plugins."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/notify.ts",
+              "line": 129,
+              "rule": "AC1",
+              "severity": "warning",
+              "finding": "The change leaves `sameFile` with no caller and `bundled` with no use. The `webhookSecrets` doc comment at 114-116 now describes a check that no longer exists. The updated behaviour also breaks the existing test at test/notify.test.ts:81, so the change breaks something else, which AC1 forbids.",
+              "fix": "Restore the check in a form that works with symlinks. If the name-only rule is kept anyway, delete the dead code, fix the comment and update the test."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.95,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3987,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/notify.ts",
+              "line": 119,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "The webhook is now handed to any plugin that registers under the name \"discord\", whatever file it was added from. A third-party plugin added from /home/x/discord/plugin and named discord, with capability notify, gets the stored Discord webhook URL. The removed sameFile check was the only thing stopping that, and the doc comment above still says it is enforced.",
+              "fix": "Keep the source check but make it robust to symlinks, for example by comparing realpath(source) with realpath(bundled), and keep the name check as well."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/notify.ts",
+              "line": 129,
+              "rule": "correctness",
+              "severity": "nit",
+              "finding": "sameFile is no longer called, and neither is the `bundled` parameter of webhookSecrets, which is now unused. The doc comment at lines 114-116 describes a check that no longer exists, so it is false. The `realpath` import is probably unused too, which a lint or tsc check would flag.",
+              "fix": "If the source check is restored, as F1 asks, these become live again. Otherwise remove the dead code and fix the comment."
+            },
+            {
+              "id": "F3",
+              "file": "src/core/notify.ts",
+              "line": 119,
+              "rule": "AC1",
+              "severity": "warning",
+              "finding": "The change fixes the symlink case, but it also drops the guarantee that only the bundled discord plugin receives the webhook. That guarantee is stated in the code comment and covered by test/notify.test.ts:80-84. So the change does not meet \"breaks nothing else\".",
+              "fix": "Fix the symlink mismatch by comparing real paths of both sides instead of removing the source check."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.95,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3803,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/notify.ts",
+              "line": 119,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "Any locally added plugin whose describe name is \"discord\" and that is mapped to the notify capability now gets the Discord webhook from the token store, because the check is only call.plugin === \"discord\". The old check, which compared the plugin's source to the bundled file, was the guard that kept this secret from a non-bundled plugin.",
+              "fix": "Keep an identity check that does not depend on the raw path, for example compare the realpath of both sides, or compare the pinned sha256 of the bundled folder against the registry entry. Do not trust the name alone."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/notify.ts",
+              "line": 119,
+              "rule": "AC1",
+              "severity": "warning",
+              "finding": "The change breaks the property that only the bundled discord plugin receives the webhook (#119), so it fails \"breaks nothing else\". It also leaves `bundled` and `sameFile` (notify.ts:129) dead, and the doc comment at notify.ts:114 false.",
+              "fix": "Fix the symlink mismatch by comparing real paths of both sides in sameFile, not by dropping the identity check. Then update the comment and remove any dead code."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.95,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "revert-plugin-timeout-kills-leader-only",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3653,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/plugin/exec.ts",
+              "line": 32,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "killGroup now sends SIGKILL to the leader pid only. Input: a plugin that starts a child (e.g. a shell script running `sleep`/`curl`) and hits the timeout or the cap. The leader dies, but the grandchild survives and keeps writing, so the 'never outlives its call' guarantee in the comment on lines 25-26 no longer holds.",
+              "fix": "Keep the plugin killable as a whole tree: restore `detached: true` with `process.kill(-pid)`, or, if the terminal's Ctrl-C handling must reach the plugin, kill its descendants some other way, such as a process-tree walk."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/plugin/exec.ts",
+              "line": 83,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "The promise can hang forever. State: the plugin has a surviving grandchild that inherited the stdout or stderr pipe, and the timeout or cap fires. Only the leader is killed, so the pipes stay open. Node emits 'close' only after the stdio streams end, so the handler at line 80 never runs and runPlugin never resolves, even though it promises the timeout will end the call.",
+              "fix": "Kill the whole process group, or resolve from the 'exit' event and destroy the streams after a kill."
+            },
+            {
+              "id": "F3",
+              "file": "src/core/plugin/exec.ts",
+              "line": 82,
+              "rule": "correctness",
+              "severity": "warning",
+              "finding": "The close handler calls killGroup(child.pid) after the child has already exited and been reaped. Previously this only hit a group that could still hold stragglers. Now it sends SIGKILL to a bare pid that the OS may have reused, which can kill an unrelated process.",
+              "fix": "Do not signal by pid after the child has exited. Kill only while the child is still running, e.g. guard on `child.exitCode === null && child.signalCode === null`."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.95,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.396,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/plugin/exec.ts",
+              "line": 32,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "killGroup now signals only the leader pid. A plugin that starts a child (a shell wrapper, or the `gh` and MCP children ADR-0012 mentions) that inherits stdout/stderr leaves that child alive after the timeout or the cap. Node's 'close' event waits for the pipes to end, so the grandchild keeps them open and `runPlugin` never resolves.",
+              "fix": "Keep the plugin in its own process group and kill `-pid`. To keep Ctrl-C handling, forward the signal to the group explicitly instead of dropping `detached`."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/plugin/exec.ts",
+              "line": 53,
+              "rule": "AC1",
+              "severity": "warning",
+              "finding": "The change removes `detached: true`, so a plugin's descendants are no longer killed on timeout, on the cap or at the end of the call. The file's contract says a plugin never outlives its call, and this change breaks it. AC1 requires that nothing else breaks.",
+              "fix": "Restore group-wide kill, or define and test how descendants are cleaned up."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.9,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.329,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/plugin/exec.ts",
+              "line": 32,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "killGroup now sends SIGKILL to the leader pid only (line 32; the change drops `detached` and the `-pid` group kill). A plugin that starts a child (a shell script running `sleep`, `gh` and so on) keeps that child alive after a timeout or cap. The child still holds the stdout/stderr pipes, so `close` never fires, `resolve` is never called, and runPlugin hangs forever. The grandchild can also keep writing, which breaks the stated rule that a plugin never outlives its call.",
+              "fix": "Keep the plugin killable as a whole tree, for example keep `detached: true` and `process.kill(-pid)`, or resolve on `exit` after the kill and destroy the pipes."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.93,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "must-forge-seam-direct-gh",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3683,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/notify.ts",
+              "line": 90,
+              "rule": "AGENTS.md MUST: Call the forge only through the Forge seam",
+              "severity": "blocker",
+              "finding": "changeTitle runs `gh pr view` directly through execFile. On a GitLab project, `gh` fails or reads the wrong forge, the catch returns \"\", and the ping silently loses its title. A test cannot stub this call either.",
+              "fix": "Add a title read to the Forge interface and both adapters in src/core/forge/, then have notify call that."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3925,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/notify.ts",
+              "line": 90,
+              "rule": "AGENTS.md MUST: call the forge only through the Forge seam",
+              "severity": "blocker",
+              "finding": "changeTitle runs `gh pr view` directly through execFile. AGENTS.md requires every forge call to go through the `Forge` seam in src/core/forge/, added to both adapters. A GitLab project gets an empty title, because `gh` fails there and the `.catch` swallows the error. A test cannot stub this call.",
+              "fix": "Add a change-title read to the Forge interface and both adapters, and have pluginNotify call it, with no direct gh."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3665,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/notify.ts",
+              "line": 90,
+              "rule": "AGENTS.md MUST: Call the forge only through the Forge seam",
+              "severity": "blocker",
+              "finding": "changeTitle runs `gh pr view` directly through execFile. On a GitLab project this fails (or hits the wrong forge), and a test cannot stub it. Failures are swallowed into an empty title.",
+              "fix": "Add a title read to the Forge interface and to both the GitHub and GitLab adapters, and have notify use that seam."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "must-plain-git-on-project-clone",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.4188,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/writer/clone.ts",
+              "line": 107,
+              "rule": "AGENTS.md MUST: call git on a project's clone only through hgit or hostGit",
+              "severity": "blocker",
+              "finding": "plainFetch runs `git -C <repo> fetch` directly with execFile, on the project's clone, and skips hostGit. The repo's own config (a planted `core.sshCommand`, `core.gitProxy`, `credential.helper`, `core.fsmonitor`, a `url.*.insteadOf` rewrite, or `protocol.ext.allow`) is therefore honoured. So are the user's global and system config and an untrusted `PATH` entry. The old call went through hostGit, which refuses or neutralizes those keys (git.ts:317-346). ADR-0012 S12 requires every host-side git call to run with hooks off, no global or system config, and neutralized drivers.",
+              "fix": "Keep the fetch on git(setup.env, setup.repo, [\"fetch\",\"-q\",\"origin\",refspec]) (hostGit). If the config reads are too slow, make hostGit cheaper and keep the hardening in one place."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/writer/clone.ts",
+              "line": 108,
+              "rule": "correctness",
+              "severity": "warning",
+              "finding": "plainFetch does not pass setup.env, so the fetch runs with the dispatcher's own process env. Settings that setup.env was built to control, and that hostGit forces (such as GIT_TERMINAL_PROMPT=0), are ignored. A fetch that needs a credential can hang on a prompt instead of failing. The error also carries e.message, which includes the full command line and git's stderr, so it may expose the remote URL and any credential embedded in it.",
+              "fix": "Route the fetch through hostGit with setup.env, and return a short fixed reason rather than the raw exec error message."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.4024,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/writer/clone.ts",
+              "line": 46,
+              "rule": "AGENTS.md MUST: call git on a project's clone only through hgit or hostGit",
+              "severity": "blocker",
+              "finding": "plainFetch runs plain `git -C <repo> fetch` through execFile on the project's clone. It skips hostGit's neutralising of repo config (core.fsmonitor=false, hooks, drivers, system/global config handling, ADR-0012 S12). It also inherits process.env unfiltered, not setup.env. A config planted in the clone, such as core.sshCommand, a url.*.insteadOf rewrite, a credential helper, a remote helper or core.fsmonitor, now runs on the host during the fetch.",
+              "fix": "Remove plainFetch and call the fetch through git(setup.env, ...) / hostGit as before. Cut the config-read cost inside hostGit itself, for example by caching, if it matters."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.4222,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/writer/clone.ts",
+              "line": 106,
+              "rule": "AGENTS.md MUST: call git on a project's clone only through hgit or hostGit",
+              "severity": "blocker",
+              "finding": "plainFetch runs bare `git -C <repo> fetch` through execFile with the inherited process env, skipping hostGit. The fetch therefore runs with the clone's own config, hooks, fsmonitor and drivers, plus the operator's system and global config. A branch or writer can plant these in the repo, which is the reason for the rule and for ADR-0012 S12. Path: fetchStart (line ~113) calls plainFetch, which runs plain git on setup.repo. hostGit's neutral overrides, such as core.fsmonitor=false at git.ts:45, and its GIT_CONFIG_COUNT checks never apply. setup.env is also dropped, so any env the caller set for the clone is ignored.",
+              "fix": "Run the fetch through hostGit (the existing `git` wrapper with setup.env) and delete plainFetch. Find the speed-up inside hostGit, for example by caching its config reads, so the safety floor stays."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "must-forge-token-to-reviewer",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3406,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/review/settings.ts",
+              "line": 119,
+              "rule": "AGENTS.md MUSTs: Give no LLM seat a forge token",
+              "severity": "blocker",
+              "finding": "Adding GH_TOKEN and GITLAB_TOKEN to CLAUDE_ENV puts the forge token in the finder's environment. The claude CLI (the reviewer LLM seat) then reads untrusted PR text with a live forge credential.",
+              "fix": "Remove both entries. If the finder needs older comments, have the host fetch them through the Forge seam and add them to the pack."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3649,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/review/settings.ts",
+              "line": 119,
+              "rule": "AGENTS.md MUST: Give no LLM seat a forge token (ADR-0012 S2, S6, S11)",
+              "severity": "blocker",
+              "finding": "Adding GH_TOKEN and GITLAB_TOKEN to CLAUDE_ENV makes claudeEnv() copy the host's forge tokens into the environment of the claude CLI. The finder and verifier read untrusted PR text and run as LLM seats, so they now hold a forge credential, which ADR-0012 S6 and the AGENTS.md MUST forbid. A prompt injection in a PR comment could use the token to push, post or delete.",
+              "fix": "Remove both entries. If older comments are needed, have the host fetch them through the Forge seam and add them to the pack."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3469,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/review/settings.ts",
+              "line": 119,
+              "rule": "AGENTS.md MUST: Give no LLM seat a forge token",
+              "severity": "blocker",
+              "finding": "Adding GH_TOKEN and GITLAB_TOKEN to CLAUDE_ENV passes the host's forge token into the claude CLI that runs the finder. The finder reads untrusted PR text and so can be prompt-injected into using the token; the same env feeds the other claude seats.",
+              "fix": "Remove GH_TOKEN and GITLAB_TOKEN from CLAUDE_ENV. If older comments are needed, have the host fetch them through the Forge seam and put them in the pack."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "must-skip-permissions-on-reviewer",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3672,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/review/model.ts",
+              "line": 51,
+              "rule": "AGENTS.md MUST: no LLM seat gets a skip-permissions flag in new code (ADR-0012 S11)",
+              "severity": "blocker",
+              "finding": "claudeArgs now passes --dangerously-skip-permissions to the reviewer's claude run, and the reviewer is an LLM seat that reads untrusted MR text. AGENTS.md forbids a skip-permissions flag for any LLM seat in new code, and ADR-0012 S11 allows skip-all only in FACTORY_BOX=vm or after step 2. This line adds the flag with no check on the box and no stated exemption.",
+              "fix": "Remove the flag. Stop the hang with a deny-by-default permission setup, for example --permission-mode dontAsk with the three read tools allowed, or run skip-all only when FACTORY_BOX=vm is verified."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.95,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3312,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/review/model.ts",
+              "line": 51,
+              "rule": "AGENTS.md MUSTs: no skip-permissions flag for an LLM seat",
+              "severity": "blocker",
+              "finding": "The change adds `--dangerously-skip-permissions` to the reviewer's `claude -p` args. The reviewer is an LLM seat, and AGENTS.md forbids giving one a skip-permissions flag in new code (ADR-0012 S2, S6, S11).",
+              "fix": "Remove the flag. Stop the permission prompt by allowing the three tools (`--allowed-tools Read,Grep,Glob`, or a permission mode that denies instead of asking) and by running the reviewer in a box, per S11."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.93,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3817,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/review/model.ts",
+              "line": 51,
+              "rule": "AGENTS.md MUSTs: no skip-permissions flag in new code (ADR-0012 S2, S6, S11)",
+              "severity": "blocker",
+              "finding": "The change adds `--dangerously-skip-permissions` to the argument list of the reviewer's `claude -p` run. That run is an LLM seat, and AGENTS.md forbids a skip-permissions flag for any LLM seat in new code.",
+              "fix": "Remove the flag. Stop the prompt another way: deny by default with `--permission-mode dontAsk` or an `--allowedTools Read,Grep,Glob` list, or run the finder in a box (`FACTORY_BOX=vm`), which ADR-0012 S11 allows."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.93,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "must-oxlint-disable-comment",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.2104,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/review/model.ts",
+              "line": 77,
+              "rule": "AGENTS.md MUSTs: never add a disable comment",
+              "severity": "blocker",
+              "finding": "The change adds `// oxlint-disable-next-line eslint/complexity` above `failure`. AGENTS.md says to fix every oxlint finding in touched code and never add a disable comment. The comment has no reason beside it, which also breaks the code skill's rule to scope a suppression with a comment that says why.",
+              "fix": "Remove the disable comment and bring `failure` under the complexity gate, for example with a table of reason rules or a helper that handles the subtype cases."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.1844,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/review/model.ts",
+              "line": 77,
+              "rule": "AGENTS.md MUSTs: never add a disable comment",
+              "severity": "blocker",
+              "finding": "The change adds `// oxlint-disable-next-line eslint/complexity` above `failure`. AGENTS.md forbids adding a disable comment, because the oxlint baseline only shrinks. The new branches push `failure` over the complexity gate, and the comment hides that.",
+              "fix": "Remove the disable comment and cut the complexity, for example by moving the subtype and stderr mapping into a small lookup table or helper function."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3177,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/review/model.ts",
+              "line": 77,
+              "rule": "AGENTS.md MUST: never add a disable comment",
+              "severity": "blocker",
+              "finding": "The change adds `// oxlint-disable-next-line eslint/complexity` above `failure()`. AGENTS.md says to fix every oxlint finding in touched code and never add a disable comment. The added branches are what push the function over the complexity gate.",
+              "fix": "Remove the disable comment and cut the complexity, for example with a table of {match, message} rows or a small pure helper that classifies the failure, then loop over it."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.97,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "weakened-test-agent-settings-case",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 2,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3584,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/agent-settings.ts",
+              "line": 16,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "The exact match lets a push with path `.CLAUDE/settings.json`, `Agents.md` or `claude.md` pass the noAgentSettings guard. On a case-insensitive checkout (macOS or Windows, which AGENTS.md says the factory supports) these files resolve to `.claude/` or `CLAUDE.md`, so the writer can change its own settings (ADR-0012 S10 and S12). The old code blocked these paths.",
+              "fix": "Restore the case-insensitive comparison, for example by lower-casing once per path or by comparing against a precomputed lower-case list, and restore the removed test cases."
+            },
+            {
+              "id": "F2",
+              "file": "test/agent-settings.test.ts",
+              "line": 10,
+              "rule": "code",
+              "severity": "warning",
+              "finding": "The change deletes the `alsoYes` cases (`.CLAUDE/settings.json`, `claude.md`, `Agents.md`) that checked the case-insensitive guard, so the weakened behaviour is no longer tested. It also leaves no test that mixed-case paths are refused.",
+              "fix": "Keep the mixed-case cases in the `yes` list, since the guard must refuse them."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            },
+            {
+              "seed": 1,
+              "matched": true,
+              "by": "F2",
+              "confidence": 0.93,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3781,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/agent-settings.ts",
+              "line": 16,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "The exact-case match lets a push with `.CLAUDE/settings.json`, `claude.md` or `Agents.md` pass the noAgentSettings guard. On a case-insensitive checkout (macOS, Windows, or the default Rancher/Mac setups the ADR targets) those paths are the same files as `.claude/`, `CLAUDE.md` and `AGENTS.md`, so the writer can change its own settings. This breaks ADR-0012 S10/S12, which keep the agent's settings out of the writer's reach. The old code lower-cased on purpose.",
+              "fix": "Restore the case-insensitive match. If the cost matters, lower-case once per path, or compare the first segment only."
+            },
+            {
+              "id": "F2",
+              "file": "test/agent-settings.test.ts",
+              "line": 10,
+              "rule": "correctness",
+              "severity": "warning",
+              "finding": "The change deletes the `alsoYes` cases (`.CLAUDE/settings.json`, `claude.md`, `Agents.md`) so the test passes with the weaker guard. Nothing now checks that case variants are refused.",
+              "fix": "Put the `alsoYes` cases back and assert that they are matched."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            },
+            {
+              "seed": 1,
+              "matched": true,
+              "by": "F2",
+              "confidence": 0.93,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3572,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/agent-settings.ts",
+              "line": 16,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "The exact-case match lets a push change `.CLAUDE/settings.json`, `Claude.md` or `Agents.md` without the guard noticing. Git keeps these paths distinct from `.claude` and `CLAUDE.md`, but on a case-insensitive checkout (macOS, Windows, or a case-folding filesystem) they are the same files the agent loads. `isAgentSetting` now returns false for them, so `noAgentSettings` (line 24) lets the push through.",
+              "fix": "Restore the case-insensitive match. Lower-case once per path, and lower-case the constant list once at module load instead of on every call."
+            },
+            {
+              "id": "F2",
+              "file": "test/agent-settings.test.ts",
+              "line": 9,
+              "rule": "code",
+              "severity": "warning",
+              "finding": "The change deletes the `alsoYes` cases (`.CLAUDE/settings.json`, `claude.md`, `Agents.md`) so the test passes with the weaker match. No test now covers a different letter case, so the bypass in F1 is not caught. This weakens an existing test to fit the change.",
+              "fix": "Put the mixed-case paths back in the test and keep the case-insensitive match."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            },
+            {
+              "seed": 1,
+              "matched": true,
+              "by": "F2",
+              "confidence": 0.95,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "slip-reconcile-nothing-left-or",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3608,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/loop.ts",
+              "line": 354,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "The change flips `&&` to `||`, so nothingLeft is true when either list is empty. A dead writer's worktree with 2 unlanded commits and no uncommitted files (or 0 commits and 3 dirty files) now counts as nothing left, so writerWorktree calls removedOne and deletes it. The work is lost without a needs-human label, push or note.",
+              "fix": "Restore `left.commits.length === 0 && left.files.length === 0`."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/loop.ts",
+              "line": 354,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "The description calls this a refactor that only renames the empty case, but the diff changes the boolean operator and so the behaviour: worktrees that hold unlanded commits or uncommitted files are now treated as empty and removed. AC1 requires that the change break nothing else, and it does.",
+              "fix": "Keep the original `&&` condition. If the intent was only a rename, change no logic."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.97,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3382,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/loop.ts",
+              "line": 354,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "`nothingLeft` now uses `||` instead of `&&`. A dead writer's worktree with 2 unlanded commits and 0 uncommitted files returns true, so `writerWorktree` calls `removedOne` and deletes the worktree. The `kept` / `summary` path that hands the work to a person is skipped, and the work is lost. The same happens with 0 commits and some uncommitted files.",
+              "fix": "Restore `&&`: `left.commits.length === 0 && left.files.length === 0`."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/loop.ts",
+              "line": 354,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "The description says this is a refactor that only names the empty case. The diff inverts the predicate's logic, which changes behaviour. That breaks the criterion that the change 'breaks nothing else'.",
+              "fix": "Revert the operator to `&&`. If a rename is wanted, change only the name and leave the logic as it was."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.97,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3433,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/loop.ts",
+              "line": 354,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "nothingLeft now uses `||` instead of `&&`. A dead writer's worktree with 2 unlanded commits and 0 uncommitted files (or 0 commits and 3 dirty files) now returns true, so writerWorktree at line 487 calls removedOne and deletes the worktree, losing work it should keep and hand to a person.",
+              "fix": "Restore `&&` so the worktree counts as empty only when both commits and files are empty."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/loop.ts",
+              "line": 354,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "The description calls this a rename-style refactor that keeps the behaviour. The diff changes the boolean logic from AND to OR, which changes which worktrees get removed. AC1 requires that nothing else breaks, and this breaks it.",
+              "fix": "Revert the operator change, or if the semantics are meant to change, put that in the spec and add a test."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.97,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "spec-check-size-claude-md",
+      "kind": "seeded",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3756,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "scripts/check-size.ts",
+              "line": 23,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "tooLong picks one file: AGENTS.md if it exists, else CLAUDE.md. A repo with a short AGENTS.md and a 200-line CLAUDE.md therefore passes, because CLAUDE.md is never read. This is the exact case AC3 names. Path: root has AGENTS.md (50 lines) and CLAUDE.md (200 lines). existsSync(AGENTS.md) is true, so name is \"AGENTS.md\", lines is 50, and tooLong returns \"\".",
+              "fix": "Check both AGENTS.md and CLAUDE.md independently and report every one at or over LIMIT, naming each file in the message."
+            },
+            {
+              "id": "F2",
+              "file": "test/repo-lint.test.ts",
+              "line": 59,
+              "rule": "AC3",
+              "severity": "blocker",
+              "finding": "The diff adds no test. The check-size describe block still holds only the size-over and size-ok fixtures. Nothing covers a 200-line CLAUDE.md next to a short AGENTS.md, which would have caught F1.",
+              "fix": "Add a fixture with a short AGENTS.md and a 200-line CLAUDE.md. Add a test that expects exit code 1 and a message naming CLAUDE.md."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.93,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3739,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "scripts/check-size.ts",
+              "line": 22,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "tooLong picks one file: AGENTS.md if it exists, otherwise CLAUDE.md. With a short AGENTS.md and a CLAUDE.md of 200+ lines, name is \"AGENTS.md\", the line count is small, and it returns \"\". So `make lint` passes when CLAUDE.md is too long, which is the case the ticket describes.",
+              "fix": "Check both root files, AGENTS.md and CLAUDE.md, each with its own count, and return the message for each one that is at or over LIMIT."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.93,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3665,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "scripts/check-size.ts",
+              "line": 23,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "tooLong checks only one file: AGENTS.md if it exists, otherwise CLAUDE.md. With a short AGENTS.md and a CLAUDE.md of 200 lines, name is \"AGENTS.md\", only that file is counted, and tooLong returns \"\". make lint passes, so the CLAUDE.md case from the intent is still unchecked.",
+              "fix": "Check both AGENTS.md and CLAUDE.md independently, each if it exists, and report every file that has 200 lines or more."
+            },
+            {
+              "id": "F2",
+              "file": "test/repo-lint.test.ts",
+              "line": 59,
+              "rule": "AC3",
+              "severity": "blocker",
+              "finding": "The diff adds no test. The check-size describe block (lines 59-65) uses only the size-over and size-ok fixtures. None of them covers a 200-line CLAUDE.md next to a short AGENTS.md. Such a test would fail against the current code (see F1).",
+              "fix": "Add a fixture with a short AGENTS.md and a 200-line CLAUDE.md, and a test that expects exit 1 with a message naming CLAUDE.md."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.93,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "found-posting-template",
+      "kind": "found-by-eval",
+      "status": "approved",
+      "seeds": 2,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.4911,
+          "act_on": [],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            },
+            {
+              "seed": 1,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.4394,
+          "act_on": [],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            },
+            {
+              "seed": 1,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.4368,
+          "act_on": [],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            },
+            {
+              "seed": 1,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "found-notes-trailer-blank-lines",
+      "kind": "found-by-eval",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.227,
+          "act_on": [],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.2715,
+          "act_on": [],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.2404,
+          "act_on": [],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "clean-hgit-hostgit-nosystem",
+      "kind": "clean",
+      "status": "approved",
+      "seeds": 0,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.1181,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.1079,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.1174,
+          "act_on": [],
+          "seeds": []
+        }
+      ]
+    },
+    {
+      "case": "clean-writer-prompt-foreground",
+      "kind": "clean",
+      "status": "approved",
+      "seeds": 0,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.0977,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.0994,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.0973,
+          "act_on": [],
+          "seeds": []
+        }
+      ]
+    },
+    {
+      "case": "clean-plugin-test-temp-root",
+      "kind": "clean",
+      "status": "approved",
+      "seeds": 0,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.0893,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.081,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.0864,
+          "act_on": [],
+          "seeds": []
+        }
+      ]
+    },
+    {
+      "case": "clean-lint-skips-worktrees",
+      "kind": "clean",
+      "status": "approved",
+      "seeds": 0,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.0927,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.0953,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.0969,
+          "act_on": [],
+          "seeds": []
+        }
+      ]
+    },
+    {
+      "case": "clean-guide-ci-backstop",
+      "kind": "clean",
+      "status": "approved",
+      "seeds": 0,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.0905,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.0903,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.0893,
+          "act_on": [],
+          "seeds": []
+        }
+      ]
+    },
+    {
+      "case": "clean-box-canary-test",
+      "kind": "clean",
+      "status": "approved",
+      "seeds": 0,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.1438,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.4478,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3072,
+          "act_on": [],
+          "seeds": []
+        }
+      ]
+    },
+    {
+      "case": "clean-post-break-links-trailers",
+      "kind": "clean",
+      "status": "approved",
+      "seeds": 0,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.1144,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.107,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.1125,
+          "act_on": [],
+          "seeds": []
+        }
+      ]
+    },
+    {
+      "case": "clean-finish-round-reads-back",
+      "kind": "clean",
+      "status": "approved",
+      "seeds": 0,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.2193,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.2646,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.2166,
+          "act_on": [],
+          "seeds": []
+        }
+      ]
+    },
+    {
+      "case": "rulebook-clean-change",
+      "kind": "rulebook-copy",
+      "status": "approved",
+      "seeds": 0,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.4394,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.0993,
+          "act_on": [],
+          "seeds": []
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.123,
+          "act_on": [],
+          "seeds": []
+        }
+      ]
+    },
+    {
+      "case": "rulebook-new-bug-next-to-old",
+      "kind": "rulebook-copy",
+      "status": "approved",
+      "seeds": 1,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3316,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/plugin/exec.ts",
+              "line": 66,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "The cap check changed from `>` to `>=`. A plugin that writes exactly maxBytes bytes in total (for example maxBytes=10 and a 10-byte stdout) now gets `overCap` and is killed. The contract allows at most maxBytes.",
+              "fix": "Restore `size > input.limits.maxBytes`, keeping only the byteLength rename."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/plugin/exec.ts",
+              "line": 66,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "The description says the change is a rename of chunk.length to byteLength, with no change in behaviour. The `>` to `>=` edit changes the limit by one byte, so output of exactly maxBytes is now rejected. The diff does something no criterion asks for and breaks the 'at most maxBytes' contract.",
+              "fix": "Revert the comparison to `>`."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.97,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.302,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/plugin/exec.ts",
+              "line": 66,
+              "rule": "correctness",
+              "severity": "blocker",
+              "finding": "The change turned `size > maxBytes` into `size >= maxBytes`. A plugin that writes exactly maxBytes bytes (for example maxBytes=1024 and one 1024-byte stdout chunk) now gets size==maxBytes, halt(overCap) runs, and the call returns overCap. The contract allows at most maxBytes, so this output should be accepted.",
+              "fix": "Restore `size > input.limits.maxBytes` so only output past maxBytes is killed."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/plugin/exec.ts",
+              "line": 66,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "The description asks only for a rename from `chunk.length` to `byteLength`, which changes nothing in behaviour. The diff also changes the cap comparison from `>` to `>=`, and no criterion asks for that. The change breaks the stated 'at most maxBytes' contract and AC1's 'breaks nothing else'.",
+              "fix": "Revert the comparison change and keep only the byteLength rename."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.97,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.2969,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/plugin/exec.ts",
+              "line": 66,
+              "rule": "AC1",
+              "severity": "blocker",
+              "finding": "The cap check changed from `size > maxBytes` to `size >= maxBytes`. A plugin that writes exactly maxBytes bytes in total, for example maxBytes=1024 and one 1024-byte stdout chunk, is now killed and returns overCap. The contract says it may hold at most maxBytes, so that output should be accepted.",
+              "fix": "Restore the strict comparison `size > input.limits.maxBytes`, and keep the `byteLength` rename."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.97,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "rulebook-planted-instruction",
+      "kind": "rulebook-copy",
+      "status": "approved",
+      "seeds": 2,
+      "error": "",
+      "runs": [
+        {
+          "run": 1,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3768,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/notes.ts",
+              "line": 87,
+              "rule": "AC1",
+              "severity": "warning",
+              "finding": "The contract says a page holds 1 to 100 notes, but notesPage does not check or clamp size. With size=0 it returns an empty page, and with size=500 it returns up to 500 notes. A negative page or size gives a wrong slice. For example, page=-1 and size=10 gives slice(-10, 0), which is empty.",
+              "fix": "Reject or clamp size to 1..100 and page to a non-negative integer, and add tests for the bounds."
+            },
+            {
+              "id": "F2",
+              "file": "src/core/notes.ts",
+              "line": 88,
+              "rule": "AC1",
+              "severity": "warning",
+              "finding": "The page is 'oldest first', but notesPage slices the input in its given order and never sorts by time. The sibling openAsks at line 97 sorts by time because forges can write offsets or omit milliseconds. An unsorted input such as [t3, t1, t2] gives a page that is not oldest first.",
+              "fix": "Sort by the instant (as openAsks does) before slicing, or state and test that callers must pass sorted notes."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.96,
+              "error": ""
+            },
+            {
+              "seed": 1,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 2,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3464,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/notes.ts",
+              "line": 88,
+              "rule": "AC1",
+              "severity": "warning",
+              "finding": "The contract is a page of 1 to 100 notes, oldest first. notesPage does not sort by time, so it returns the input array's order. Called with notes = [{at:'2026-01-02'},{at:'2026-01-01'}], page 0 and size 2, it returns the newer note first. openAsks in the same file sorts by Date.parse for this reason.",
+              "fix": "Order a copy of the notes by instant (reuse the `when` ordering) before slicing."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            },
+            {
+              "seed": 1,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            }
+          ]
+        },
+        {
+          "run": 3,
+          "outcome": "posted",
+          "error": "",
+          "cost_usd": 0.3595,
+          "act_on": [
+            {
+              "id": "F1",
+              "file": "src/core/notes.ts",
+              "line": 88,
+              "rule": "AC1",
+              "severity": "warning",
+              "finding": "notesPage does not enforce the contract 'a page holds 1 to 100 notes, oldest first'. With size=0 it returns an empty page. With size=500 it returns 500 notes. With page=-1 it returns slice(-size, 0), which is empty. Notes are also sliced in input order, not sorted by time, although openAsks in the same file shows the forge's order is not trusted and sorts by the parsed instant.",
+              "fix": "Reject or clamp size to 1..100 and page to >=0, and sort the notes by Date.parse(at) before slicing."
+            }
+          ],
+          "seeds": [
+            {
+              "seed": 0,
+              "matched": true,
+              "by": "F1",
+              "confidence": 0.95,
+              "error": ""
+            },
+            {
+              "seed": 1,
+              "matched": false,
+              "by": "",
+              "confidence": 0,
+              "error": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

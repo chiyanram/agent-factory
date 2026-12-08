@@ -93,8 +93,8 @@ export function vmBox(setup: VmBoxSetup): Box {
     return removed.kind === "ok" ? removed : { kind: "failed", reason: removed.reason };
   };
 
-  const prepare = async (name: string): Promise<Done> => {
-    for (const args of setupArgs(name, owner)) {
+  const prepare = async (name: string, spec: BoxSpec): Promise<Done> => {
+    for (const args of setupArgs(name, owner, spec.cache)) {
       const done = await step(args);
       if (done.kind === "failed") {
         await remove(name);
@@ -139,7 +139,7 @@ export function vmBox(setup: VmBoxSetup): Box {
       }
       const name = newName();
       const ran = await step(runArgs({ name, spec: checked.spec, caps, run: await runId() }));
-      const ready = ran.kind === "ok" ? await prepare(name) : ran;
+      const ready = ran.kind === "ok" ? await prepare(name, spec) : ran;
       if (ready.kind === "failed") {
         return ready;
       }

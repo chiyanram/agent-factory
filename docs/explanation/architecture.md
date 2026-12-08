@@ -44,6 +44,8 @@ human START ──▶ coordinator: research, ask, spec (+ design)           the 
                    ▼                       │ first finish: the host pushes and opens the PR, ready
               ready check: evidence rows re-run (forge-ci: CI runs the test rows) · every AC has a row · test checks S1-S4 · lane from the real diff
                    ▼
+              QA (feature, one-way door), once: tests from the spec alone, named AC-n · its head's ready check: every AC named, every row red at the base
+                   ▼
               git host CI green at the head (forge-ci gate; a code red goes back to the implementer, an infra red runs again once, no review spent)
                    ▼
               automated review: finder per lens ──▶ verify pass ──▶ act_on? back to the implementer (3 posted rounds max)
@@ -159,7 +161,7 @@ human START ──▶ coordinator: research, ask, spec (+ design)           the 
 **The engine owns its process**: the lanes, the review baseline and one role card per role (`prompts/roles/`). No
 plugin replaces them.
 - **The approval floor:** no lane above tiny runs without an approval.
-- **The roles:** coordinator, design-reviewer, test-first, implementer, cleanup, finder, verify pass, retro and
+- **The roles:** coordinator, design-reviewer, test-first, implementer, cleanup, QA, finder, verify pass, retro and
   onboarder. **Today:** the engine starts no cleanup run; a person runs cleanup by hand.
 - **A role card's frontmatter**: the engine enforces `role`, `tools` (with an `Edit(…)` path scope), `must_not_see`,
   `hand_off` and `enforced_guardrails` (IDs from a closed list); `input`, `steps` and `skills` are text the model reads ([Plugins and role cards](plugins-and-roles.md#what-a-role-card-controls)).
@@ -191,7 +193,8 @@ come from its role card's guardrails. **Today:** the coordinator still builds it
 **Tests are judged twice:**
 - **The engine's test checks** stop a removed test, an added skip, fewer assertions or a changed judge file (S1–S4).
   A human may clear one with a waiver scoped to the head; a new head re-checks only the new interdiff.
-- **A test-integrity lens** reviews every other edit to an existing test.
+- **A test-integrity lens** reviews every other edit to an existing test in a one-way door; below it the one finder's
+  `code` skill covers them.
 
 **Project knowledge.** Each part does what it is good at:
 - **structure:** a repo map built at run time, never stored;
@@ -215,6 +218,9 @@ rots, such as counts, goes in, and every `file:line` is checked again on each ru
 - **`srt`** on the work laptop: no Docker; container tests run on git host CI.
 - The host Docker socket is never mounted.
 - The egress allowlist refuses git host names.
+- Each `vm` project has one dependency cache (Gradle, Maven, npm, test images as tars), filled only by a setup step
+  with the run's network and mounted read-only in every run
+  ([ADR-0034](../adr/0034-a-per-project-dependency-cache.md)). **Today:** `srt` keeps none (#1057).
 
 **Toolchains: the project declares, the runner provides.** The hybrid model:
 
@@ -252,3 +258,5 @@ so work and personal logins never mix.
 **Audit.** Every action in the run records names the agent's role, the human who started the ticket, and the run id.
 Each run keeps its whole output as a trace beside the ticket's records for 30 days, scrubbed, named on its record
 line (#487).
+An implementer run also keeps its session there, scrubbed, so the same work's next run can resume it; a review never
+resumes one (ADR-0035).

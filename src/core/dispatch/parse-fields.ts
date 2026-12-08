@@ -31,7 +31,7 @@ const TURN_LANE_KEYS: Readonly<Record<TurnLane, TurnLane>> = {
 };
 export const TURN_LANES: readonly TurnLane[] = Object.values(TURN_LANE_KEYS);
 export const PHASES = ["writer", "ready", "review", "verify", "design-review", "design-verify", "onboard"] as const;
-export const MODES = ["test-first", "fix", "rework", "ci", "rebase", "cleanup"] as const;
+export const MODES = ["test-first", "fix", "rework", "ci", "rebase", "cleanup", "qa"] as const;
 export const OUTCOMES = ["done", "asked", "blocked"] as const;
 const RETRIED = ["ready", "review", "verify"] as const;
 
