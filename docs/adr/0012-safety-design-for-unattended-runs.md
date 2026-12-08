@@ -16,6 +16,8 @@ S4's order and S3's quiet release are changed by [ADR-0029](0029-ci-before-revie
 runs before the review, and a wait on CI keeps its claim until a cap.
 S2 and S8 are refined by [ADR-0032](0032-the-vm-install.md): srt is refused on a Linux host another person has an
 account on, and the orchestrator refuses to start while the coordinator's OS user can write the approvals.
+S15's build-cache folder is refined by [ADR-0034](0034-a-per-project-dependency-cache.md): a setup step with the run's
+network fills one cache per project, and every other run mounts it read-only.
 S15's inputs are amended by [ADR-0035](0035-the-same-work-resumes-its-own-session.md): a run that resumes the same
 work gets a copy of that work's own kept transcript, scrubbed, in the clone.
 

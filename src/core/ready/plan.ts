@@ -8,6 +8,8 @@
 //   FACTORY_EGRESS_IMAGE           the Squid image, name@sha256:<digest> (default: egress/index.ts)
 //   FACTORY_UPSTREAM_PROXY         at work, the corporate proxy host:port the egress proxy leaves through
 //   NODE_EXTRA_CA_CERTS            at work, the company CA the srt runner and its agent trust (egress.caCerts)
+//   <home>/projects/<p>/cache/     the vm runner's dependency cache (box/cache.ts, ADR-0034); each box reads its
+//                                  newest complete fill
 //
 // With FACTORY_BOX=srt (#114) there is no image and no Squid container: the srt runner is made here from the same
 // checked allowlist, and keeps its own proxy.
@@ -30,6 +32,7 @@ import {
   type SrtEgress,
 } from "../box/index.js";
 import { readBoxFile } from "../box/built.js";
+import { cacheRoot } from "../box/cache.js";
 import type { Gate } from "../dispatch/table.js";
 import {
   DEFAULT_EGRESS_IMAGE,
@@ -97,6 +100,7 @@ function repoOf(env: NodeJS.ProcessEnv): Result<string> {
 }
 
 type Placed = {
+  readonly cache?: string;
   readonly box: Box;
   readonly image: PinnedImage | NoImage;
   readonly egress: () => Promise<RunEgress>;
@@ -114,7 +118,15 @@ async function placedVm(input: PlanInput, project: ProjectFile): Promise<Result<
   const opened = await openBox({ env: input.env, boxes: input.boxesFor(file.image) });
   const open = { project: input.project, allowlist: project.egress.allow, ...egress.value };
   return opened.kind === "ready"
-    ? { kind: "ok", value: { box: opened.box, image: file.image, egress: () => input.openEgress(open) } }
+    ? {
+        kind: "ok",
+        value: {
+          box: opened.box,
+          image: file.image,
+          egress: () => input.openEgress(open),
+          cache: cacheRoot(input.home, input.project),
+        },
+      }
     : { kind: "failed", reason: opened.reason };
 }
 
@@ -182,6 +194,7 @@ async function readied(input: PlanInput, project: ProjectFile): Promise<Result<B
       repo: repo.value,
       env: input.env,
       runsDir: join(input.home, BOX_RUNS),
+      ...(where.value.cache === undefined ? {} : { cache: where.value.cache }),
     },
   };
 }

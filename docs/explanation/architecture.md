@@ -215,6 +215,9 @@ rots, such as counts, goes in, and every `file:line` is checked again on each ru
 - **`srt`** on the work laptop: no Docker; container tests run on git host CI.
 - The host Docker socket is never mounted.
 - The egress allowlist refuses git host names.
+- Each `vm` project has one dependency cache (Gradle, Maven, npm, test images as tars), filled only by a setup step
+  with the run's network and mounted read-only in every run
+  ([ADR-0034](../adr/0034-a-per-project-dependency-cache.md)). **Today:** `srt` keeps none (#1057).
 
 **Toolchains: the project declares, the runner provides.** The hybrid model:
 

@@ -10,8 +10,10 @@
 //   --memory --memory-swap --cpus      the box caps (limits.ts), on the box's cgroup, so the box's own Docker and
 //   --pids-limit                       everything it runs share them; Sysbox nests its containers inside that cgroup
 //   --tmpfs HOME size=                 HOME is in memory and counts against the cap, so it has a size of its own
-//   GRADLE_USER_HOME /cache/gradle     Gradle's cache goes on a volume on disk, not in HOME's memory; docker rm
+//   /cache/rw                          the tools' caches go on a volume on disk, not in HOME's memory; docker rm
 //                                      --volumes removes it with the box
+//   /cache/ro, /cache/fill             the project's dependency cache, read-only in a run and read-write in the setup
+//                                      step, with the variables that point each tool at it (cache-plan.ts, ADR-0034)
 //   --label agent-factory.project      the project and the ticket the box runs for, and its run id: the lock token
 //   --label agent-factory.ticket       (lock.ts) of the process that started it, alive only while that process is
 //   --label agent-factory.run          (orphans.ts reads them back with docker ps)
@@ -24,13 +26,22 @@ import { join } from "node:path";
 import type { Exit } from "../forge/api.js";
 import { plainName } from "../spec.js";
 import type { BoxCaps } from "./limits.js";
-import type { BoxLabels, BoxSpec, Command, PinnedImage, Probe, Ran } from "./types.js";
+import { CACHE_RW, cacheEnv, cacheMounts, startArgv } from "./cache-plan.js";
+import {
+  NO_CACHE,
+  type BoxLabels,
+  type BoxSpec,
+  type CacheUse,
+  type Command,
+  type PinnedImage,
+  type Probe,
+  type Ran,
+} from "./types.js";
 
 export const RUNTIME = "sysbox-runc";
 export const WORKDIR = "/work";
 export const USER = "box";
 export const HOME = "/home/box";
-export const GRADLE_HOME = "/cache/gradle";
 const ENGINE_WAIT_SECONDS = 60;
 const KILL_AFTER_SECONDS = 10;
 // `timeout` exits 124 when the time ran out, and 137 when the command had to be killed after it
@@ -60,6 +71,12 @@ const RESERVED = /^(DOCKER_|HOME$)/;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const NETWORK = /^factory-int-[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
+function cacheCheck(use: CacheUse): Check {
+  return use.kind === "none" || (use.dir.startsWith("/") && mountable(use.dir))
+    ? OK
+    : refuse(`cache folder ${JSON.stringify(use.dir)} must be an absolute path with no comma`);
+}
+
 export type PinnedSpec = BoxSpec & { readonly image: PinnedImage };
 
 export type CheckedSpec =
@@ -87,6 +104,7 @@ const SPEC_RULES: readonly ((spec: BoxSpec) => Check)[] = [
         ENV_NAME.test(n) && !RESERVED.test(n) ? OK : refuse(`env name ${JSON.stringify(n)} is not allowed in the box`),
       ),
     ),
+  (s) => cacheCheck(s.cache ?? NO_CACHE),
   (s) => (/^http:\/\/[^\s,]+$/.test(s.proxy) ? OK : refuse(`proxy ${JSON.stringify(s.proxy)} is not an http:// URL`)),
   (s) => (NETWORK.test(s.network) ? OK : refuse(`network ${JSON.stringify(s.network)} is not a docker network name`)),
   (s) =>
@@ -173,6 +191,7 @@ export function runArgs(input: {
   readonly run: string;
 }): readonly string[] {
   const { name, spec, caps } = input;
+  const cache = spec.cache ?? NO_CACHE;
   const mounts = [
     `type=bind,src=${spec.worktree},dst=${WORKDIR}`,
     ...spec.readOnly.map((p) => `type=bind,src=${join(spec.worktree, p)},dst=${WORKDIR}/${p},readonly`),
@@ -192,27 +211,25 @@ export function runArgs(input: {
     ...capArgs(caps),
     "--mount",
     "type=volume,dst=/var/lib/docker",
-    "--mount",
-    `type=volume,dst=${GRADLE_HOME}`,
+    ...cacheMounts(cache).flatMap((m) => ["--mount", m]),
     "--tmpfs",
     `${HOME}:rw,nosuid,nodev,mode=0700,size=${caps.homeMiB}m`,
-    ...[
-      `HTTP_PROXY=${spec.proxy}`,
-      `HTTPS_PROXY=${spec.proxy}`,
-      `NO_PROXY=${LOCAL}`,
-      `GRADLE_USER_HOME=${GRADLE_HOME}`,
-    ].flatMap((e) => ["--env", e]),
+    ...[`HTTP_PROXY=${spec.proxy}`, `HTTPS_PROXY=${spec.proxy}`, `NO_PROXY=${LOCAL}`, ...cacheEnv(cache)].flatMap(
+      (e) => ["--env", e],
+    ),
     spec.image.ref,
   ];
 }
 
-export function setupArgs(name: string, owner: Owner): readonly (readonly string[])[] {
+export function setupArgs(name: string, owner: Owner, cache: CacheUse = NO_CACHE): readonly (readonly string[])[] {
   const asRoot = (...argv: string[]): readonly string[] => ["exec", "--user", "0", name, ...argv];
+  const start = startArgv(cache);
   return [
     asRoot("groupmod", "--non-unique", "--gid", String(owner.gid), USER),
     asRoot("usermod", "--non-unique", "--uid", String(owner.uid), "--gid", String(owner.gid), USER),
-    asRoot("chown", `${USER}:${USER}`, HOME, GRADLE_HOME),
+    asRoot("chown", `${USER}:${USER}`, HOME, CACHE_RW),
     asRoot("timeout", String(ENGINE_WAIT_SECONDS), "sh", "-c", "until docker info >/dev/null 2>&1; do sleep 1; done"),
+    ...(start.length === 0 ? [] : [["exec", "--user", USER, name, ...start]]),
   ];
 }
 
