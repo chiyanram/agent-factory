@@ -102,8 +102,10 @@ Every implementer prompt also says to run subagents and commands in the foregrou
 in `src/core/writer/prompt.ts`), so nothing is left in the background when the run ends.
 Every build run starts from its role card (#232): test-first, the implementer (fix, rework, CI and merge runs) or
 cleanup, from the engine's `prompts/roles/`, and so does a QA run. The prompt is the card's
-body, then the run's task in the engine's words, then the engine's floor (`FLOOR` in `src/core/writer/prompt.ts`),
-which no card can drop. The engine enforces the card's frontmatter (`src/core/process/cards.ts`): its `tools` are
+body, then the run's task in the engine's words, then the limits the host stops the run at (`implementer.minutes`,
+and `caps.usdPerRun` when it is set), then the engine's floor (`FLOOR` in `src/core/writer/prompt.ts`), which no card
+can drop. The run sees its limits so it can commit and report before it is stopped. The engine enforces the card's
+frontmatter (`src/core/process/cards.ts`): its `tools` are
 the run's only tools (`claude --tools`, with the task list, skills and subagents, which add no reach); its
 `must_not_see` leaves those inputs out of the run, on top of the role's own floor, and a card that leaves out what
 the run needs (the spec, its task) stops the run for a person; each field its `hand_off` names must be one the
