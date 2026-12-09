@@ -1,8 +1,10 @@
 // prompt — a writer run's prompt (ADR-0012 S3, S5; #232): its role card's body (test-first, the implementer for fix,
-// rework, CI and merge, cleanup, or QA), then the run's own task in the engine's words, then the engine's floor (FLOOR),
-// which no card can drop, the foreground rule, the project's instructions and tools, then the report's schema. The
+// rework, CI and merge, cleanup, or QA), then the run's own task in the engine's words, then the limits the host stops
+// the run at, then the engine's floor (FLOOR), which no card can drop, the foreground rule, the project's instructions
+// and tools, then the report's schema. The
 // step (step.ts) plans the run and starts it with this prompt. The foreground rule exists because a run ends when the
-// model stops: a subagent or command left in the background is lost, or holds the process open.
+// model stops: a subagent or command left in the background is lost, or holds the process open. The limits are shown
+// because a run that cannot see where it will be stopped cannot pace its work to finish and report before it.
 
 import type { Known } from "../onboard/known.js";
 import type { Card, Role } from "../process/cards.js";
@@ -67,6 +69,15 @@ export function evidenceRules(listed: readonly string[]): string {
   ].join("\n");
 }
 
+export type RunLimits = { readonly seconds: number; readonly usd: string };
+
+export function limitsLine(limits: RunLimits): string {
+  const minutes = Math.round(limits.seconds / 60);
+  return limits.usd === ""
+    ? `The host stops this run after ${minutes} minutes. Commit as you go, and write your report before the limit.`
+    : `The host stops this run after ${minutes} minutes or once it has spent $${limits.usd}, whichever comes first. Commit as you go, and write your report before either limit.`;
+}
+
 export const CLEANUP_REPORT =
   'A cleanup run\'s "done" report may add "deferred": a list of each cleanup you did not make because it would change behaviour, each with why. It goes in the PR body for a person.';
 
@@ -76,10 +87,11 @@ export function runPrompt(input: {
   readonly names: Names;
   readonly tools: readonly string[];
   readonly programs: readonly string[];
+  readonly limits: RunLimits;
 }): string {
   const listed = input.tools.length === 0 ? "" : `\n\n${input.tools.join("\n")}`;
   const cleanup = input.mode === "cleanup" ? `\n${CLEANUP_REPORT}` : "";
-  return `${input.card.body}\n\n${TASKS[input.mode](input.names)}\n\n${FLOOR}\n${evidenceRules(input.programs)}\n\n${FOREGROUND}\n\n${PROJECT_INSTRUCTIONS}${listed}\n\n${REPORT_INSTRUCTIONS}${cleanup}\n`;
+  return `${input.card.body}\n\n${TASKS[input.mode](input.names)}\n\n${limitsLine(input.limits)}\n\n${FLOOR}\n${evidenceRules(input.programs)}\n\n${FOREGROUND}\n\n${PROJECT_INSTRUCTIONS}${listed}\n\n${REPORT_INSTRUCTIONS}${cleanup}\n`;
 }
 
 export const KNOWLEDGE =

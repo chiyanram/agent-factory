@@ -194,6 +194,7 @@ async function inClone(
     names: { ticket: input.ticket, branch: clone.value.branch, head: clone.value.start, base: p.base },
     tools: [...knowledgeLines(known), ...toolLines(tools)],
     programs: setup.programs,
+    limits: { seconds: setup.settings.timeoutSeconds, usd: setup.settings.claude.maxUsd },
   });
   const trace = await writerTrace(setup, input);
   const where = { home: setup.home, project: setup.project, ticket: input.ticket, role: work.card.role };

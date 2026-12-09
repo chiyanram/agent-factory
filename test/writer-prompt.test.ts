@@ -2,9 +2,40 @@ import { describe, expect, it } from "vitest";
 import { readCard } from "../src/core/process/cards.js";
 import { commandArgv } from "../src/core/ready/command.js";
 import { REPORT_INSTRUCTIONS } from "../src/core/report.js";
-import { evidenceRules, FLOOR, FOREGROUND, PROJECT_INSTRUCTIONS, runPrompt } from "../src/core/writer/prompt.js";
+import {
+  evidenceRules,
+  FLOOR,
+  FOREGROUND,
+  limitsLine,
+  PROJECT_INSTRUCTIONS,
+  runPrompt,
+} from "../src/core/writer/prompt.js";
+
+const LIMITS = { seconds: 3600, usd: "5" };
 
 describe("the writer's words", () => {
+  it("shows the run the time and dollar limits the host stops it at", () => {
+    expect(limitsLine({ seconds: 3600, usd: "5" })).toBe(
+      "The host stops this run after 60 minutes or once it has spent $5, whichever comes first. Commit as you go, and write your report before either limit.",
+    );
+  });
+
+  it("names only the time limit when no dollar cap is set", () => {
+    expect(limitsLine({ seconds: 5400, usd: "" })).toBe(
+      "The host stops this run after 90 minutes. Commit as you go, and write your report before the limit.",
+    );
+  });
+
+  it("puts the limits in the prompt of every mode", async () => {
+    const card = await readCard("implementer");
+    if (card.kind !== "ok") throw new Error(card.reason);
+    const names = { ticket: "PROJ-1", branch: "b", head: "h", base: "main" };
+    for (const mode of ["fix", "test-first", "rework", "ci", "merge", "qa", "cleanup"] as const) {
+      const text = runPrompt({ card: card.value, mode, names, tools: [], programs: ["make"], limits: LIMITS });
+      expect(text).toContain(`\n\n${limitsLine(LIMITS)}\n\n${FLOOR}`);
+    }
+  });
+
   it("points the test-first and fix runs at the person's answers in .factory/task.md (#486)", async () => {
     const card = await readCard("implementer");
     if (card.kind !== "ok") throw new Error(card.reason);
@@ -15,6 +46,7 @@ describe("the writer's words", () => {
         names: { ticket: "PROJ-1", branch: "factory/PROJ-1", head: "abc", base: "main" },
         tools: [],
         programs: ["make"],
+        limits: LIMITS,
       });
       expect(text).toContain("When .factory/task.md is there, it holds the person's answers to your last questions.");
     }
@@ -29,10 +61,11 @@ describe("the writer's words", () => {
       names: { ticket: "PROJ-1", branch: "factory/PROJ-1", head: "abc", base: "main" },
       tools: ["Each file you edit is linted at once with: make lint-file."],
       programs: ["make"],
+      limits: LIMITS,
     });
     expect(
       text.startsWith(
-        `${card.value.body}\n\nThis run builds ticket PROJ-1, on branch factory/PROJ-1 at head abc. Your contract is the approved spec in .factory/spec.md: the intent, the acceptance criteria and the design. When .factory/task.md is there, it holds the person's answers to your last questions.\n\n${FLOOR}\n${evidenceRules(["make"])}\n\n${FOREGROUND}\n\n${PROJECT_INSTRUCTIONS}\n\nEach file you edit is linted at once with: make lint-file.\n\n`,
+        `${card.value.body}\n\nThis run builds ticket PROJ-1, on branch factory/PROJ-1 at head abc. Your contract is the approved spec in .factory/spec.md: the intent, the acceptance criteria and the design. When .factory/task.md is there, it holds the person's answers to your last questions.\n\n${limitsLine(LIMITS)}\n\n${FLOOR}\n${evidenceRules(["make"])}\n\n${FOREGROUND}\n\n${PROJECT_INSTRUCTIONS}\n\nEach file you edit is linted at once with: make lint-file.\n\n`,
       ),
     ).toBe(true);
     expect(text).toContain(REPORT_INSTRUCTIONS);
@@ -44,7 +77,7 @@ describe("the writer's words", () => {
     if (card.kind !== "ok") throw new Error(card.reason);
     const names = { ticket: "PROJ-1", branch: "b", head: "h", base: "main" };
     for (const mode of ["fix", "test-first", "rework", "cleanup"] as const) {
-      const text = runPrompt({ card: card.value, mode, names, tools: [], programs: ["./gradlew"] });
+      const text = runPrompt({ card: card.value, mode, names, tools: [], programs: ["./gradlew"], limits: LIMITS });
       expect(text).toContain(`${FLOOR}\n${evidenceRules(["./gradlew"])}\n\n`);
     }
     expect(evidenceRules(["./gradlew"])).toContain(
@@ -72,7 +105,9 @@ describe("the writer's words", () => {
     if (card.kind !== "ok") throw new Error(card.reason);
     const modes = ["fix", "test-first", "rework", "ci", "merge", "cleanup"] as const;
     const names = { ticket: "PROJ-1", branch: "b", head: "h", base: "main" };
-    const texts = modes.map((mode) => runPrompt({ card: card.value, mode, names, tools: [], programs: ["make"] }));
+    const texts = modes.map((mode) =>
+      runPrompt({ card: card.value, mode, names, tools: [], programs: ["make"], limits: LIMITS }),
+    );
     expect(texts.filter((t) => !t.includes(FOREGROUND) || !t.includes(FLOOR))).toEqual([]);
   });
 
@@ -85,6 +120,7 @@ describe("the writer's words", () => {
       names: { ticket: "PROJ-1", branch: "b", head: "h", base: "main" },
       tools: [],
       programs: ["make"],
+      limits: LIMITS,
     });
     expect(text).toContain("First find the root cause in the failed job's log");
     expect(text).toContain("when it is in the code or a test, fix it");
